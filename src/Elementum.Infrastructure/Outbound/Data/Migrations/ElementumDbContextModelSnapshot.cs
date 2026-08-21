@@ -104,9 +104,15 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
                     b.Property<string>("Symbol")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("symbol");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Symbol")
+                        .IsUnique()
+                        .HasDatabaseName("IX_metals_symbol");
 
                     b.ToTable("metals", (string)null);
                 });
