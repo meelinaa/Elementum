@@ -28,15 +28,6 @@ public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
         _cache = cache;
     }
 
-    public async ValueTask<IEnumerable<PriceHistoryDto>> GetLatestAllAsync(CancellationToken ct = default)
-    {
-        return await _cache.GetOrCreateAsync(
-            "prices:all:latest",
-            async token => (await _inner.GetLatestAllAsync(token)).ToList(),
-            SpotPriceOptions,
-            cancellationToken: ct);
-    }
-
     public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
@@ -59,37 +50,5 @@ public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
             async token => await _inner.GetBySymbolAsync(normalized, currency, from, to, skip, take, token),
             SpotPriceOptions,
             cancellationToken: ct);
-    }
-
-    public async ValueTask<PriceHistoryDto?> GetLatestBySymbolAsync(string symbol, CancellationToken ct = default)
-    {
-        var normalized = (symbol ?? string.Empty).Trim().ToUpperInvariant();
-        return await _cache.GetOrCreateAsync(
-            $"price:latest:{normalized}",
-            async token => await _inner.GetLatestBySymbolAsync(normalized, token),
-            SpotPriceOptions,
-            cancellationToken: ct);
-    }
-
-    public async ValueTask<TradingPriceDto?> GetTradingLatestAsync(string symbol, CancellationToken ct = default)
-    {
-        var normalized = (symbol ?? string.Empty).Trim().ToUpperInvariant();
-        return await _cache.GetOrCreateAsync(
-            $"trading:latest:{normalized}",
-            async token => await _inner.GetTradingLatestAsync(normalized, token),
-            SpotPriceOptions,
-            cancellationToken: ct);
-    }
-
-    public ValueTask<PriceHistoryPageDto> GetByDateRangeAsync(
-        string symbol,
-        DateOnly firstDate,
-        DateOnly lastDate,
-        string? currency = null,
-        int skip = 0,
-        int? take = null,
-        CancellationToken ct = default)
-    {
-        return _inner.GetByDateRangeAsync(symbol, firstDate, lastDate, currency, skip, take, ct);
     }
 }

@@ -156,52 +156,6 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             .ToListAsync(ct);
 
     /// <inheritdoc />
-    public async Task<PriceHistory?> GetPriceHistoryByMetalSymbolLatest(string symbol, CancellationToken ct) =>
-        await _db.PriceHistory
-            .AsNoTrackingWithIdentityResolution()
-            .Include(x => x.Metal)
-            .Where(x => x.Metal != null && x.Metal.Symbol == symbol)
-            .OrderByDescending(x => x.EntryDate)
-            .FirstOrDefaultAsync(ct);
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<PriceHistory>> GetPriceHistoryAllLatest(CancellationToken ct)
-    {
-        var latestByMetal = _db.PriceHistory
-            .AsNoTracking()
-            .GroupBy(x => x.MetalId)
-            .Select(g => new { MetalId = g.Key, MaxTimestamp = g.Max(x => x.ReferenceTimestamp) });
-
-        return await (
-            from p in _db.PriceHistory.AsNoTrackingWithIdentityResolution().Include(x => x.Metal)
-            join latest in latestByMetal
-                on new { p.MetalId, p.ReferenceTimestamp }
-                equals new { latest.MetalId, ReferenceTimestamp = latest.MaxTimestamp }
-            select p
-        ).ToListAsync(ct);
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<PriceHistory>> GetPriceHistoryByMetalSymbolAsync(
-        string symbol,
-        string? currency = null,
-        CancellationToken ct = default)
-    {
-        var query = _db.PriceHistory
-            .AsNoTrackingWithIdentityResolution()
-            .Include(x => x.Metal)
-            .Where(x => x.Metal != null && x.Metal.Symbol == symbol);
-
-        query = ApplyCurrencyFilter(query, currency);
-
-        return await query
-            .OrderBy(p => p.EntryDate)
-            .ThenBy(p => p.ReferenceTimestamp)
-            .ThenBy(p => p.Id)
-            .ToListAsync(ct);
-    }
-
-    /// <inheritdoc />
     public async Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(
         string symbol,
         DateOnly firstDate,

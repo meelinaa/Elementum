@@ -20,12 +20,6 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         _repository = repository;
     }
 
-    public async ValueTask<IEnumerable<PriceHistoryDto>> GetLatestAllAsync(CancellationToken ct = default)
-    {
-        var entities = await _repository.GetPriceHistoryAllLatest(ct);
-        return entities.Select(e => e.ToPriceHistoryDto());
-    }
-
     public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
@@ -40,26 +34,14 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         return await GetByDateRangeAsync(symbol, resolvedFrom, resolvedTo, currency, skip, take, ct);
     }
 
-    public async ValueTask<PriceHistoryDto?> GetLatestBySymbolAsync(string symbol, CancellationToken ct = default)
-    {
-        var entity = await _repository.GetPriceHistoryByMetalSymbolLatest(symbol, ct);
-        return entity?.ToPriceHistoryDto();
-    }
-
-    public async ValueTask<TradingPriceDto?> GetTradingLatestAsync(string symbol, CancellationToken ct = default)
-    {
-        var entity = await _repository.GetPriceHistoryByMetalSymbolLatest(symbol, ct);
-        return entity?.ToTradingPriceDto();
-    }
-
-    public async ValueTask<PriceHistoryPageDto> GetByDateRangeAsync(
+    private async ValueTask<PriceHistoryPageDto> GetByDateRangeAsync(
         string symbol,
         DateOnly firstDate,
         DateOnly lastDate,
-        string? currency = null,
-        int skip = 0,
-        int? take = null,
-        CancellationToken ct = default)
+        string? currency,
+        int skip,
+        int? take,
+        CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(currency))
             currency = Currency.FromCode(currency).Code;

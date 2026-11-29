@@ -42,30 +42,6 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         Assert.Contains(metals, m => m.Symbol == "XAU");
     }
 
-    // [R]IGHT-BICEP: latest-tick query through the Polly decorator hits the real table
-    [Fact]
-    public async Task GetPriceHistoryAllLatest_ThroughDecorator_ReturnsPersistedTick()
-    {
-        await using var seed = MySqlTestContext.Create(_connectionString);
-        seed.PriceHistory.Add(PriceHistory.Create(
-            metalId: 1,
-            currency: "USD",
-            entryDate: DateOnly.FromDateTime(DateTime.UtcNow),
-            price: 2500m,
-            symbol: "XAU",
-            referenceTimestamp: 1_723_900_000));
-        await seed.SaveChangesAsync();
-
-        await using var db = MySqlTestContext.Create(_connectionString);
-        var resilient = CreateResilientContext(db);
-
-        var latest = (await resilient.GetPriceHistoryAllLatest(CancellationToken.None)).ToList();
-
-        var tick = Assert.Single(latest);
-        Assert.Equal(1, tick.MetalId);
-        Assert.Equal(2500m, tick.Price);
-    }
-
     // RIGHT-BIC[E]P: a killed MySQL session is retried on a new connection and then succeeds
     [Fact]
     public async Task GetMetalsAsync_WhenConnectionKilled_RetriesAndSucceeds()

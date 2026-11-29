@@ -38,12 +38,6 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     public Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default) =>
         _readRepo.IsDataAlreadyIngestedToday(ct);
 
-    public Task<IReadOnlyList<PriceHistory>> GetPriceHistoryByMetalSymbolAsync(
-        string symbol,
-        string? currency = null,
-        CancellationToken ct = default) =>
-        _readRepo.GetPriceHistoryByMetalSymbolAsync(symbol, currency, ct);
-
     public Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(
         string symbol,
         DateOnly firstDate,
@@ -53,12 +47,6 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
         int take,
         CancellationToken ct = default) =>
         _readRepo.GetPriceHistoryByMetalSymbolAndDateRangeAsync(symbol, firstDate, lastDate, currency, skip, take, ct);
-
-    public Task<PriceHistory?> GetPriceHistoryByMetalSymbolLatest(string symbol, CancellationToken ct) =>
-        _readRepo.GetPriceHistoryByMetalSymbolLatest(symbol, ct);
-
-    public Task<IReadOnlyList<PriceHistory>> GetPriceHistoryAllLatest(CancellationToken ct) =>
-        _readRepo.GetPriceHistoryAllLatest(ct);
 
     public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default) =>
         _readRepo.GetDailySummariesAsync(fromDate, toDate, ct);
