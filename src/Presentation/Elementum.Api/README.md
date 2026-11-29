@@ -31,6 +31,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **Security Headers** | A strict Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, and `no-referrer` on every response, including errors. Only the docs page allows its one pinned, integrity-checked script. |
 | **Per-Request Timeouts** | Configured timeout policies (`Strict` = 5s, `Default` = 30s, `DataCruncher` = 60s); returns `504 Gateway Timeout` when exceeded. |
 | **Structured Logging & Tracing** | Serilog logging. Every log line of a request contains its `X-Correlation-ID`. An ID sent by the client is only used if it looks like one (up to 64 letters, digits, and `.` `_` `:` `-`). Only server errors (`5xx`) are logged as errors, so client mistakes do not trigger alerts. Successful health probes are not logged. |
+| **Metrics** | Requests, response times, errors, rate limit, upstream, database, and resources. Sent with OpenTelemetry (OTLP) if `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so there is no public `/metrics` endpoint (see the [Docker README](../../../docker/README.md#monitoring)). Health probes do not count as requests. |
 | **Health Checks** | `/health/live` (process liveness) and `/health/ready` (database connectivity). |
 | **API Reference** | OpenAPI document (`/openapi/v1.json`) and Scalar page (`/scalar/v1`, short link `/docs`). Enabled in Development and in Docker Compose. Controlled by `ApiDocs:Enabled`. |
 

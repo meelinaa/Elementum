@@ -19,15 +19,18 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 4. **Fail-Fast Configuration (`WorkerScheduleOptions`):**
    - Startup validation via `ValidateDataAnnotations().ValidateOnStart()`.
 5. **Observability & Metrics (`IngestionMetrics`):**
-   - Counters via `System.Diagnostics.Metrics` (see below). There is **no** OpenTelemetry pipeline, collector, or Prometheus scrape endpoint.
+   - Own metrics (see below), and those of .NET and the libraries. They are sent with OpenTelemetry (OTLP) if `OTEL_EXPORTER_OTLP_ENDPOINT` is set (see the [Docker README](../../../docker/README.md#monitoring)). A single run sends them at its end.
    - A warning in the log if the quote is more than two hours old, because the upstream may be frozen.
 6. **Health:** `GET /health/live` (process-up, used by Compose). `GET /health` runs database and upstream checks.
 
-| Counter (meter `Elementum.Worker`) | Meaning |
-|------------------------------------|---------|
-| `ingestion_runs_total` | Started runs, without skipped ones |
-| `ingestion_errors_total` | Failed runs, including those that could not request the lock. The tag `reason` contains the exception type. |
-| `ingestion_prices_saved_total` | New prices. It does not increase if the upstream still sends the previous quote. |
+| Metric | Name in Prometheus | Meaning |
+|--------|--------------------|---------|
+| `elementum.ingestion.runs` | `elementum_ingestion_runs_total` | Finished runs by `outcome`: `success`, `error`, or `skipped` because another instance was already importing. Failed runs include those that could not request the lock. |
+| `elementum.ingestion.errors` | `elementum_ingestion_errors_total` | Failed runs by `error.type` (the type of the exception). |
+| `elementum.ingestion.prices_saved` | `elementum_ingestion_prices_saved_total` | New prices. Does not increase if the upstream still sends the previous quote. |
+| `elementum.ingestion.last_success.time` | `elementum_ingestion_last_success_time_seconds` | Time of the last successful run (Unix time). Does not exist before the first one. |
+
+In Prometheus, the labels are called `outcome` and `error_type`.
 
 ---
 
