@@ -14,6 +14,8 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddElementumApplication(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
+
         // Infrastructure may already have registered caching decorators for these two services. TryAdd keeps them.
         services.TryAddScoped<ILiveQuotesProvider, LiveQuotesProvider>();
         services.TryAddScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>();

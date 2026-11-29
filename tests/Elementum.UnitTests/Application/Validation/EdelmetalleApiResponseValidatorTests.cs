@@ -1,12 +1,29 @@
 using Elementum.Application.Models;
 using Elementum.Application.Validation;
 using FluentValidation.TestHelper;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Application.Validation;
 
 public class EdelmetalleApiResponseValidatorTests
 {
-    private readonly EdelmetalleApiResponseValidator _validator = new();
+    private static readonly DateTimeOffset Now = new(2026, 8, 17, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly EdelmetalleApiResponseValidator _validator = new(new FakeTimeProvider(Now));
+
+    /// <summary>Lower and upper limit of every price and of the exchange rate.</summary>
+    public static TheoryData<string, decimal, decimal> Limits => new()
+    {
+        { nameof(EdelmetalleApiResponse.GoldUsd), 100m, 20000m },
+        { nameof(EdelmetalleApiResponse.GoldEur), 100m, 20000m },
+        { nameof(EdelmetalleApiResponse.SilberUsd), 1m, 1000m },
+        { nameof(EdelmetalleApiResponse.SilberEur), 1m, 1000m },
+        { nameof(EdelmetalleApiResponse.PlatinUsd), 50m, 10000m },
+        { nameof(EdelmetalleApiResponse.PlatinEur), 50m, 10000m },
+        { nameof(EdelmetalleApiResponse.PalladiumUsd), 50m, 10000m },
+        { nameof(EdelmetalleApiResponse.PalladiumEur), 50m, 10000m },
+        { nameof(EdelmetalleApiResponse.WechselkursUsdEur), 0.4m, 2.5m }
+    };
 
     private static EdelmetalleApiResponse CreateValidResponse() => new()
     {
@@ -19,7 +36,7 @@ public class EdelmetalleApiResponseValidatorTests
         PalladiumUsd = 1050.00m,
         PalladiumEur = 960.00m,
         WechselkursUsdEur = 1.0950m,
-        Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        Timestamp = Now.ToUnixTimeSeconds()
     };
 
     // [R]IGHT-BICEP: Verifies that realistic market quotes pass full schema validation
@@ -53,53 +70,38 @@ public class EdelmetalleApiResponseValidatorTests
         result.ShouldHaveValidationErrorFor(x => x.Timestamp);
     }
 
-    // RIGHT-BIC[E]P: Verifies that timestamps in the future trigger validation failure
-    [Fact]
-    public void Validate_FutureTimestamp_ShouldHaveValidationError()
+    // RIGHT-[B]ICEP: The clocks may differ by up to 5 minutes. Timestamps further in the future fail validation
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void Validate_FutureTimestamp_IsOnlyValidWithinTolerance(int secondsInFuture, bool expectedValid)
     {
         // Arrange
-        var futureTimestamp = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds();
-        var model = CreateValidResponse() with { Timestamp = futureTimestamp };
+        var model = CreateValidResponse() with { Timestamp = Now.ToUnixTimeSeconds() + secondsInFuture };
 
         // Act
         var result = _validator.TestValidate(model);
 
         // Assert
-        result.ShouldHaveValidationErrorFor(x => x.Timestamp);
+        Assert.Equal(expectedValid, result.IsValid);
     }
 
-    // RIGHT-[B]ICEP: Verifies that non-positive or implausibly high gold prices fail validation
+    // RIGHT-[B]ICEP: Every value has its own limits. The limits themselves are valid
     [Theory]
-    [InlineData(0)]
-    [InlineData(-10)]
-    [InlineData(50000)] // Implausibly high
-    public void Validate_InvalidGoldPrice_ShouldHaveValidationError(decimal invalidPrice)
+    [MemberData(nameof(Limits))]
+    public void Validate_AcceptsOnlyValuesWithinLimits(string property, decimal min, decimal max)
     {
-        // Arrange
-        var model = CreateValidResponse() with { GoldUsd = invalidPrice };
-
-        // Act
-        var result = _validator.TestValidate(model);
-
-        // Assert
-        result.ShouldHaveValidationErrorFor(x => x.GoldUsd);
+        Assert.Empty(ValidateWith(property, min));
+        Assert.Empty(ValidateWith(property, max));
+        Assert.Equal([property], ValidateWith(property, min - 0.01m));
+        Assert.Equal([property], ValidateWith(property, max + 0.01m));
     }
 
-    // RIGHT-[B]ICEP: Verifies that anomalous exchange rate quotes trigger validation failure
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    [InlineData(0.1)] // Implausibly low exchange rate
-    [InlineData(5.0)] // Implausibly high exchange rate
-    public void Validate_InvalidExchangeRate_ShouldHaveValidationError(decimal invalidRate)
+    /// <summary>Returns the names of the invalid properties if only the given property is changed.</summary>
+    private IEnumerable<string> ValidateWith(string property, decimal value)
     {
-        // Arrange
-        var model = CreateValidResponse() with { WechselkursUsdEur = invalidRate };
-
-        // Act
-        var result = _validator.TestValidate(model);
-
-        // Assert
-        result.ShouldHaveValidationErrorFor(x => x.WechselkursUsdEur);
+        var model = CreateValidResponse();
+        typeof(EdelmetalleApiResponse).GetProperty(property)!.SetValue(model, value);
+        return _validator.Validate(model).Errors.Select(error => error.PropertyName);
     }
 }

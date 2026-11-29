@@ -4,6 +4,7 @@ using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
 using Elementum.Application.Validation;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 
 namespace Elementum.UnitTests.Application.Services;
@@ -17,7 +18,7 @@ public class LiveQuotesProviderTests
     {
         _provider = new LiveQuotesProvider(
             _apiClientMock.Object,
-            new EdelmetalleApiResponseValidator(),
+            new EdelmetalleApiResponseValidator(new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(1786975085))),
             NullLogger<LiveQuotesProvider>.Instance);
     }
 

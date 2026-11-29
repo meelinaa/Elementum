@@ -3,6 +3,7 @@ using Elementum.Application.Requests;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 
 namespace Elementum.UnitTests.Application.Inbound.UseCases.Prices;
@@ -10,11 +11,12 @@ namespace Elementum.UnitTests.Application.Inbound.UseCases.Prices;
 public class GetPriceHistoryUseCaseTests
 {
     private readonly Mock<IPriceHistoryReadRepository> _repositoryMock = new();
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 8, 17, 23, 59, 59, TimeSpan.Zero));
     private readonly GetPriceHistoryUseCase _useCase;
 
     public GetPriceHistoryUseCaseTests()
     {
-        _useCase = new GetPriceHistoryUseCase(_repositoryMock.Object);
+        _useCase = new GetPriceHistoryUseCase(_repositoryMock.Object, _clock);
     }
 
     // [R]IGHT-BICEP: Verifies that GetBySymbolAsync maps a paged date-range query with currency
@@ -71,7 +73,7 @@ public class GetPriceHistoryUseCaseTests
     [Fact]
     public async Task GetBySymbolAsync_WhenDatesOmitted_DefaultsToLastThirtyDays()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = new DateOnly(2026, 8, 17);
         var expectedFrom = today.AddDays(-HistoryQueryLimits.DefaultLookbackDays);
 
         _repositoryMock.Setup(r => r.GetPriceHistoryByMetalSymbolAndDateRangeAsync(

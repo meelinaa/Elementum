@@ -13,11 +13,15 @@ namespace Elementum.Application.Inbound.UseCases.Prices;
 public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
 {
     private readonly IPriceHistoryReadRepository _repository;
+    private readonly TimeProvider _timeProvider;
 
-    public GetPriceHistoryUseCase(IPriceHistoryReadRepository repository)
+    public GetPriceHistoryUseCase(IPriceHistoryReadRepository repository, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
         _repository = repository;
+        _timeProvider = timeProvider;
     }
 
     public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
@@ -29,7 +33,7 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         int? take = null,
         CancellationToken ct = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
         var (resolvedFrom, resolvedTo) = HistoryQueryLimits.ResolveRange(from, to, today);
         return await GetByDateRangeAsync(symbol, resolvedFrom, resolvedTo, currency, skip, take, ct);
     }
