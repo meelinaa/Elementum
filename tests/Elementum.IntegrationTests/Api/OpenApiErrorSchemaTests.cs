@@ -60,6 +60,24 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         Assert.StartsWith("Live prices, trading indicators and price history", info.GetProperty("description").GetString());
     }
 
+    // RIGHT-[B]ICEP: all values are always set, except the links of the first and the last page, and the metal of a tick
+    [Fact]
+    public async Task OpenApiDocument_OnlyOptionalValuesAreNullable()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+
+        var nullable =
+            from schema in document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject()
+            where schema.Name.EndsWith("Dto", StringComparison.Ordinal)
+            from property in schema.Value.GetProperty("properties").EnumerateObject()
+            where property.Value.GetRawText().Contains("\"null\"", StringComparison.Ordinal)
+            select $"{schema.Name}.{property.Name}";
+
+        Assert.Equal(
+            ["PriceHistoryDto.metal", "PriceHistoryPageDto.nextPageUrl", "PriceHistoryPageDto.prevPageUrl"],
+            nullable.Order());
+    }
+
     private static JsonElement Operation(JsonElement paths, string path, string method)
     {
         Assert.True(paths.TryGetProperty(path, out var item), $"OpenAPI paths missing '{path}'.");

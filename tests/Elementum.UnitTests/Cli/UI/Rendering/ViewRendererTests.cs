@@ -21,10 +21,10 @@ public sealed class ViewRendererTests : IDisposable
         _culture.Dispose();
     }
 
-    // [R]IGHT-BICEP: prices in both currencies, and the change in the selected one. Missing changes are a dash
+    // [R]IGHT-BICEP: prices in both currencies, and the change in the selected one
     [Theory]
     [InlineData("EUR", "+0.45 %", "-0.15 %")]
-    [InlineData("USD", "+1.62 %", "      —")]
+    [InlineData("USD", "+1.62 %", "+0.00 %")]
     public void Dashboard_ShowsPricesAndChangeInSelectedCurrency(string currency, string goldChange, string silverChange)
     {
         // Arrange
@@ -149,17 +149,6 @@ public sealed class ViewRendererTests : IDisposable
 
             """.ReplaceLineEndings(),
             _console.Text);
-    }
-
-    // RIGHT-[B]ICEP: missing values are dashes. An unknown time is left out and not replaced with the current time
-    [Fact]
-    public void Trading_WhenValuesAreMissing_ShowsDashes()
-    {
-        TradingRenderer.Render(new TradingPriceDto(), Metal.All[0], "€", lastUpdate: null);
-
-        Assert.Contains("  │  HIGH:                       —  │  LOW:                       —  │", _console.Text);
-        Assert.Contains("  │  CHANGE:                     —  │  CHANGE %:                  —  │", _console.Text);
-        Assert.DoesNotContain("Last update", _console.Text);
     }
 
     // [R]IGHT-BICEP: the info view shows which API and log folder this CLI uses, as the menu promises
