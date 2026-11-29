@@ -39,6 +39,9 @@ Liveness and readiness probes for Docker, Kubernetes, and orchestrators (outside
 | `GET /api/v1/prices/live` | *Not applicable* | Always returns complete portfolio in **both EUR and USD** | *None* |
 | `GET /api/v1/prices/trading/{symbol}` | Optional Query (`?currency=`) | Defaults to **`EUR`** | `EUR`, `USD` (others: 400 Bad Request) |
 | `GET /api/v1/history/{symbol}` | Optional Query (`?currency=`) | Returns historical records for **both EUR and USD** | `EUR`, `USD` (others: 400 Bad Request) |
+| `GET /api/v1/history/{symbol}/daily` | Optional Query (`?currency=`) | Defaults to **`EUR`** | `EUR`, `USD` (others: 400 Bad Request) |
+
+Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (platinum) and `XPD` (palladium), in upper or lower case. Any other symbol returns `404`.
 
 ---
 
@@ -93,9 +96,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 
 - **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`, `XPT`, `XPD`)
 - **Query Parameter:** `currency` (optional: `EUR` [default] or `USD`; other values return `400 ValidationProblemDetails`)
-- **Response:**
-  - `200 OK` → `TradingPriceDto`
-  - `404 Not Found` → `ProblemDetails` with type `https://tools.ietf.org/html/rfc7231#section-6.5.4` (same mapper as the exception path)
+- **Response:** `200 OK` → `TradingPriceDto`
 
 **Payload Schema:**
 ```json
@@ -146,7 +147,7 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
 - **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`)
 - **Query Parameters:**
   - `currency` (optional: `USD` or `EUR`; omitted = all currencies; other values return `400`)
-  - `from` / `to` (optional, ISO `yyyy-MM-dd`). Omitted = last 30 UTC days. `to` cannot be in the future; `from` cannot be after `to`.
+  - `from` / `to` (optional, ISO `yyyy-MM-dd`). Omitted = last 30 UTC days. Dates before 2000-01-01 and in the future are not allowed; `from` cannot be after `to`.
   - `skip` (optional, default `0`, must be ≥ 0)
   - `take` (optional, default `500`). Values above **2000** are **clamped** to 2000 (HTTP 200, not 400).
 - **Timeout Policy:** `DataCruncher` (60s)
@@ -185,7 +186,40 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
 }
 ```
 
-`nextPageUrl` is `null` on the last page and `prevPageUrl` on the first. The example shows `?currency=USD&take=1`.
+`nextPageUrl` is `null` on the last page and `prevPageUrl` on the first. Both links keep all filters, including the default dates. The example shows `?currency=USD&take=1`.
+
+> **Ticks are temporary:** the Worker deletes them after `WorkerSchedule:RetentionDays` (7 days by default). Use the daily candles for longer periods.
+
+---
+
+### 4. GET `/api/v1/history/{symbol}/daily`
+
+Returns the **daily candles** of a metal, e.g. for charts. Unlike the ticks, candles are kept permanently.
+
+- **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`)
+- **Query Parameters:**
+  - `currency` (optional: `EUR` [default] or `USD`; other values return `400`)
+  - `from` / `to` (optional, ISO `yyyy-MM-dd`). The same rules as for the ticks apply, and the range can be at most 366 days long.
+- **HTTP Caching:** `Cache-Control: public, max-age=60`
+- **Response:** `200 OK` → `DailyCandlesDto`
+
+**Example:** `GET /api/v1/history/XAU/daily?currency=EUR&from=2026-08-17&to=2026-08-18`
+
+**Payload Schema:**
+```json
+{
+  "symbol": "XAU",
+  "currency": "EUR",
+  "from": "2026-08-17",
+  "to": "2026-08-18",
+  "items": [
+    { "date": "2026-08-17", "open": 2250.10, "high": 2268.40, "low": 2245.90, "close": 2265.00 },
+    { "date": "2026-08-18", "open": 2270.00, "high": 2290.00, "low": 2260.00, "close": 2280.30 }
+  ]
+}
+```
+
+Each candle covers one UTC day, and the list is sorted by date. Days without data are missing. The candle of the current day changes with every import, and its `close` is the latest saved price.
 
 ---
 
@@ -205,6 +239,8 @@ If a client IP exceeds the configured request limit (e.g. >100 req / min), the A
 ```
 
 ### HTTP 400 Validation Error
+The request contains an invalid value, e.g. an unsupported currency, an impossible date, or text instead of a number (`skip=abc`). `errors` lists every problem with the name of the parameter.
+
 ```json
 {
   "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
@@ -214,6 +250,18 @@ If a client IP exceeds the configured request limit (e.g. >100 req / min), the A
   "errors": {
     "Currency": ["Currency must be USD or EUR."]
   }
+}
+```
+
+### HTTP 404 Unknown Metal
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.4",
+  "title": "Resource not found",
+  "status": 404,
+  "detail": "There is no metal with the symbol 'ABC'. Supported symbols: XAU, XAG, XPT, XPD.",
+  "instance": "GET /api/v1/history/ABC",
+  "traceId": "00-62192b2cd0e8c6c80cc919a471b9e876-477e12c27fc20233-00"
 }
 ```
 
@@ -236,6 +284,9 @@ These affect live prices and trading, which need current data from the metals AP
 }
 ```
 
+### Correlation ID
+Every response has an `X-Correlation-Id` header. The same ID is in all log entries of the request, which makes it easy to find them. Clients can send their own ID in `X-Correlation-Id` or `X-Request-Id`: 1 to 64 letters, digits, or the characters `.` `_` `:` `-`. Any other value is replaced with a new ID.
+
 ---
 
 ## Summary Table
@@ -245,5 +296,6 @@ These affect live prices and trading, which need current data from the metals AP
 | GET | `/health/live` | HealthCheck | Liveness probe (process-up). |
 | GET | `/health/ready` | HealthCheck | Readiness probe (database connectivity). |
 | GET | `/api/v1/prices/live` | `LivePricesController` | Real-time market overview for all metals in USD & EUR. |
-| GET | `/api/v1/prices/live/trading/{symbol}` | `LivePricesController` | Live trading analysis & technical indicators. |
+| GET | `/api/v1/prices/trading/{symbol}` | `LivePricesController` | Live trading analysis & technical indicators (alias: `/api/v1/prices/live/trading/{symbol}`). |
 | GET | `/api/v1/history/{symbol}` | `PriceHistoryController` | Paged historical ticks (`from`/`to`, `skip`/`take`). |
+| GET | `/api/v1/history/{symbol}/daily` | `PriceHistoryController` | Daily candles of up to 366 days (`from`/`to`). |
