@@ -7,8 +7,8 @@ namespace Elementum.Domain.Services;
 /// Result of technical trading-indicator calculation for a single quote snapshot.
 /// </summary>
 public readonly record struct TradingAnalysis(
-    decimal Ch,
-    decimal Chp,
+    decimal Change,
+    decimal ChangePercent,
     decimal DiffPrevClose,
     string Status,
     decimal VolatilityRange,
@@ -26,9 +26,9 @@ public static class TradingAnalysisCalculator
     /// <param name="prevClose">Close of the last day before the session.</param>
     public static TradingAnalysis Calculate(OhlcCandle session, decimal prevClose)
     {
-        decimal ch = session.Close - session.Open;
-        decimal chp = Math.Round(
-            ch / session.Open * DomainConstants.Trading.PercentageMultiplier,
+        decimal change = session.Close - session.Open;
+        decimal changePercent = Math.Round(
+            change / session.Open * DomainConstants.Trading.PercentageMultiplier,
             DomainConstants.Trading.DefaultPrecisionDecimals);
         decimal diffPrevClose = session.Close - prevClose;
 
@@ -36,6 +36,6 @@ public static class TradingAnalysisCalculator
             ? DomainConstants.Trading.BullishStatus
             : DomainConstants.Trading.BearishStatus;
 
-        return new TradingAnalysis(ch, chp, diffPrevClose, status, session.VolatilityRange, session.VolatilityPercent);
+        return new TradingAnalysis(change, changePercent, diffPrevClose, status, session.VolatilityRange, session.VolatilityPercent);
     }
 }

@@ -47,8 +47,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         {
             Items = MetalCatalog.All.Select(metal => MapMetalItem(metal, quote, summaries)).ToList(),
             ExchangeRateEurUsd = quote.ExchangeRateEurUsd,
-            Timestamp = quote.Timestamp,
-            LastUpdatedAtLocal = DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
+            Timestamp = quote.Timestamp
         };
     }
 
@@ -80,8 +79,8 @@ public class LivePricesUseCase : ILivePricesUseCase
             HighPrice = session.High,
             LowPrice = session.Low,
             PrevClosePrice = prevClose,
-            Ch = analysis.Ch,
-            Chp = analysis.Chp,
+            Change = analysis.Change,
+            ChangePercent = analysis.ChangePercent,
             DifferencePrevClose = analysis.DiffPrevClose,
             VolatilityRange = analysis.VolatilityRange,
             VolatilityPercent = analysis.VolatilityPercent,
@@ -110,8 +109,8 @@ public class LivePricesUseCase : ILivePricesUseCase
             PriceEur = eur.Close,
             OpenPriceUsd = usd.Open,
             OpenPriceEur = eur.Open,
-            ChpUsd = TradingAnalysisCalculator.Calculate(usd, usdPrevClose).Chp,
-            ChpEur = TradingAnalysisCalculator.Calculate(eur, eurPrevClose).Chp,
+            ChangePercentUsd = TradingAnalysisCalculator.Calculate(usd, usdPrevClose).ChangePercent,
+            ChangePercentEur = TradingAnalysisCalculator.Calculate(eur, eurPrevClose).ChangePercent,
             HighPriceUsd = usd.High,
             HighPriceEur = eur.High,
             LowPriceUsd = usd.Low,

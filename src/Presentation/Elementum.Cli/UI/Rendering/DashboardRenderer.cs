@@ -38,7 +38,7 @@ public static class DashboardRenderer
             var name = item.Name.PadRight(widths[1]);
             var priceUsd = CliValueFormatter.FormatCurrency(item.PriceUsd, "$").PadLeft(widths[2]);
             var priceEur = CliValueFormatter.FormatCurrency(item.PriceEur, "€").PadLeft(widths[3]);
-            var change = currency == "EUR" ? item.ChpEur : item.ChpUsd;
+            var change = currency == "EUR" ? item.ChangePercentEur : item.ChangePercentUsd;
 
             Console.Write($"{prefix}│ {id} │ {name} │ {priceUsd} │ {priceEur} │ ");
             CliValueFormatter.WriteColoredValue(

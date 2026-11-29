@@ -14,12 +14,12 @@ public class TradingAnalysisCalculatorTests
         var session = new OhlcCandle(open: 2400m, high: 2550m, low: 2380m, close: 2500m);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
             TradingAnalysisCalculator.Calculate(session, prevClose: 2450m);
 
         // Assert
-        Assert.Equal(100m, ch);
-        Assert.Equal(4.17m, chp); // (100 / 2400) * 100 = 4.1666... -> 4.17
+        Assert.Equal(100m, change);
+        Assert.Equal(4.17m, changePercent); // (100 / 2400) * 100 = 4.1666... -> 4.17
         Assert.Equal(50m, diffPrevClose);
         Assert.Equal(DomainConstants.Trading.BullishStatus, status);
         Assert.Equal(170m, volatilityRange); // 2550 - 2380 = 170
@@ -34,12 +34,12 @@ public class TradingAnalysisCalculatorTests
         var session = new OhlcCandle(open: 2400m, high: 2420m, low: 2280m, close: 2300m);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
             TradingAnalysisCalculator.Calculate(session, prevClose: 2350m);
 
         // Assert
-        Assert.Equal(-100m, ch);
-        Assert.Equal(-4.17m, chp);
+        Assert.Equal(-100m, change);
+        Assert.Equal(-4.17m, changePercent);
         Assert.Equal(-50m, diffPrevClose);
         Assert.Equal(DomainConstants.Trading.BearishStatus, status);
         Assert.Equal(140m, volatilityRange);
@@ -54,12 +54,12 @@ public class TradingAnalysisCalculatorTests
         decimal flatPrice = 2000m;
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
             TradingAnalysisCalculator.Calculate(OhlcCandle.FromSinglePrice(flatPrice), flatPrice);
 
         // Assert
-        Assert.Equal(0m, ch);
-        Assert.Equal(0m, chp);
+        Assert.Equal(0m, change);
+        Assert.Equal(0m, changePercent);
         Assert.Equal(0m, diffPrevClose);
         Assert.Equal(DomainConstants.Trading.BullishStatus, status);
         Assert.Equal(0m, volatilityRange);
@@ -92,8 +92,8 @@ public class TradingAnalysisCalculatorTests
         decimal currentPrice, decimal openPrice, decimal highPrice, decimal lowPrice, decimal prevClose)
     {
         // Arrange - independent reference formula calculation
-        decimal expectedCh = currentPrice - openPrice;
-        decimal expectedChp = Math.Round((expectedCh / openPrice) * 100m, 2, MidpointRounding.AwayFromZero);
+        decimal expectedChange = currentPrice - openPrice;
+        decimal expectedChangePercent = Math.Round((expectedChange / openPrice) * 100m, 2, MidpointRounding.AwayFromZero);
         decimal expectedDiffPrevClose = currentPrice - prevClose;
         string expectedStatus = expectedDiffPrevClose >= 0 ? DomainConstants.Trading.BullishStatus : DomainConstants.Trading.BearishStatus;
         decimal expectedVolatilityRange = highPrice - lowPrice;
@@ -104,8 +104,8 @@ public class TradingAnalysisCalculatorTests
         var result = TradingAnalysisCalculator.Calculate(session, prevClose);
 
         // Assert
-        Assert.Equal(expectedCh, result.Ch);
-        Assert.Equal(expectedChp, result.Chp);
+        Assert.Equal(expectedChange, result.Change);
+        Assert.Equal(expectedChangePercent, result.ChangePercent);
         Assert.Equal(expectedDiffPrevClose, result.DiffPrevClose);
         Assert.Equal(expectedStatus, result.Status);
         Assert.Equal(expectedVolatilityRange, result.VolatilityRange);

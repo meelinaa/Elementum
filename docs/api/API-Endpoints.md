@@ -65,8 +65,8 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
       "priceEur": 2280.30,
       "openPriceUsd": 2485.00,
       "openPriceEur": 2270.00,
-      "chpUsd": 0.62,
-      "chpEur": 0.45,
+      "changePercentUsd": 0.62,
+      "changePercentEur": 0.45,
       "highPriceUsd": 2510.00,
       "highPriceEur": 2290.00,
       "lowPriceUsd": 2475.00,
@@ -76,12 +76,11 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
     }
   ],
   "exchangeRateEurUsd": 1.1575,
-  "timestamp": 1787056200,
-  "lastUpdatedAtLocal": "2026-08-18T14:30:00"
+  "timestamp": 1787056200
 }
 ```
 
-The values are calculated as described for the trading endpoint below. `chpUsd` and `chpEur` are the change since the open of the day in percent. `exchangeRateEurUsd` is the number of US dollars for one euro.
+The values are calculated as described for the trading endpoint below. `changePercentUsd` and `changePercentEur` are the change since the open of the day. `timestamp` is the time of the prices in seconds (Unix time, UTC). `exchangeRateEurUsd` is the number of US dollars for one euro.
 
 ---
 
@@ -98,7 +97,6 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 **Payload Schema:**
 ```json
 {
-  "id": 0,
   "symbol": "XAU",
   "metalName": "Gold",
   "exchange": "EDELMETALLE",
@@ -110,8 +108,8 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
   "openPrice": 2270.00,
   "lowPrice": 2260.00,
   "highPrice": 2290.00,
-  "ch": 10.30,
-  "chp": 0.45,
+  "change": 10.30,
+  "changePercent": 0.45,
   "differencePrevClose": 15.30,
   "volatilityRange": 30.00,
   "volatilityPercent": 1.33,
@@ -128,7 +126,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 | `openPrice` | First saved price of this day. Without one, the current price. |
 | `highPrice`, `lowPrice` | Highest and lowest saved price of this day, including the current price |
 | `prevClosePrice` | Last saved price of the latest earlier day with data, up to 7 days back. Without one, `openPrice`. |
-| `ch`, `chp` | Change since `openPrice`, absolute and in percent |
+| `change`, `changePercent` | Change since `openPrice`, absolute and in percent |
 | `differencePrevClose` | Change since `prevClosePrice` |
 | `status` | `BULLISH ▲` if `differencePrevClose` is 0 or more, otherwise `BEARISH ▼` |
 | `volatilityRange`, `volatilityPercent` | `highPrice` - `lowPrice`, absolute and in percent of `lowPrice` |

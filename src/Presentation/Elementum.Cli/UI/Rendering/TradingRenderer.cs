@@ -28,8 +28,8 @@ public static class TradingRenderer
         var highStr = CliValueFormatter.FormatCurrency(item.HighPrice, currencySymbol);
         var lowStr = CliValueFormatter.FormatCurrency(item.LowPrice, currencySymbol);
         var openStr = CliValueFormatter.FormatCurrency(item.OpenPrice, currencySymbol);
-        var chStr = CliValueFormatter.FormatCurrencyWithSign(item.Ch, currencySymbol);
-        var chpStr = CliValueFormatter.FormatPercentWithSign(item.Chp);
+        var changeStr = CliValueFormatter.FormatCurrencyWithSign(item.Change, currencySymbol);
+        var changePercentStr = CliValueFormatter.FormatPercentWithSign(item.ChangePercent);
         var rateStr = item.ExchangeRateEurUsd?.ToString("0.0000", CultureInfo.CurrentCulture) ?? "—";
 
         // Block 1: Trading data — High/Low, Open, Change
@@ -46,10 +46,10 @@ public static class TradingRenderer
         var rightRate = "  EUR/USD:".PadRight(16) + rateStr.PadLeft(14) + "  ";
         Console.WriteLine($"  │{leftOpen}│{rightRate}│");
 
-        Console.Write("  │" + "  CH:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(chStr.PadLeft(15), (item.Ch ?? 0) >= 0);
-        Console.Write("  │" + "  CHP:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(chpStr.PadLeft(14), (item.Chp ?? 0) >= 0);
+        Console.Write("  │" + "  CHANGE:".PadRight(16));
+        CliValueFormatter.WriteColoredValue(changeStr.PadLeft(15), (item.Change ?? 0) >= 0);
+        Console.Write("  │" + "  CHANGE %:".PadRight(16));
+        CliValueFormatter.WriteColoredValue(changePercentStr.PadLeft(14), (item.ChangePercent ?? 0) >= 0);
         Console.WriteLine("  │");
         Console.WriteLine("  └─────────────────────────────────┴────────────────────────────────┘");
 
