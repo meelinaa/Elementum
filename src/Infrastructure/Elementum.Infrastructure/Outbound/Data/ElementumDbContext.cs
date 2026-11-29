@@ -11,6 +11,11 @@ namespace Elementum.Infrastructure.Outbound.Data;
 public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, TimeProvider? timeProvider = null)
     : DbContext(options)
 {
+    /// <summary>
+    /// EF Core creates the SQL for this version. A test checks that it matches the server in docker-compose.yml.
+    /// </summary>
+    public static readonly MySqlServerVersion ServerVersion = new(new Version(8, 4, 0));
+
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <summary>DbSet for the <c>metals</c> table.</summary>

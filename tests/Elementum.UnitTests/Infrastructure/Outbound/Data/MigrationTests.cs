@@ -11,7 +11,7 @@ public class MigrationTests
     {
         // Arrange - only compares the model with the migrations, so no database is needed
         var options = new DbContextOptionsBuilder<ElementumDbContext>()
-            .UseMySql("Server=127.0.0.1;", new MySqlServerVersion(new Version(8, 0, 36)))
+            .UseMySql("Server=127.0.0.1;", ElementumDbContext.ServerVersion)
             .Options;
         using var db = new ElementumDbContext(options);
 

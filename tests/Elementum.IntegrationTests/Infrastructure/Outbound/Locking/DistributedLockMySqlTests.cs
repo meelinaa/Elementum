@@ -33,7 +33,7 @@ public sealed class DistributedLockMySqlTests(MySqlContainerFixture fixture) : I
     private static ServiceProvider CreateServices(string connectionString) =>
         new ServiceCollection()
             .AddDbContext<ElementumDbContext>(options =>
-                options.UseMySql(connectionString, MySqlTestContext.ServerVersion))
+                options.UseMySql(connectionString, ElementumDbContext.ServerVersion))
             .BuildServiceProvider();
 
     private static EfCoreDistributedLockProvider CreateLockProvider(ServiceProvider services) =>

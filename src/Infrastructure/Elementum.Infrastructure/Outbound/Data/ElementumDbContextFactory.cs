@@ -28,7 +28,7 @@ public sealed class ElementumDbContextFactory : IDesignTimeDbContextFactory<Elem
             throw ConfigurationException.MissingConnectionString("DefaultConnection");
 
         var options = new DbContextOptionsBuilder<ElementumDbContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36)))
+            .UseMySql(connectionString, ElementumDbContext.ServerVersion)
             .Options;
 
         return new ElementumDbContext(options);
