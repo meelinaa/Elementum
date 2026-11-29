@@ -1,6 +1,6 @@
 # Elementum.Api
 
-ASP.NET Core **REST API** for **Elementum**. It exposes clean, read-only access to precious metal live prices, technical trading indicators, and historical price ticks stored in MySQL.
+ASP.NET Core **REST API** for **Elementum**. It exposes clean, read-only access to precious metal live prices, technical trading indicators, historical price ticks, and daily candles stored in MySQL.
 
 ---
 
@@ -8,7 +8,7 @@ ASP.NET Core **REST API** for **Elementum**. It exposes clean, read-only access 
 
 - **Controllers:** Modularity with dedicated controllers (`LivePricesController`, `PriceHistoryController`).
 - **Use Cases:** Driven by application interactors (`ILivePricesUseCase`, `IGetPriceHistoryUseCase`).
-- **Decoupled Contracts (DTOs):** Exposes strongly-typed DTOs (`LiveMarketOverviewDto`, `TradingPriceDto`, `PriceHistoryDto`) mapped via `PriceHistoryMapper`.
+- **Decoupled Contracts (DTOs):** Exposes strongly-typed DTOs (`LiveMarketOverviewDto`, `TradingPriceDto`, `PriceHistoryPageDto`, `DailyCandlesDto`) mapped via `PriceHistoryMapper`.
 - **Fail-Fast Configuration:** Configuration options (`MetalsApiOptions`, `RateLimitingOptions`) are validated on startup (`ValidateDataAnnotations().ValidateOnStart()`).
 
 ---
@@ -23,14 +23,14 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **IP-Based Rate Limiting** | Native `Microsoft.AspNetCore.RateLimiting` partitioned per client IP address. Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
 | **Trusted Proxies** | `X-Forwarded-For` and `X-Forwarded-Proto` are only accepted from loopback and the networks in `ReverseProxy:TrustedNetworks` (CIDR notation). Without this, clients could forge the header and bypass the rate limit. |
 | **Fail-Fast Options** | Startup validation prevents the application from booting if critical configuration (connection strings, API URLs) is missing or invalid. |
-| **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). |
+| **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). Without configured origins, no other website can read the responses. |
 | **HTTPS** | TLS terminates at the reverse proxy (Compose profile `edge`, Caddy). API containers stay HTTP on the Docker network. |
-| **Problem Details** | Standardized JSON error format (`application/problem+json`, RFC 9457, formerly RFC 7807) for all errors. |
+| **Problem Details** | Standardized JSON error format (`application/problem+json`, RFC 9457, formerly RFC 7807) for all errors. Broken domain rules (`404`, `422`) include a message for the caller. Other messages could reveal internal details, so they are only sent in Development. |
 | **Upstream Errors** | Empty, invalid, or implausible data from the metals API returns `502`, an open circuit breaker `503`, and a timeout `504`. Live quotes are validated before they are cached. |
 | **Caching** | Price history for 60 seconds (memory and optional Redis), live quotes for 5 minutes (memory only). Parallel requests for the same data share one query or upstream call. A Redis outage does not slow down the requests. |
 | **Security Headers** | A strict Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, and `no-referrer` on every response, including errors. Only the docs page allows its one pinned, integrity-checked script. |
 | **Per-Request Timeouts** | Configured timeout policies (`Strict` = 5s, `Default` = 30s, `DataCruncher` = 60s); returns `504 Gateway Timeout` when exceeded. |
-| **Structured Logging & Tracing** | Serilog logging. Every log line of a request contains its `X-Correlation-ID`. Successful health probes are not logged. |
+| **Structured Logging & Tracing** | Serilog logging. Every log line of a request contains its `X-Correlation-ID`. An ID sent by the client is only used if it looks like one (up to 64 letters, digits, and `.` `_` `:` `-`). Only server errors (`5xx`) are logged as errors, so client mistakes do not trigger alerts. Successful health probes are not logged. |
 | **Health Checks** | `/health/live` (process liveness) and `/health/ready` (database connectivity). |
 | **API Reference** | OpenAPI document (`/openapi/v1.json`) and Scalar page (`/scalar/v1`, short link `/docs`). Enabled in Development and in Docker Compose. Controlled by `ApiDocs:Enabled`. |
 
