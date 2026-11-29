@@ -44,44 +44,18 @@ public static class ApiApplicationPipelineExtensions
             };
         });
 
+        // Security headers for every response, including error and timeout responses.
+        app.UseMiddleware<SecurityHeadersMiddleware>();
+
         // Map unhandled exceptions to ProblemDetails via registered IExceptionHandler.
         app.UseExceptionHandler();
 
-        // Enforce Content-Security-Policy, nosniff, and frame embedding protection across all API responses.
-        app.Use(async (context, next) =>
-        {
-            context.Response.Headers.Append("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none';");
-            context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
-            context.Response.Headers.Append("X-Frame-Options", "DENY");
-            context.Response.Headers.Append("Referrer-Policy", "no-referrer");
-            await next();
-        });
+        // API reference for visitors: on in Development, elsewhere only if the setting below is true.
+        if (app.Configuration.GetValue("ApiDocs:Enabled", app.Environment.IsDevelopment()))
+            app.MapElementumApiDocs();
 
         if (app.Environment.IsDevelopment())
         {
-            app.MapOpenApi();
-            app.MapGet("/scalar/v1", () => Results.Content(
-                """
-                <!doctype html>
-                <html>
-                  <head>
-                    <title>Elementum Precious Metals API Reference</title>
-                    <meta charset="utf-8" />
-                    <meta name="viewport" content="width=device-width, initial-scale=1" />
-                    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪙</text></svg>">
-                    <style>
-                      body { margin: 0; }
-                    </style>
-                  </head>
-                  <body>
-                    <script id="api-reference" data-url="/openapi/v1.json" data-theme="purple"></script>
-                    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-                  </body>
-                </html>
-                """, "text/html")).ExcludeFromDescription();
-
-            app.MapGet("/docs", () => Results.Redirect("/scalar/v1")).ExcludeFromDescription();
-
             // Permissive CORS for local frontend tooling; production uses FrontendPolicy below.
             app.UseCors(policy => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
         }
