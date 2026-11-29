@@ -105,6 +105,31 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         }
     }
 
+    // RIGHT-BI[C]EP: the name of a path parameter must be exactly the same as in the path, or tools cannot use it. The
+    // other names are the same as in the documentation
+    [Fact]
+    public async Task OpenApiDocument_ParameterNamesMatchPathAndDocumentation()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+
+        var parameters =
+            from path in document.RootElement.GetProperty("paths").EnumerateObject()
+            from operation in path.Value.EnumerateObject()
+            where operation.Value.TryGetProperty("parameters", out _)
+            let names = operation.Value.GetProperty("parameters").EnumerateArray()
+                .Select(parameter => parameter.GetProperty("name").GetString())
+            select $"{path.Name}: {string.Join(", ", names)}";
+
+        Assert.Equal(
+            [
+                "/api/v1/history/{symbol}/daily: symbol, currency, from, to",
+                "/api/v1/history/{symbol}: symbol, currency, from, to, skip, take",
+                "/api/v1/prices/live/trading/{symbol}: symbol, currency",
+                "/api/v1/prices/trading/{symbol}: symbol, currency"
+            ],
+            parameters.Order(StringComparer.Ordinal));
+    }
+
     // RIGHT-[B]ICEP: all values are always set, except the links of the first and the last page, and the metal of a tick
     [Fact]
     public async Task OpenApiDocument_OnlyOptionalValuesAreNullable()
