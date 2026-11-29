@@ -8,5 +8,6 @@ public sealed class ConfigurationException : ApplicationException
     private ConfigurationException(string message) : base(message) { }
 
     public static ConfigurationException MissingConnectionString(string key) =>
-        new($"Configure ConnectionStrings:{key} or {key.ToUpperInvariant()} in appsettings.json or environment variables.");
+        new($"Connection string is missing. Set ConnectionStrings:{key} in appsettings.Development.json, " +
+            $"or the environment variable ConnectionStrings__{key} or CONNECTION_STRING.");
 }
