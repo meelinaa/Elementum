@@ -4,22 +4,24 @@ namespace Elementum.Domain.ValueObjects;
 
 /// <summary>
 /// Immutable Domain Value Object representing an OHLC (Open, High, Low, Close) candlestick.
-/// Encapsulates domain invariants (High >= Low, non-negative prices) and candle aggregation logic.
+/// All prices are positive, and Low and High always include Open and Close.
+/// Not a struct, because its default value (all prices 0) would skip these checks.
 /// </summary>
-public readonly record struct OhlcCandle
+public sealed record OhlcCandle
 {
-    public decimal Open { get; init; }
-    public decimal High { get; init; }
-    public decimal Low { get; init; }
-    public decimal Close { get; init; }
+    public decimal Open { get; }
+    public decimal High { get; }
+    public decimal Low { get; }
+    public decimal Close { get; }
 
     public OhlcCandle(decimal open, decimal high, decimal low, decimal close)
     {
-        if (open < 0) throw InvalidPriceException.MustBePositive(nameof(open), open);
-        if (high < 0) throw InvalidPriceException.MustBePositive(nameof(high), high);
-        if (low < 0) throw InvalidPriceException.MustBePositive(nameof(low), low);
-        if (close < 0) throw InvalidPriceException.MustBePositive(nameof(close), close);
-        if (high < low) throw PriceRangeInvalidException.For(low, high);
+        DomainThrowHelper.ThrowIfNegativeOrZero(open, nameof(open));
+        DomainThrowHelper.ThrowIfNegativeOrZero(high, nameof(high));
+        DomainThrowHelper.ThrowIfNegativeOrZero(low, nameof(low));
+        DomainThrowHelper.ThrowIfNegativeOrZero(close, nameof(close));
+        if (low > Math.Min(open, close) || high < Math.Max(open, close))
+            throw PriceRangeInvalidException.For(low, high, open, close);
 
         Open = open;
         High = high;
@@ -27,26 +29,31 @@ public readonly record struct OhlcCandle
         Close = close;
     }
 
-    /// <summary>Creates a candle with all 4 prices initialized from a single price tick.</summary>
+    /// <summary>Creates a candle from a single price.</summary>
     public static OhlcCandle FromSinglePrice(decimal price) => new(price, price, price, price);
 
-    /// <summary>Applies a tick price to the candle, expanding High/Low boundaries.</summary>
-    public OhlcCandle ApplyTick(decimal tickPrice, bool isCloseTick = false)
+    /// <summary>Calculates the candle of a period from all of its prices.</summary>
+    /// <param name="pricesInTimeOrder">At least one price, ordered from the oldest to the newest.</param>
+    public static OhlcCandle FromPrices(IReadOnlyCollection<decimal> pricesInTimeOrder)
     {
-        if (tickPrice < 0)
-            throw InvalidPriceException.MustBePositive(nameof(tickPrice), tickPrice);
+        ArgumentNullException.ThrowIfNull(pricesInTimeOrder);
+        if (pricesInTimeOrder.Count == 0)
+            throw DomainValidationException.Empty(nameof(pricesInTimeOrder));
 
-        var open = Open == 0 ? tickPrice : Open;
-        var high = Math.Max(High, tickPrice);
-        var low = Low == 0 ? tickPrice : Math.Min(Low, tickPrice);
-        var close = isCloseTick ? tickPrice : (Close == 0 ? tickPrice : Close);
-
-        return new OhlcCandle(open, high, low, close);
+        return new OhlcCandle(
+            open: pricesInTimeOrder.First(),
+            high: pricesInTimeOrder.Max(),
+            low: pricesInTimeOrder.Min(),
+            close: pricesInTimeOrder.Last());
     }
+
+    /// <summary>Returns the candle after one more price, which becomes the new close.</summary>
+    public OhlcCandle WithNextPrice(decimal price) =>
+        new(Open, Math.Max(High, price), Math.Min(Low, price), price);
 
     /// <summary>Absolute spread between High and Low.</summary>
     public decimal VolatilityRange => High - Low;
 
     /// <summary>Percentage spread relative to Low.</summary>
-    public decimal VolatilityPercent => Low == 0 ? 0 : Math.Round(((High - Low) / Low) * 100m, 2);
+    public decimal VolatilityPercent => Math.Round(VolatilityRange / Low * 100m, 2);
 }

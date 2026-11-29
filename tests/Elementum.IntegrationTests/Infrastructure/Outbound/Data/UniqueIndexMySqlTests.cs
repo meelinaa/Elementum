@@ -1,4 +1,5 @@
 using Elementum.Domain.Entities;
+using Elementum.Domain.ValueObjects;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -24,7 +25,7 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
     public async Task PriceHistory_DuplicateMetalCurrencyTimestamp_ThrowsDbUpdateException()
     {
         await using var db = MySqlTestContext.Create(_connectionString);
-        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        var date = new DateOnly(2026, 8, 21);
 
         db.PriceHistory.Add(PriceHistory.Create(1, "USD", date, 2500m, "XAU", referenceTimestamp: 1_723_900_000));
         await db.SaveChangesAsync();
@@ -43,10 +44,10 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
         await using var db = MySqlTestContext.Create(_connectionString);
         var date = new DateOnly(2026, 8, 21);
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, 2200m, 2210m, 2190m, 2205m));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, OhlcCandle.FromSinglePrice(2200m)));
         await db.SaveChangesAsync();
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, 2201m, 2211m, 2191m, 2206m));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, OhlcCandle.FromSinglePrice(2201m)));
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
 
         Assert.IsType<MySqlException>(ex.InnerException);

@@ -1,19 +1,24 @@
 using Elementum.Application.Mapping;
 using Elementum.Application.Models;
 using Elementum.Domain.Entities;
+using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Data.Repositories;
 using Elementum.Infrastructure.Outbound.Data.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elementum.UnitTests.Infrastructure.Outbound.Data.Repositories;
 
 public class PriceHistoryRepositoryTests
 {
-    private static (ElementumDbContext Db, PriceHistoryRepository Repo) CreateTestSetup()
+    private static readonly DateOnly Day = new(2026, 8, 17);
+
+    private static (ElementumDbContext Db, PriceHistoryRepository Repo) CreateTestSetup(params IInterceptor[] interceptors)
     {
         var options = new DbContextOptionsBuilder<ElementumDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .AddInterceptors(interceptors)
             .Options;
 
         var context = new ElementumDbContext(options);
@@ -37,6 +42,9 @@ public class PriceHistoryRepositoryTests
         long timestamp = 0) =>
         PriceHistory.Create(metalId, currency, date, price, symbol, referenceTimestamp: timestamp);
 
+    private static async Task<OhlcCandle> GetOnlyCandleAsync(ElementumDbContext db) =>
+        (await db.DailyPriceSummaries.SingleAsync()).ToOhlcCandle();
+
     // RIGHT-[B]ICEP: Verifies that saving an empty list of prices handles the boundary without exceptions or mutations
     [Fact]
     public async Task SavePricesAsync_WhenPricesEmpty_DoesNotThrow()
@@ -45,11 +53,11 @@ public class PriceHistoryRepositoryTests
         var (db, repo) = CreateTestSetup();
 
         // Act
-        await repo.SavePricesAsync(Array.Empty<PriceHistory>());
-        var count = await db.PriceHistory.CountAsync();
+        var newTicks = await repo.SavePricesAsync([]);
 
         // Assert
-        Assert.Equal(0, count);
+        Assert.Equal(0, newTicks);
+        Assert.Equal(0, await db.PriceHistory.CountAsync());
     }
 
     // [R]IGHT-BICEP: Verifies that saving valid metal prices inserts a new row with accurate fields
@@ -58,10 +66,9 @@ public class PriceHistoryRepositoryTests
     {
         // Arrange
         var (db, repo) = CreateTestSetup();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var prices = new List<PriceHistory>
         {
-            PriceHistory.Create(metalId: 1, currency: "USD", entryDate: today, price: 2650.50m, symbol: "XAUUSD", referenceTimestamp: 100L)
+            PriceHistory.Create(metalId: 1, currency: "USD", entryDate: Day, price: 2650.50m, symbol: "XAUUSD", referenceTimestamp: 100L)
         };
 
         // Act
@@ -76,55 +83,102 @@ public class PriceHistoryRepositoryTests
         Assert.Equal("USD", row.Currency);
     }
 
-    // RIGHT-B[I]CEP: Verifies that repeated saves with identical timestamp update existing records idempotently
+    // RIGHT-B[I]CEP: Saving the same timestamp again updates the tick and its candle and does not count as new
     [Fact]
-    public async Task SavePricesAsync_WhenCalledMultipleTimes_UpdatesExistingRowIdempotently()
+    public async Task SavePricesAsync_WhenTickExists_UpdatesTickAndCandle()
     {
         // Arrange
         var (db, repo) = CreateTestSetup();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var initialPrices = new List<PriceHistory>
-        {
-            PriceHistory.Create(metalId: 1, currency: "USD", entryDate: today, price: 2600.00m, symbol: "XAUUSD", referenceTimestamp: 1000L)
-        };
+        var firstCount = await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L), Tick(1, Day, 9999m, timestamp: 2000L)]);
 
-        // Act - Initial save
-        await repo.SavePricesAsync(initialPrices);
-        Assert.Equal(1, await db.PriceHistory.CountAsync());
-        Assert.Equal(2600.00m, (await db.PriceHistory.FirstAsync()).Price);
+        // Act - the upstream corrects the wrong second price
+        var secondCount = await repo.SavePricesAsync([Tick(1, Day, 2510m, timestamp: 2000L)]);
 
-        // Act - Second save with updated quote on the same timestamp
-        var updatedPrices = new List<PriceHistory>
-        {
-            PriceHistory.Create(metalId: 1, currency: "USD", entryDate: today, price: 2650.00m, symbol: "XAUUSD", referenceTimestamp: 1000L)
-        };
-        await repo.SavePricesAsync(updatedPrices);
-
-        // Assert - Count must remain strictly 1, price updated to 2650.00
-        Assert.Equal(1, await db.PriceHistory.CountAsync());
-        Assert.Equal(2650.00m, (await db.PriceHistory.FirstAsync()).Price);
+        // Assert
+        Assert.Equal((2, 0), (firstCount, secondCount));
+        Assert.Equal([2500m, 2510m], await db.PriceHistory.OrderBy(t => t.ReferenceTimestamp).Select(t => t.Price).ToListAsync());
+        Assert.Equal(new OhlcCandle(open: 2500m, high: 2510m, low: 2500m, close: 2510m), await GetOnlyCandleAsync(db));
     }
 
-    // RIGHT-[B]ICEP: Verifies partial versus full metal catalog ingestion boundaries for today's check
+    // RIGHT-BICE[P]: The close is always the newest price, at any hour and in any order of saving
     [Fact]
-    public async Task IsDataAlreadyIngestedToday_PartialVsFullIngestion_ChecksAllCatalogMetals()
+    public async Task SavePricesAsync_WhenOlderTickArrivesLater_KeepsNewestPriceAsClose()
     {
         // Arrange
-        var (db, repo) = CreateTestSetup(); // Contains Metal 1 (Gold) and Metal 2 (Silver)
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (db, repo) = CreateTestSetup();
+        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 2000L)]);
 
-        // Act & Assert - Initially no prices ingested
-        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+        // Act & Assert - a newer tick moves the close
+        await repo.SavePricesAsync([Tick(1, Day, 2550m, timestamp: 3000L)]);
+        Assert.Equal(2550m, (await GetOnlyCandleAsync(db)).Close);
 
-        // Act & Assert - Ingest only Gold (1 of 2 metals)
-        db.PriceHistory.Add(Tick(1, today, 2000m));
-        await db.SaveChangesAsync();
-        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+        // Act & Assert - an older tick moves the open, not the close
+        await repo.SavePricesAsync([Tick(1, Day, 2400m, timestamp: 1000L)]);
+        Assert.Equal(new OhlcCandle(open: 2400m, high: 2550m, low: 2400m, close: 2550m), await GetOnlyCandleAsync(db));
+    }
 
-        // Act & Assert - Ingest Silver (2 of 2 metals)
-        db.PriceHistory.Add(Tick(2, today, 30m, symbol: "XAG"));
-        await db.SaveChangesAsync();
-        Assert.True(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+    // RIGHT-[B]ICEP: A late tick of the previous day updates the candle of that day
+    [Fact]
+    public async Task SavePricesAsync_WhenTicksBelongToTwoDays_UpdatesBothCandles()
+    {
+        // Arrange
+        var (db, repo) = CreateTestSetup();
+
+        // Act
+        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L), Tick(1, Day.AddDays(1), 2600m, timestamp: 2000L)]);
+
+        // Assert
+        var closes = await db.DailyPriceSummaries.ToDictionaryAsync(s => s.EntryDate, s => s.ClosePrice);
+        Assert.Equal(2, closes.Count);
+        Assert.Equal((2500m, 2600m), (closes[Day], closes[Day.AddDays(1)]));
+    }
+
+    // RIGHT-BICE[P]: The exchange rate of the quote is saved. Without one, the stored rate stays
+    [Fact]
+    public async Task SavePricesAsync_SavesExchangeRateAndKeepsItIfNoneIsGiven()
+    {
+        // Arrange
+        var (db, repo) = CreateTestSetup();
+
+        // Act
+        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)], exchangeRateUsdEur: 1.16m);
+        await repo.SavePricesAsync([Tick(1, Day, 2510m, timestamp: 2000L)]);
+        await repo.AggregateDailySummaryAsync(Day);
+
+        // Assert
+        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
+    }
+
+    // RIGHT-BIC[E]P: After a conflict with another process, everything is staged again, without duplicates
+    [Fact]
+    public async Task SavePricesAsync_WhenSavingConflicts_RetriesWithoutDuplicates()
+    {
+        // Arrange
+        var conflicts = new ConflictInterceptor(conflicts: 2);
+        var (db, repo) = CreateTestSetup(conflicts);
+
+        // Act
+        var newTicks = await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)]);
+
+        // Assert
+        Assert.Equal(3, conflicts.AsyncSaves);
+        Assert.Equal(1, newTicks);
+        Assert.Equal(1, await db.PriceHistory.CountAsync());
+        Assert.Equal(1, await db.DailyPriceSummaries.CountAsync());
+    }
+
+    // RIGHT-BIC[E]P: A conflict that does not go away must not be swallowed
+    [Fact]
+    public async Task SavePricesAsync_WhenConflictPersists_ThrowsAfterThreeAttempts()
+    {
+        // Arrange
+        var conflicts = new ConflictInterceptor(conflicts: int.MaxValue);
+        var (_, repo) = CreateTestSetup(conflicts);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+            () => repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)]));
+        Assert.Equal(3, conflicts.AsyncSaves);
     }
 
     // [R]IGHT-BICEP: Verifies that saving live tick responses creates price history ticks and updates daily candles
@@ -148,10 +202,10 @@ public class PriceHistoryRepositoryTests
         };
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
-        var entities = data.ToPriceHistoryEntities(metalsMap, DateOnly.FromDateTime(DateTime.UtcNow));
+        var entities = data.ToPriceHistoryEntities(metalsMap, Day);
 
         // Act
-        await repo.SavePricesAsync(entities, CancellationToken.None);
+        await repo.SavePricesAsync(entities);
 
         // Assert - Gold & Silver were seeded (metals 1 and 2), each has USD and EUR
         var historyCount = await db.PriceHistory.CountAsync();
@@ -162,10 +216,7 @@ public class PriceHistoryRepositoryTests
 
         var goldCandleUsd = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD");
         Assert.NotNull(goldCandleUsd);
-        Assert.Equal(4410.6m, goldCandleUsd.OpenPrice);
-        Assert.Equal(4410.6m, goldCandleUsd.HighPrice);
-        Assert.Equal(4410.6m, goldCandleUsd.LowPrice);
-        Assert.Equal(4410.6m, goldCandleUsd.ClosePrice);
+        Assert.Equal(OhlcCandle.FromSinglePrice(4410.6m), goldCandleUsd.ToOhlcCandle());
     }
 
     // [R]IGHT-BICEP: Verifies that retention pruning removes hourly ticks older than the threshold
@@ -174,16 +225,15 @@ public class PriceHistoryRepositoryTests
     {
         // Arrange
         var (db, repo) = CreateTestSetup();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        db.PriceHistory.Add(Tick(1, today.AddDays(-10), 2000m));
-        db.PriceHistory.Add(Tick(1, today.AddDays(-8), 2100m));
-        db.PriceHistory.Add(Tick(1, today.AddDays(-5), 2200m));
-        db.PriceHistory.Add(Tick(1, today, 2300m));
+        db.PriceHistory.Add(Tick(1, Day.AddDays(-10), 2000m));
+        db.PriceHistory.Add(Tick(1, Day.AddDays(-8), 2100m));
+        db.PriceHistory.Add(Tick(1, Day.AddDays(-5), 2200m));
+        db.PriceHistory.Add(Tick(1, Day, 2300m));
         await db.SaveChangesAsync();
 
         // Act
-        var threshold = DateTime.UtcNow.AddDays(-7);
+        var threshold = Day.AddDays(-7).ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
         var deletedCount = await repo.PruneHourlyDataOlderThanAsync(threshold, CancellationToken.None);
 
         // Assert
@@ -213,10 +263,29 @@ public class PriceHistoryRepositoryTests
         // Assert
         var candle = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD" && s.EntryDate == date);
         Assert.NotNull(candle);
-        Assert.Equal(4400m, candle.OpenPrice);
-        Assert.Equal(4480m, candle.HighPrice);
-        Assert.Equal(4390m, candle.LowPrice);
-        Assert.Equal(4420m, candle.ClosePrice);
+        Assert.Equal(new OhlcCandle(open: 4400m, high: 4480m, low: 4390m, close: 4420m), candle.ToOhlcCandle());
+    }
+
+    // RIGHT-[B]ICEP: Verifies partial versus full metal catalog ingestion boundaries for today's check
+    [Fact]
+    public async Task IsDataAlreadyIngestedToday_PartialVsFullIngestion_ChecksAllCatalogMetals()
+    {
+        // Arrange
+        var (db, repo) = CreateTestSetup(); // Contains Metal 1 (Gold) and Metal 2 (Silver)
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        // Act & Assert - Initially no prices ingested
+        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+
+        // Act & Assert - Ingest only Gold (1 of 2 metals)
+        db.PriceHistory.Add(Tick(1, today, 2000m));
+        await db.SaveChangesAsync();
+        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+
+        // Act & Assert - Ingest Silver (2 of 2 metals)
+        db.PriceHistory.Add(Tick(2, today, 30m, symbol: "XAG"));
+        await db.SaveChangesAsync();
+        Assert.True(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
     }
 
     // RIGHT-[B]ICEP: date-range query is inclusive and respects currency
@@ -292,9 +361,9 @@ public class PriceHistoryRepositoryTests
         var alsoInRange = new DateOnly(2026, 8, 20);
         var outOfRange = new DateOnly(2026, 8, 18);
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", outOfRange, 2300m, 2310m, 2290m, 2305m));
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", inRange, 2400m, 2420m, 2390m, 2410m));
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "EUR", alsoInRange, 2100m, 2120m, 2090m, 2110m));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", outOfRange, OhlcCandle.FromSinglePrice(2300m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", inRange, OhlcCandle.FromSinglePrice(2400m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "EUR", alsoInRange, OhlcCandle.FromSinglePrice(2100m)));
         await db.SaveChangesAsync();
 
         // Act
@@ -306,45 +375,6 @@ public class PriceHistoryRepositoryTests
         Assert.Contains(result, s => s.Currency == "USD" && s.OpenPrice == 2400m);
         Assert.Contains(result, s => s.Currency == "EUR" && s.OpenPrice == 2100m);
         Assert.All(result, s => Assert.Equal("XAU", s.Metal?.Symbol));
-    }
-
-    // [R]IGHT-BICEP: SavePricesAsync uses configured DailyRollupHour to decide isCloseHour
-    [Fact]
-    public async Task SavePricesAsync_WhenDailyRollupHourConfigured_UpdatesCandleClosePrice()
-    {
-        var options = new DbContextOptionsBuilder<ElementumDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-
-        var context = new ElementumDbContext(options);
-        context.Metals.Add(new Metals { Id = 1, Symbol = "XAU", Name = "Gold" });
-        await context.SaveChangesAsync();
-
-        var scheduleOptions = Microsoft.Extensions.Options.Options.Create(new Elementum.Application.Options.WorkerScheduleOptions
-        {
-            DailyRollupHour = 0,
-            IngestionIntervalMinutes = 60,
-            RetentionDays = 7
-        });
-
-        var aggregator = new DailyCandleAggregator();
-        var pruner = new PriceHistoryPruner();
-        var repo = new PriceHistoryRepository(context, aggregator, pruner, scheduleOptions);
-
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var initialCandle = DailyPriceSummary.Create(1, "USD", today, 2500m, 2550m, 2480m, 2510m);
-        context.DailyPriceSummaries.Add(initialCandle);
-        await context.SaveChangesAsync();
-
-        var newTick = new List<PriceHistory>
-        {
-            PriceHistory.Create(1, "USD", today, 2530m, "XAUUSD", referenceTimestamp: 5000L)
-        };
-
-        await repo.SavePricesAsync(newTick, CancellationToken.None);
-
-        var updatedCandle = await context.DailyPriceSummaries.FirstAsync(s => s.MetalId == 1 && s.Currency == "USD");
-        Assert.Equal(2530m, updatedCandle.ClosePrice);
     }
 
     // RIGHT-[B]ICEP: querying by date range with an unmatched currency returns empty list and zero total count
@@ -364,5 +394,23 @@ public class PriceHistoryRepositoryTests
         // Assert
         Assert.Empty(items);
         Assert.Equal(0, totalCount);
+    }
+
+    /// <summary>Lets the first saves fail, as if another process had changed the same rows.</summary>
+    private sealed class ConflictInterceptor(int conflicts) : SaveChangesInterceptor
+    {
+        public int AsyncSaves { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            AsyncSaves++;
+            if (AsyncSaves <= conflicts)
+                throw new DbUpdateConcurrencyException("Simulated conflict.");
+
+            return ValueTask.FromResult(result);
+        }
     }
 }

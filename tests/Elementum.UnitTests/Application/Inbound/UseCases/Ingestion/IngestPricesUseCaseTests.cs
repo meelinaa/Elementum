@@ -72,7 +72,7 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync(CancellationToken.None);
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 8), It.IsAny<CancellationToken>()), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 8), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // RIGHT-BIC[E]P: validation failure on corrupted payload aborts persistence and is not a silent return
@@ -92,7 +92,7 @@ public class IngestPricesUseCaseTests
 
         // Act & Assert
         await Assert.ThrowsAsync<UpstreamValidationException>(() => _useCase.ExecuteAsync(CancellationToken.None));
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // RIGHT-[B]ICEP: Verifies that null primary payload triggers fallback to secondary GetPricesAsync
@@ -119,7 +119,7 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync(CancellationToken.None);
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 1), It.IsAny<CancellationToken>()), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 1), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // [R]IGHT-BICEP: Verifies that the daily rollup and retention pruning trigger at configured threshold hour
@@ -192,7 +192,7 @@ public class IngestPricesUseCaseTests
         await useCaseWithoutRollup.ExecuteAsync(CancellationToken.None);
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
         _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
         _writeRepositoryMock.Verify(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -213,7 +213,7 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync(CancellationToken.None);
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
         _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -280,7 +280,7 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync(CancellationToken.None);
 
         _apiClientMock.Verify(c => c.GetPricesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // RIGHT-BIC[E]P: a persist that does not cover every catalog metal is a countable upstream failure
@@ -308,7 +308,7 @@ public class IngestPricesUseCaseTests
 
         var ex = await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync(CancellationToken.None));
         Assert.Contains("complete metals catalog", ex.Message, StringComparison.Ordinal);
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // RIGHT-B[I]CEP: after a partial run (ticks saved, rollup skipped), the next run completes rollup and prune

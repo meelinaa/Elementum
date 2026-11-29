@@ -22,25 +22,47 @@ public class OhlcCandleTests
         Assert.Equal(4.17m, candle.VolatilityPercent);
     }
 
-    // RIGHT-[B]ICEP: Negative price parameters violate domain invariants
+    // RIGHT-[B]ICEP: Zero and negative prices violate domain invariants
     [Theory]
+    [InlineData(0, 2500, 2400, 2480)]
+    [InlineData(2450, 0, 2400, 2480)]
+    [InlineData(2450, 2500, 0, 2480)]
+    [InlineData(2450, 2500, 2400, 0)]
     [InlineData(-1, 2500, 2400, 2480)]
-    [InlineData(2450, -1, 2400, 2480)]
-    [InlineData(2450, 2500, -1, 2480)]
     [InlineData(2450, 2500, 2400, -1)]
-    public void Constructor_WhenNegativePrice_ThrowsInvalidPriceException(
+    public void Constructor_WhenPriceNotPositive_ThrowsInvalidPriceException(
         decimal open, decimal high, decimal low, decimal close)
     {
         // Act & Assert
         Assert.Throws<InvalidPriceException>(() => new OhlcCandle(open, high, low, close));
     }
 
-    // RIGHT-BIC[E]P: High price strictly less than Low price violates domain invariants
-    [Fact]
-    public void Constructor_WhenHighLessThanLow_ThrowsPriceRangeInvalidException()
+    // RIGHT-BIC[E]P: Prices that contradict each other violate domain invariants
+    [Theory]
+    [InlineData(2450, 2399, 2400, 2420)] // High below Low
+    [InlineData(2399, 2500, 2400, 2420)] // Open below Low
+    [InlineData(2501, 2500, 2400, 2420)] // Open above High
+    [InlineData(2450, 2500, 2400, 2399)] // Close below Low
+    [InlineData(2450, 2500, 2400, 2501)] // Close above High
+    public void Constructor_WhenPricesContradict_ThrowsPriceRangeInvalidException(
+        decimal open, decimal high, decimal low, decimal close)
     {
         // Act & Assert
-        Assert.Throws<PriceRangeInvalidException>(() => new OhlcCandle(open: 2450m, high: 2399m, low: 2400m, close: 2420m));
+        Assert.Throws<PriceRangeInvalidException>(() => new OhlcCandle(open, high, low, close));
+    }
+
+    // RIGHT-[B]ICEP: Open and Close may be exactly the Low or the High
+    [Theory]
+    [InlineData(2400, 2500, 2400, 2500)]
+    [InlineData(2500, 2500, 2400, 2400)]
+    public void Constructor_WhenOpenAndCloseAreExtremes_ConstructsOhlcCandle(
+        decimal open, decimal high, decimal low, decimal close)
+    {
+        // Act
+        var candle = new OhlcCandle(open, high, low, close);
+
+        // Assert
+        Assert.Equal((open, close), (candle.Open, candle.Close));
     }
 
     // [R]IGHT-BICEP: FromSinglePrice initializes all 4 OHLC fields to the single price
@@ -58,24 +80,41 @@ public class OhlcCandleTests
         Assert.Equal(0m, candle.VolatilityRange);
     }
 
-    // RIGHT-B[I]CEP: ApplyTick expands High and Low and updates Close on close tick
+    // [R]IGHT-BICEP: The first price is the open, the last one the close
     [Fact]
-    public void ApplyTick_ExpandsHighAndLowCorrectly()
+    public void FromPrices_UsesFirstAndLastPriceAndExtremes()
     {
-        // Arrange
-        var initial = OhlcCandle.FromSinglePrice(2500m);
-
         // Act
-        var afterHigher = initial.ApplyTick(2550m);
-        var afterLower = afterHigher.ApplyTick(2450m);
-        var finalClose = afterLower.ApplyTick(2480m, isCloseTick: true);
+        var candle = OhlcCandle.FromPrices([2500m, 2550m, 2450m, 2480m]);
 
         // Assert
-        Assert.Equal(2500m, finalClose.Open);
-        Assert.Equal(2550m, finalClose.High);
-        Assert.Equal(2450m, finalClose.Low);
-        Assert.Equal(2480m, finalClose.Close);
-        Assert.Equal(100m, finalClose.VolatilityRange);
+        Assert.Equal(new OhlcCandle(open: 2500m, high: 2550m, low: 2450m, close: 2480m), candle);
+    }
+
+    // RIGHT-[B]ICEP: Without prices, there is no candle
+    [Fact]
+    public void FromPrices_WhenEmpty_ThrowsDomainValidationException()
+    {
+        // Act & Assert
+        Assert.Throws<DomainValidationException>(() => OhlcCandle.FromPrices([]));
+    }
+
+    // RIGHT-BI[C]EP: Adding prices one by one gives the same candle as calculating it from all of them
+    [Theory]
+    [InlineData(2500, 2550, 2450, 2480)]
+    [InlineData(2500, 2510, 2520, 2530)]
+    [InlineData(2500, 2490, 2480, 2470)]
+    public void WithNextPrice_MatchesCandleFromAllPrices(
+        decimal first, decimal second, decimal third, decimal fourth)
+    {
+        // Act
+        var candle = OhlcCandle.FromSinglePrice(first)
+            .WithNextPrice(second)
+            .WithNextPrice(third)
+            .WithNextPrice(fourth);
+
+        // Assert
+        Assert.Equal(OhlcCandle.FromPrices([first, second, third, fourth]), candle);
     }
 
     // [R]IGHT-BICEP: DailyPriceSummary.ToOhlcCandle converts entity properties into typed value object
@@ -87,18 +126,12 @@ public class OhlcCandleTests
             metalId: 1,
             currency: "EUR",
             entryDate: new DateOnly(2026, 8, 22),
-            openPrice: 2200m,
-            highPrice: 2250m,
-            lowPrice: 2180m,
-            closePrice: 2240m);
+            new OhlcCandle(open: 2200m, high: 2250m, low: 2180m, close: 2240m));
 
         // Act
         var candle = summary.ToOhlcCandle();
 
         // Assert
-        Assert.Equal(2200m, candle.Open);
-        Assert.Equal(2250m, candle.High);
-        Assert.Equal(2180m, candle.Low);
-        Assert.Equal(2240m, candle.Close);
+        Assert.Equal(new OhlcCandle(open: 2200m, high: 2250m, low: 2180m, close: 2240m), candle);
     }
 }

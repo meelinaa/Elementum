@@ -69,7 +69,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
 
             var priceEntities = edelmetalleData.ToPriceHistoryEntities(metals, today);
             IngestionLogMessages.SavingHourlyQuotes(_logger);
-            await _writeRepository.SavePricesAsync(priceEntities, cancellationToken);
+            await _writeRepository.SavePricesAsync(priceEntities, edelmetalleData.WechselkursUsdEur, cancellationToken);
             IngestionLogMessages.HourlyIngestionSuccess(_logger);
             await EnsureCatalogCompleteAsync(cancellationToken);
         }
@@ -84,7 +84,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
             {
                 var priceEntities = prices.ToPriceHistoryEntities(metals, today);
                 IngestionLogMessages.SavingFallbackPrices(_logger, priceEntities.Count);
-                await _writeRepository.SavePricesAsync(priceEntities, cancellationToken);
+                await _writeRepository.SavePricesAsync(priceEntities, cancellationToken: cancellationToken);
                 await EnsureCatalogCompleteAsync(cancellationToken);
             }
             else

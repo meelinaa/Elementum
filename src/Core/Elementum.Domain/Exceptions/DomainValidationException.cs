@@ -9,4 +9,7 @@ public sealed class DomainValidationException : DomainException
 
     public static DomainValidationException NullOrWhitespace(string paramName) =>
         new($"Parameter '{paramName}' cannot be null, empty, or whitespace.");
+
+    public static DomainValidationException Empty(string paramName) =>
+        new($"Parameter '{paramName}' must contain at least one value.");
 }
