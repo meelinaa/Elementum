@@ -79,6 +79,29 @@ api_log="$(compose logs --no-log-prefix api)"
 grep -qF "API service started" <<< "$api_log" || fail "the API start message is missing in the log"
 echo "ok: the API writes its log to the console"
 
+# A clean stop ends with exit code 0. If Docker had to kill the process, it would be 137.
+compose stop worker > /dev/null 2>&1
+worker_exit_code="$(compose ps --all --format '{{.ExitCode}}' worker)"
+[ "$worker_exit_code" = "0" ] || fail "the Worker did not stop cleanly (exit code ${worker_exit_code})"
+echo "ok: the Worker stops cleanly"
+
+# expect_single_run <description> <expected exit code>
+expect_single_run() {
+  local output status=0
+  output="$(compose run --rm --no-deps worker --run-once 2>&1)" || status=$?
+  if [ "$status" -ne "$2" ]; then
+    echo "$output"
+    fail "$1: exit code ${status} instead of $2"
+  fi
+  echo "ok: $1"
+}
+
+expect_single_run "a single Worker run is successful (exit code 0)" 0
+compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root "$MYSQL_DATABASE"' <<< "
+  INSERT INTO distributed_locks (resource, acquired_by, acquired_at_utc, expires_at_utc)
+  VALUES ('lock:job:metals_ingestion', 'other instance', UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 HOUR);"
+expect_single_run "a single Worker run is skipped while another instance holds the lock (exit code 2)" 2
+
 # Runs last: it uses up the rate limit. A forged X-Forwarded-For must not create a new limit per request.
 limited=false
 for i in $(seq 1 130); do
