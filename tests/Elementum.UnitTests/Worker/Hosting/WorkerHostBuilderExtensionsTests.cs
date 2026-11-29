@@ -62,7 +62,7 @@ public class WorkerHostBuilderExtensionsTests
         var cache = scope.ServiceProvider.GetRequiredService<IDistributedCache>();
         var history = scope.ServiceProvider.GetRequiredService<IGetPriceHistoryUseCase>();
 
-        Assert.IsType<ResilientElementumDbContext>(db);
+        Assert.IsType<ResilientPriceHistoryRepository>(db);
         Assert.Contains("RedisCache", cache.GetType().Name, StringComparison.Ordinal);
         Assert.IsType<CachedGetPriceHistoryUseCase>(history);
     }

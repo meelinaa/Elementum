@@ -3,7 +3,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Resilience;
 /// <summary>
 /// Options for database resilience (retry on transient failures).
 /// </summary>
-public record ElementumDbContextResilienceOptions
+public record DatabaseRetryOptions
 {
     /// <summary>How often an operation is repeated after its first attempt. Default: 3, so 4 attempts in total.</summary>
     public int MaxRetryCount { get; init; } = 3;

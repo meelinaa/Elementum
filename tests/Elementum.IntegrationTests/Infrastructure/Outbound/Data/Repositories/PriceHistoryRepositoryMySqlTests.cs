@@ -152,7 +152,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
                 await using var db = MySqlTestContext.Create(_connectionString);
                 IPriceHistoryWriteRepository repository = new ResilientPriceHistoryWriteRepository(
                     CreateRepository(db),
-                    DatabaseResiliencePolicy.BuildRetryPipeline(new ElementumDbContextResilienceOptions()));
+                    DatabaseResiliencePolicy.BuildRetryPipeline(new DatabaseRetryOptions()));
                 var timestamp = day.DayNumber * 10L + writer;
                 await repository.SavePricesAsync(
                     [Tick(price, timestamp, day), Tick(price, timestamp, day, currency: "EUR"), Tick(price, timestamp, day, metalId: 2)]);
@@ -246,10 +246,10 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         {
             GoldUsd = 2500.00m,
             GoldEur = 2280.00m,
-            SilberUsd = 30.00m,
-            SilberEur = 27.00m,
-            PlatinUsd = 1000.00m,
-            PlatinEur = 910.00m,
+            SilverUsd = 30.00m,
+            SilverEur = 27.00m,
+            PlatinumUsd = 1000.00m,
+            PlatinumEur = 910.00m,
             PalladiumUsd = 1050.00m,
             PalladiumEur = 960.00m,
             ExchangeRateEurUsd = 1.095m,

@@ -30,7 +30,7 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    // [R]IGHT-BICEP: production DI wires ResilientElementumDbContext and reads from MySQL
+    // [R]IGHT-BICEP: production DI wires ResilientPriceHistoryRepository and reads from MySQL
     [Fact]
     public async Task AddElementumDbContext_WithResilience_ReadsMetalsFromMySql()
     {
@@ -38,7 +38,7 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IPriceHistoryRepository>();
 
-        Assert.IsType<ResilientElementumDbContext>(db);
+        Assert.IsType<ResilientPriceHistoryRepository>(db);
         var metals = await db.GetMetalsAsync();
 
         Assert.Equal(4, metals.Count);
@@ -121,18 +121,18 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
     private static PriceHistory CreateTick() =>
         PriceHistory.Create(1, "USD", Day, 2500m, "XAU", referenceTimestamp: 1_787_200_000);
 
-    private static ResilientElementumDbContext CreateResilientContext(
+    private static ResilientPriceHistoryRepository CreateResilientContext(
         ElementumDbContext db,
         int maxRetryCount = 3)
     {
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
-        var pipeline = DatabaseResiliencePolicy.BuildRetryPipeline(new ElementumDbContextResilienceOptions
+        var pipeline = DatabaseResiliencePolicy.BuildRetryPipeline(new DatabaseRetryOptions
         {
             MaxRetryCount = maxRetryCount,
             InitialDelay = TimeSpan.FromMilliseconds(20),
             UseExponentialBackoff = false
         });
-        return new ResilientElementumDbContext(repository, pipeline);
+        return new ResilientPriceHistoryRepository(repository, pipeline);
     }
 
     private static ServiceProvider CreateResilientProvider(string connectionString)

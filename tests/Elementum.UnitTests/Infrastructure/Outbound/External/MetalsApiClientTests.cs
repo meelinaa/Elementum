@@ -67,10 +67,10 @@ public class MetalsApiClientTests
         Assert.NotNull(result);
         Assert.Equal(4410.6m, result.GoldUsd);
         Assert.Equal(3803.8m, result.GoldEur);
-        Assert.Equal(65.7105m, result.SilberUsd);
-        Assert.Equal(56.675m, result.SilberEur);
-        Assert.Equal(1773.5m, result.PlatinUsd);
-        Assert.Equal(1529.59m, result.PlatinEur);
+        Assert.Equal(65.7105m, result.SilverUsd);
+        Assert.Equal(56.675m, result.SilverEur);
+        Assert.Equal(1773.5m, result.PlatinumUsd);
+        Assert.Equal(1529.59m, result.PlatinumEur);
         Assert.Equal(1334m, result.PalladiumUsd);
         Assert.Equal(1150.53m, result.PalladiumEur);
         Assert.Equal(1786975085, result.Timestamp);

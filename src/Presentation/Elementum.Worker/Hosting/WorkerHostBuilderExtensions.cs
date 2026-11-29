@@ -74,7 +74,7 @@ public static class WorkerHostBuilderExtensions
 
         services.AddHealthChecks()
             .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: new[] { "ready" })
-            .AddCheck<GoldApiHealthCheck>("goldapi", failureStatus: HealthStatus.Degraded, tags: new[] { "ready" });
+            .AddCheck<MetalsApiHealthCheck>("metals-api", failureStatus: HealthStatus.Degraded, tags: new[] { "ready" });
 
         services.AddSingleton<IngestionMetrics>();
         services.AddScoped<MetalsIngestionJob>();

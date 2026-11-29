@@ -17,6 +17,9 @@ namespace Elementum.Infrastructure.Outbound.External;
 /// </summary>
 public class MetalsApiClient : IMetalsApiClient
 {
+    /// <summary>Name of the HTTP client in DI, log messages and metrics.</summary>
+    public const string HttpClientName = "MetalsApi";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -45,7 +48,7 @@ public class MetalsApiClient : IMetalsApiClient
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var client = _httpClientFactory.CreateClient("GoldApi");
+        var client = _httpClientFactory.CreateClient(HttpClientName);
         var url = _options.BaseUrl;
 
         // With ResponseHeadersRead, HttpClient.Timeout and the Polly timeouts end with the headers.
@@ -74,8 +77,8 @@ public class MetalsApiClient : IMetalsApiClient
                 _logger,
                 result.GoldUsd,
                 result.GoldEur,
-                result.SilberUsd,
-                result.SilberEur,
+                result.SilverUsd,
+                result.SilverEur,
                 result.ExchangeRateEurUsd);
 
             return result;

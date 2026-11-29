@@ -32,10 +32,10 @@ public class EdelmetalleApiResponseTests
         {
             GoldUsd = 1m,
             GoldEur = 2m,
-            SilberUsd = 3m,
-            SilberEur = 4m,
-            PlatinUsd = 5m,
-            PlatinEur = 6m,
+            SilverUsd = 3m,
+            SilverEur = 4m,
+            PlatinumUsd = 5m,
+            PlatinumEur = 6m,
             PalladiumUsd = 7m,
             PalladiumEur = 8m
         };

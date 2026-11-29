@@ -7,19 +7,19 @@ using Microsoft.Extensions.Options;
 namespace Elementum.Infrastructure.Outbound.External;
 
 /// <summary>
-/// Health check that verifies whether the GoldAPI is reachable.
-/// Uses <see cref="GoldApiHealthCheckLogMessages"/> for zero-allocation logging.
+/// Health check that verifies whether the metals API is reachable.
+/// Uses <see cref="MetalsApiHealthCheckLogMessages"/> for zero-allocation logging.
 /// </summary>
-public class GoldApiHealthCheck : IHealthCheck
+public class MetalsApiHealthCheck : IHealthCheck
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IOptions<MetalsApiOptions> _options;
-    private readonly ILogger<GoldApiHealthCheck> _logger;
+    private readonly ILogger<MetalsApiHealthCheck> _logger;
 
-    public GoldApiHealthCheck(
+    public MetalsApiHealthCheck(
         IHttpClientFactory httpClientFactory,
         IOptions<MetalsApiOptions> options,
-        ILogger<GoldApiHealthCheck> logger)
+        ILogger<MetalsApiHealthCheck> logger)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(options);
@@ -42,7 +42,7 @@ public class GoldApiHealthCheck : IHealthCheck
 
         try
         {
-            var client = _httpClientFactory.CreateClient("GoldApi");
+            var client = _httpClientFactory.CreateClient(MetalsApiClient.HttpClientName);
             using var response = await client.GetAsync(opt.BaseUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
             if (response.IsSuccessStatusCode)
@@ -54,7 +54,7 @@ public class GoldApiHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            GoldApiHealthCheckLogMessages.HealthCheckFailed(_logger, ex);
+            MetalsApiHealthCheckLogMessages.HealthCheckFailed(_logger, ex);
             return HealthCheckResult.Unhealthy("Edelmetalle API is unreachable.", ex);
         }
     }

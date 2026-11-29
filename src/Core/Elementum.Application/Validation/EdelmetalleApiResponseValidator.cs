@@ -28,19 +28,19 @@ public class EdelmetalleApiResponseValidator : AbstractValidator<EdelmetalleApiR
             .InclusiveBetween(100m, 20000m)
             .WithMessage("Gold (EUR) price is outside plausible market boundaries (100 - 20,000 EUR).");
 
-        RuleFor(x => x.SilberUsd)
+        RuleFor(x => x.SilverUsd)
             .InclusiveBetween(1m, 1000m)
             .WithMessage("Silver (USD) price is outside plausible market boundaries (1 - 1,000 USD).");
 
-        RuleFor(x => x.SilberEur)
+        RuleFor(x => x.SilverEur)
             .InclusiveBetween(1m, 1000m)
             .WithMessage("Silver (EUR) price is outside plausible market boundaries (1 - 1,000 EUR).");
 
-        RuleFor(x => x.PlatinUsd)
+        RuleFor(x => x.PlatinumUsd)
             .InclusiveBetween(50m, 10000m)
             .WithMessage("Platinum (USD) price is outside plausible market boundaries (50 - 10,000 USD).");
 
-        RuleFor(x => x.PlatinEur)
+        RuleFor(x => x.PlatinumEur)
             .InclusiveBetween(50m, 10000m)
             .WithMessage("Platinum (EUR) price is outside plausible market boundaries (50 - 10,000 EUR).");
 

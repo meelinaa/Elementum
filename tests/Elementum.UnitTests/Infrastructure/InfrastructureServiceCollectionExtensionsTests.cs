@@ -55,6 +55,6 @@ public class InfrastructureServiceCollectionExtensionsTests
         // Act & Assert
         Assert.IsType<ResilientPriceHistoryReadRepository>(scope.ServiceProvider.GetRequiredService<IPriceHistoryReadRepository>());
         Assert.IsType<ResilientPriceHistoryWriteRepository>(scope.ServiceProvider.GetRequiredService<IPriceHistoryWriteRepository>());
-        Assert.IsType<ResilientElementumDbContext>(scope.ServiceProvider.GetRequiredService<IPriceHistoryRepository>());
+        Assert.IsType<ResilientPriceHistoryRepository>(scope.ServiceProvider.GetRequiredService<IPriceHistoryRepository>());
     }
 }
