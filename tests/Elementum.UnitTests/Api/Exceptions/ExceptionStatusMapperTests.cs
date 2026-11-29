@@ -7,20 +7,28 @@ namespace Elementum.UnitTests.Api.Exceptions;
 
 public class ExceptionStatusMapperTests
 {
-    // [R]IGHT-BICEP: domain invariant violations are semantic 422 client errors with unprocessable-entity metadata
+    // [R]IGHT-BICEP: every broken domain rule is a 422 client error, no matter which one
     [Fact]
-    public void Map_WhenDomainInvariantViolated_Returns422WithUnprocessableEntityTypeUri()
+    public void Map_WhenDomainRuleIsBroken_Returns422WithUnprocessableEntityTypeUri()
     {
         // Arrange
-        var exception = DomainValidationException.NullOrWhitespace("symbol");
+        Exception[] exceptions =
+        [
+            DomainValidationException.NullOrWhitespace("symbol"),
+            InvalidMetalIdException.MustBePositive(0),
+            InvalidPriceException.MustBePositive("price", 0m),
+            PriceRangeInvalidException.For(lowPrice: 2m, highPrice: 1m),
+            UnsupportedCurrencyException.ForCode("GBP")
+        ];
 
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(422, mapping.StatusCode);
-        Assert.Equal("Domain validation error", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc4918#section-11.2", mapping.TypeUri);
+        // Act & Assert
+        Assert.All(exceptions, exception =>
+        {
+            var mapping = ExceptionStatusMapper.Map(exception);
+            Assert.Equal(StatusCodes.Status422UnprocessableEntity, mapping.StatusCode);
+            Assert.Equal("Domain validation error", mapping.Title);
+            Assert.Equal("https://tools.ietf.org/html/rfc4918#section-11.2", mapping.TypeUri);
+        });
     }
 
     // [R]IGHT-BICEP: ArgumentOutOfRangeException arm maps invalid numeric input to 400 bad request
@@ -28,7 +36,7 @@ public class ExceptionStatusMapperTests
     public void Map_WhenArgumentOutOfRange_Returns400WithBadRequestTypeUri()
     {
         // Arrange
-        var exception = InvalidPriceException.MustBePositive("price", 0m);
+        var exception = new ArgumentOutOfRangeException("take");
 
         // Act
         var mapping = ExceptionStatusMapper.Map(exception);
@@ -37,22 +45,6 @@ public class ExceptionStatusMapperTests
         Assert.Equal(StatusCodes.Status400BadRequest, mapping.StatusCode);
         Assert.Equal("Invalid request", mapping.Title);
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.1", mapping.TypeUri);
-    }
-
-    // [R]IGHT-BICEP: unsupported currency is a domain invariant and maps to 422 unprocessable entity
-    [Fact]
-    public void Map_WhenUnsupportedCurrency_Returns422WithUnprocessableEntityTypeUri()
-    {
-        // Arrange
-        var exception = UnsupportedCurrencyException.ForCode("GBP");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(422, mapping.StatusCode);
-        Assert.Equal("Domain validation error", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc4918#section-11.2", mapping.TypeUri);
     }
 
     // [R]IGHT-BICEP: an unknown metal is a missing resource (404), although it is also a domain exception

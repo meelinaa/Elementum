@@ -1,6 +1,6 @@
 using Elementum.Api.Logging;
+using Elementum.Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
 
 namespace Elementum.Api.Exceptions;
 
@@ -20,13 +20,14 @@ public sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        ApiLogMessages.UnhandledExceptionOccurred(
+        var mapping = ExceptionStatusMapper.Map(exception);
+        ApiLogMessages.RequestFailed(
             logger,
+            GetLogLevel(mapping.StatusCode),
             httpContext.Request.Method,
             httpContext.Request.Path,
+            mapping.StatusCode,
             exception);
-
-        var mapping = ExceptionStatusMapper.Map(exception);
 
         httpContext.Response.StatusCode = mapping.StatusCode;
 
@@ -41,7 +42,8 @@ public sealed class GlobalExceptionHandler(
         }
 
         var problemDetails = mapping.ToProblemDetails(
-            detail: environment.IsDevelopment() ? exception.Message : null,
+            // Messages of domain errors are written for the caller. All others could contain internal details.
+            detail: exception is DomainException || environment.IsDevelopment() ? exception.Message : null,
             instance: $"{httpContext.Request.Method} {httpContext.Request.Path}");
 
         await problemDetailsService.WriteForAnyAcceptHeaderAsync(new ProblemDetailsContext
@@ -53,4 +55,12 @@ public sealed class GlobalExceptionHandler(
 
         return true;
     }
+
+    /// <summary>Only server errors are errors of this application, so only they should trigger alerts.</summary>
+    private static LogLevel GetLogLevel(int statusCode) => statusCode switch
+    {
+        >= StatusCodes.Status500InternalServerError => LogLevel.Error,
+        StatusCodes.Status499ClientClosedRequest => LogLevel.Debug,
+        _ => LogLevel.Information
+    };
 }

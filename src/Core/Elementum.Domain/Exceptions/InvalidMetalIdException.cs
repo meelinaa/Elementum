@@ -3,12 +3,10 @@ namespace Elementum.Domain.Exceptions;
 /// <summary>
 /// Thrown when a metal ID invariant is violated (e.g. non-positive ID).
 /// </summary>
-public sealed class InvalidMetalIdException : ArgumentOutOfRangeException
+public sealed class InvalidMetalIdException : DomainException
 {
-    private InvalidMetalIdException(int actualValue)
-        : base("metalId", actualValue, "MetalId must be greater than zero.")
-    {
-    }
+    private InvalidMetalIdException(string message) : base(message) { }
 
-    public static InvalidMetalIdException MustBePositive(int actualValue) => new(actualValue);
+    public static InvalidMetalIdException MustBePositive(int actualValue) =>
+        new($"MetalId must be greater than zero, but was {actualValue}.");
 }

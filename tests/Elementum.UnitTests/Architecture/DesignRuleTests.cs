@@ -1,6 +1,7 @@
 using Elementum.Api.Inbound.Controllers;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Inbound.UseCases.Prices;
+using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Caching;
 using Elementum.UnitTests.Architecture.Probes;
@@ -58,6 +59,19 @@ public class DesignRuleTests
             .GetResult();
 
         Assert.True(result.IsSuccessful, $"Domain ports must be public interfaces: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
+    }
+
+    [Fact]
+    public void DomainExceptions_Should_InheritFromDomainException()
+    {
+        var exceptions = typeof(DomainException).Assembly.GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(Exception)) && type != typeof(DomainException))
+            .ToList();
+
+        Assert.NotEmpty(exceptions);
+        Assert.All(exceptions, type => Assert.True(
+            type.IsSubclassOf(typeof(DomainException)),
+            $"{type.Name} must inherit from DomainException. Otherwise the API does not treat it as a client error."));
     }
 
     [Fact]
