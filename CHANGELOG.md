@@ -1,0 +1,69 @@
+# Changelog
+
+This file lists the most important changes. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). As soon as there are releases, their numbers will follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Breaking changes
+
+**Fields of the API**
+
+| Response | Before | Now |
+|----------|--------|-----|
+| Live prices | `exchangeRateUsdEur` | `exchangeRateEurUsd`. The value is the same: US dollars for one euro. Only the old name was wrong. |
+| Live prices | `chpUsd`, `chpEur` | `changePercentUsd`, `changePercentEur` |
+| Live prices | `lastUpdatedAtLocal` | Removed. It was a local time without a time zone. Use `timestamp` (Unix time, UTC). |
+| Trading analysis | `exchangeRateUsdEur` | `exchangeRateEurUsd` |
+| Trading analysis | `ch`, `chp` | `change`, `changePercent` |
+| Trading analysis | `id` | Removed |
+| Price history | `chp` | Removed. It was always empty. |
+
+**Errors of the API**
+
+- An unknown metal results in `404` in every endpoint.
+- Invalid query values result in `400`, for example `skip=abc` or dates before 2000.
+- A value that breaks a rule of the domain results in `422`.
+
+**Database**
+
+- On their next start, the API and the Worker update the database. This removes the columns `ch`, `chp`, `high_price`, `low_price`, `open_price`, and `prev_close_price` from `price_history`, and `created_at` from `metals`. The import never filled the columns of `price_history`. Prices and candles are kept.
+- Docker Compose uses a fixed version, MySQL 8.4.13. Before, it used the tag `mysql:8`, which also stands for MySQL 8.4. Existing databases are kept.
+
+**Configuration**
+
+- The API only starts if the `RateLimiting` settings are complete. There are no hidden default values anymore. The committed `appsettings.json` contains all of them.
+- In the Docker setup, all ports except those of the reverse proxy are only reachable from the same computer. `API_BIND=0.0.0.0` makes the API reachable from the network. Without `API_PORT` in `docker/.env`, the port of the API is 5093 (before: 8080).
+
+### Added
+
+- **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
+- **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
+- **API reference:** It describes every endpoint, parameter, and value.
+- **Documentation:** Architecture decision records, this changelog, a contribution guide, and a security policy.
+- **License:** MIT.
+- **Checks in the CI:** A smoke test of the full Docker stack, a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
+
+### Changed
+
+- **CLI:** All metals, currencies, and periods in the charts, clear error messages, a menu that also works in small windows, and log files. It only depends on the contracts of the API.
+- **Speed:** The live prices are calculated at most every 30 seconds. Parallel requests share one database query or one upstream call. ETags are calculated from the content.
+- **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
+- **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
+- **Dependencies:** EF Core 9.0.23, and a MySQL driver without known vulnerabilities.
+- **Log:** Every error is logged only once, and a cancelled call is no longer an error.
+
+### Fixed
+
+- **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day.
+- **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages.
+- **Invalid upstream data:** Empty, invalid, or implausible quotes are rejected. Before, the API could return a price of 0. The time limit now covers the whole upstream call.
+- **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes change the same candle, no change is lost.
+- **Redis outage:** Requests continue without Redis instead of waiting for it.
+- **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
+- **First start:** A fresh clone starts without private settings. Errors during the start are always logged.
+
+### Security
+
+- `X-Forwarded-For` is only accepted from trusted proxies. Before, clients could use it to bypass the rate limit.
+- Correlation IDs of clients are checked, so nobody can add fake entries to the log.
+- All GitHub Actions are pinned to a commit.
