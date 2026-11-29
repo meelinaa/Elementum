@@ -14,7 +14,8 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
-using Microsoft.Extensions.Options;
+using Polly;
+using Polly.Registry;
 using StackExchange.Redis;
 
 namespace Elementum.Infrastructure;
@@ -30,10 +31,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddElementumInfrastructure(
         this IServiceCollection services,
         string connectionString,
-        Action<ElementumDbContextResilienceOptions>? configureResilience = null,
         string? redisConnectionString = null)
     {
-        services.AddElementumDbContext(connectionString, configureResilience);
+        services.AddElementumDbContext(connectionString);
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
@@ -53,7 +53,7 @@ public static class ServiceCollectionExtensions
                 // Retry: 3 attempts, exponential backoff with jitter (same semantics as before).
                 options.Retry.MaxRetryAttempts = 3;
                 options.Retry.UseJitter = true;
-                options.Retry.BackoffType = Polly.DelayBackoffType.Exponential;
+                options.Retry.BackoffType = DelayBackoffType.Exponential;
                 options.Retry.Delay = TimeSpan.FromSeconds(2);
 
                 // The upstream sometimes answers HTTP 200 with an empty body for a moment. Retry that like a transient error.
@@ -138,12 +138,9 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers <see cref="ElementumDbContext"/>, repository, services, and <see cref="IPriceHistoryRepository"/>.
+    /// Registers <see cref="ElementumDbContext"/>, the repository with retries for transient errors, and its services.
     /// </summary>
-    public static IServiceCollection AddElementumDbContext(
-        this IServiceCollection services,
-        string connectionString,
-        Action<ElementumDbContextResilienceOptions>? configureResilience = null)
+    public static IServiceCollection AddElementumDbContext(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<ElementumDbContext>(options =>
             options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
@@ -152,37 +149,21 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPriceHistoryPruner, PriceHistoryPruner>();
         services.AddScoped<PriceHistoryRepository>();
 
-        if (configureResilience != null)
-        {
-            services.Configure(configureResilience);
-            services.AddScoped<IPriceHistoryReadRepository>(sp =>
-            {
-                var inner = sp.GetRequiredService<PriceHistoryRepository>();
-                var opts = sp.GetRequiredService<IOptions<ElementumDbContextResilienceOptions>>().Value;
-                var pipeline = DatabaseResiliencePolicy.BuildRetryPipeline(opts);
-                return new ResilientPriceHistoryReadRepository(inner, pipeline);
-            });
-            services.AddScoped<IPriceHistoryWriteRepository>(sp =>
-            {
-                var inner = sp.GetRequiredService<PriceHistoryRepository>();
-                var opts = sp.GetRequiredService<IOptions<ElementumDbContextResilienceOptions>>().Value;
-                var pipeline = DatabaseResiliencePolicy.BuildRetryPipeline(opts);
-                return new ResilientPriceHistoryWriteRepository(inner, pipeline);
-            });
-            services.AddScoped<IPriceHistoryRepository>(sp =>
-            {
-                var read = sp.GetRequiredService<IPriceHistoryReadRepository>();
-                var write = sp.GetRequiredService<IPriceHistoryWriteRepository>();
-                return new ResilientElementumDbContext(read, write);
-            });
-        }
-        else
-        {
-            services.AddScoped<IPriceHistoryReadRepository, PriceHistoryRepository>();
-            services.AddScoped<IPriceHistoryWriteRepository, PriceHistoryRepository>();
-            services.AddScoped<IPriceHistoryRepository, PriceHistoryRepository>();
-        }
+        // Polly creates this pipeline only once. It also logs and counts every retry.
+        services.AddResiliencePipeline(
+            DatabaseResiliencePolicy.PipelineName,
+            builder => builder.AddRetry(
+                DatabaseResiliencePolicy.CreateRetryOptions(new ElementumDbContextResilienceOptions())));
+        services.AddScoped<IPriceHistoryReadRepository>(sp => new ResilientPriceHistoryReadRepository(
+            sp.GetRequiredService<PriceHistoryRepository>(), GetDatabasePipeline(sp)));
+        services.AddScoped<IPriceHistoryWriteRepository>(sp => new ResilientPriceHistoryWriteRepository(
+            sp.GetRequiredService<PriceHistoryRepository>(), GetDatabasePipeline(sp)));
+        services.AddScoped<IPriceHistoryRepository>(sp => new ResilientElementumDbContext(
+            sp.GetRequiredService<IPriceHistoryReadRepository>(), sp.GetRequiredService<IPriceHistoryWriteRepository>()));
 
         return services;
     }
+
+    private static ResiliencePipeline GetDatabasePipeline(IServiceProvider services) =>
+        services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline(DatabaseResiliencePolicy.PipelineName);
 }

@@ -1,8 +1,10 @@
 using Elementum.Application;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Services;
+using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Caching;
+using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elementum.UnitTests.Infrastructure;
@@ -36,5 +38,21 @@ public class InfrastructureServiceCollectionExtensionsTests
         // Assert
         Assert.IsType<CachedGetPriceHistoryUseCase>(Assert.Single(history));
         Assert.IsType<CachedLiveQuotesProvider>(Assert.Single(quotes));
+    }
+
+    // [R]IGHT-BICEP: every database access is repeated after transient errors, for reading and writing
+    [Fact]
+    public void AddElementumInfrastructure_AddsRetriesToAllRepositoryPorts()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddElementumInfrastructure(ConnectionString);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        // Act & Assert
+        Assert.IsType<ResilientPriceHistoryReadRepository>(scope.ServiceProvider.GetRequiredService<IPriceHistoryReadRepository>());
+        Assert.IsType<ResilientPriceHistoryWriteRepository>(scope.ServiceProvider.GetRequiredService<IPriceHistoryWriteRepository>());
+        Assert.IsType<ResilientElementumDbContext>(scope.ServiceProvider.GetRequiredService<IPriceHistoryRepository>());
     }
 }
