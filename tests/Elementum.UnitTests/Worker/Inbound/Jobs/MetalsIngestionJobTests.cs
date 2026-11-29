@@ -31,7 +31,7 @@ public class MetalsIngestionJobTests
             .ReturnsAsync(lockMock.Object);
 
         _useCaseMock.Setup(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(8);
 
         var job = new MetalsIngestionJob(_loggerMock.Object, _useCaseMock.Object, _metrics, _lockProviderMock.Object);
 

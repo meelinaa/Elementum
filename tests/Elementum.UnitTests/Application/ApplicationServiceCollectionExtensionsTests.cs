@@ -33,6 +33,22 @@ public class ApplicationServiceCollectionExtensionsTests
         Assert.Contains(services, d => d.ServiceType == typeof(IValidator<CurrencyRequest>));
     }
 
+    // RIGHT-[B]ICEP: The maintenance schedule must remember its last run, so there is only one instance
+    [Fact]
+    public void AddElementumApplication_RegistersMaintenanceScheduleAsSingleton()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddElementumApplication();
+
+        // Assert
+        Assert.Equal(
+            ServiceLifetime.Singleton,
+            Assert.Single(services, d => d.ServiceType == typeof(DailyMaintenanceSchedule)).Lifetime);
+    }
+
     // RIGHT-BI[C]EP: A clock that is already registered, e.g. in tests, is not replaced
     [Fact]
     public void AddElementumApplication_WhenClockIsRegistered_KeepsIt()

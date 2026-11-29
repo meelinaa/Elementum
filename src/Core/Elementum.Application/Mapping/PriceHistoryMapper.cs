@@ -1,5 +1,6 @@
 using Elementum.Application.DTOs;
 using Elementum.Application.Models;
+using Elementum.Domain.Constants;
 using Elementum.Domain.Entities;
 
 namespace Elementum.Application.Mapping;
@@ -44,93 +45,40 @@ public static class PriceHistoryMapper
     }
 
     /// <summary>
-    /// Maps an incoming <see cref="EdelmetalleApiResponse"/> into a collection of domain <see cref="PriceHistory"/> entities.
+    /// Maps an incoming <see cref="EdelmetalleApiResponse"/> into one <see cref="PriceHistory"/> tick per metal and
+    /// currency. Metals that are missing in <paramref name="metalSymbolToIdMap"/> are skipped.
     /// </summary>
     public static IReadOnlyList<PriceHistory> ToPriceHistoryEntities(
         this EdelmetalleApiResponse response,
-        IReadOnlyDictionary<string, int> metalSymbolToIdMap,
-        DateOnly entryDate)
+        IReadOnlyDictionary<string, int> metalSymbolToIdMap)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(metalSymbolToIdMap);
 
-        var list = new List<PriceHistory>(8);
+        var ticks = new List<PriceHistory>(8);
 
-        void TryAdd(string symbol, decimal priceUsd, decimal priceEur)
+        Add(DomainConstants.Symbols.Gold, response.GoldUsd, response.GoldEur);
+        Add(DomainConstants.Symbols.Silver, response.SilberUsd, response.SilberEur);
+        Add(DomainConstants.Symbols.Platinum, response.PlatinUsd, response.PlatinEur);
+        Add(DomainConstants.Symbols.Palladium, response.PalladiumUsd, response.PalladiumEur);
+
+        return ticks;
+
+        void Add(string symbol, decimal priceUsd, decimal priceEur)
         {
-            if (!metalSymbolToIdMap.TryGetValue(symbol, out int metalId))
+            if (!metalSymbolToIdMap.TryGetValue(symbol, out var metalId))
                 return;
 
-            if (priceUsd > 0)
-            {
-                list.Add(PriceHistory.Create(
-                    metalId: metalId,
-                    currency: "USD",
-                    entryDate: entryDate,
-                    price: priceUsd,
-                    symbol: $"{symbol}USD",
-                    referenceTimestamp: response.Timestamp));
-            }
+            ticks.Add(CreateTick(DomainConstants.Currencies.Usd, priceUsd));
+            ticks.Add(CreateTick(DomainConstants.Currencies.Eur, priceEur));
 
-            if (priceEur > 0)
-            {
-                list.Add(PriceHistory.Create(
-                    metalId: metalId,
-                    currency: "EUR",
-                    entryDate: entryDate,
-                    price: priceEur,
-                    symbol: $"{symbol}EUR",
-                    referenceTimestamp: response.Timestamp));
-            }
-        }
-
-        TryAdd("XAU", response.GoldUsd, response.GoldEur);
-        TryAdd("XAG", response.SilberUsd, response.SilberEur);
-        TryAdd("XPT", response.PlatinUsd, response.PlatinEur);
-        TryAdd("XPD", response.PalladiumUsd, response.PalladiumEur);
-
-        return list;
-    }
-
-    /// <summary>
-    /// Maps a collection of incoming <see cref="DailyPrices"/> into domain <see cref="PriceHistory"/> entities.
-    /// </summary>
-    public static IReadOnlyList<PriceHistory> ToPriceHistoryEntities(
-        this IEnumerable<DailyPrices> prices,
-        IReadOnlyDictionary<string, int> metalSymbolToIdMap,
-        DateOnly entryDate)
-    {
-        ArgumentNullException.ThrowIfNull(prices);
-        ArgumentNullException.ThrowIfNull(metalSymbolToIdMap);
-
-        var list = new List<PriceHistory>();
-
-        foreach (var p in prices)
-        {
-            if (!metalSymbolToIdMap.TryGetValue(p.Symbol, out int metalId) &&
-                !metalSymbolToIdMap.TryGetValue(p.Metal, out metalId))
-            {
-                continue;
-            }
-
-            if (p.Price <= 0)
-                continue;
-
-            list.Add(PriceHistory.Create(
+            PriceHistory CreateTick(string currency, decimal price) => PriceHistory.Create(
                 metalId: metalId,
-                currency: string.IsNullOrWhiteSpace(p.Currency) ? "USD" : p.Currency,
-                entryDate: entryDate,
-                price: p.Price,
-                symbol: p.Symbol,
-                openPrice: p.OpenPrice > 0 ? p.OpenPrice : null,
-                highPrice: p.HighPrice > 0 ? p.HighPrice : null,
-                lowPrice: p.LowPrice > 0 ? p.LowPrice : null,
-                prevClosePrice: p.PrevClosePrice > 0 ? p.PrevClosePrice : null,
-                ch: p.Ch,
-                chp: p.Chp,
-                referenceTimestamp: p.Timestamp));
+                currency: currency,
+                entryDate: response.TradingDay,
+                price: price,
+                symbol: $"{symbol}{currency}",
+                referenceTimestamp: response.Timestamp);
         }
-
-        return list;
     }
 }

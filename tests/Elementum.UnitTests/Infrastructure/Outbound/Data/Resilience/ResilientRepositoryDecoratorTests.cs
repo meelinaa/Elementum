@@ -103,20 +103,20 @@ public class ResilientRepositoryDecoratorTests
         var readMock = new Mock<IPriceHistoryReadRepository>();
         var writeMock = new Mock<IPriceHistoryWriteRepository>();
 
-        readMock.Setup(x => x.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
+        readMock.Setup(x => x.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([Day]);
         writeMock.Setup(x => x.AggregateDailySummaryAsync(Day, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var composite = new ResilientElementumDbContext(readMock.Object, writeMock.Object);
 
         // Act
-        var isIngested = await composite.IsDataAlreadyIngestedToday();
+        var days = await composite.GetDaysWithTicksAsync();
         await composite.AggregateDailySummaryAsync(Day);
 
         // Assert
-        Assert.True(isIngested);
-        readMock.Verify(x => x.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal([Day], days);
+        readMock.Verify(x => x.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()), Times.Once);
         writeMock.Verify(x => x.AggregateDailySummaryAsync(Day, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

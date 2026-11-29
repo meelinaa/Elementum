@@ -26,9 +26,6 @@ public sealed class ResilientPriceHistoryReadRepository : IPriceHistoryReadRepos
     public Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.GetMetalsAsync(innerCt), ct);
 
-    public Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default) =>
-        ExecuteAsync(innerCt => _inner.IsDataAlreadyIngestedToday(innerCt), ct);
-
     public Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(
         string symbol,
         DateOnly firstDate,
@@ -47,6 +44,9 @@ public sealed class ResilientPriceHistoryReadRepository : IPriceHistoryReadRepos
         DateOnly toDate,
         CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.GetDailySummariesAsync(fromDate, toDate, innerCt), ct);
+
+    public Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default) =>
+        ExecuteAsync(innerCt => _inner.GetDaysWithTicksAsync(innerCt), ct);
 
     private async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct) =>
         await _pipeline.ExecuteAsync(async token => await action(token), ct);

@@ -14,6 +14,6 @@ public sealed class ExternalApiException : ApplicationException
     public static ExternalApiException InvalidPayload(Exception innerException) =>
         new("External metals API returned an empty or invalid response body.", innerException);
 
-    public static ExternalApiException IncompleteDailyCatalog() =>
-        new("Price ingestion did not persist a complete metals catalog for today.");
+    public static ExternalApiException IncompleteMetalsCatalog(int actual, int expected) =>
+        new($"Only {actual} of {expected} prices can be saved, because the metals table is incomplete.");
 }

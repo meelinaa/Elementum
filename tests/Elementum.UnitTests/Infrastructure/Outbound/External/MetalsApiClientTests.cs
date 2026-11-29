@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Elementum.Application.Exceptions;
-using Elementum.Application.Models;
+using Elementum.Application.Mapping;
 using Elementum.Application.Options;
 using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.Logging;
@@ -77,30 +77,30 @@ public class MetalsApiClientTests
         Assert.Equal(1.15952468584048m, result.WechselkursUsdEur);
     }
 
-    // [R]IGHT-BICEP: Verifies that GetPricesAsync maps the 4 metals in USD and EUR (8 entries total)
+    // RIGHT-BI[C]EP: Client and mapper fit together — the upstream JSON becomes all 8 ticks with the right prices
     [Fact]
-    public async Task GetPricesAsync_MapsEdelmetalleResponseToDailyPricesList()
+    public async Task GetEdelmetallePricesAsync_ResultCanBeMappedToAllTicks()
     {
         // Arrange
         var factory = CreateHttpClientFactory(SampleJson);
         var options = MicrosoftOptions.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
         var logger = new Mock<ILogger<MetalsApiClient>>().Object;
         var client = new MetalsApiClient(factory, logger, options);
+        var metalIds = new Dictionary<string, int> { ["XAU"] = 1, ["XAG"] = 2, ["XPT"] = 3, ["XPD"] = 4 };
 
         // Act
-        var result = await client.GetPricesAsync();
+        var quote = await client.GetEdelmetallePricesAsync();
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal(8, result.Count); // 4 metals x 2 currencies (USD, EUR)
-        Assert.Contains(result, p => p.Metal == "Gold" && p.Currency == "USD" && p.Price == 4410.6m);
-        Assert.Contains(result, p => p.Metal == "Gold" && p.Currency == "EUR" && p.Price == 3803.8m);
-        Assert.Contains(result, p => p.Metal == "Silver" && p.Currency == "USD" && p.Price == 65.7105m);
-        Assert.Contains(result, p => p.Metal == "Silver" && p.Currency == "EUR" && p.Price == 56.675m);
-        Assert.Contains(result, p => p.Metal == "Platinum" && p.Currency == "USD" && p.Price == 1773.5m);
-        Assert.Contains(result, p => p.Metal == "Platinum" && p.Currency == "EUR" && p.Price == 1529.59m);
-        Assert.Contains(result, p => p.Metal == "Palladium" && p.Currency == "USD" && p.Price == 1334m);
-        Assert.Contains(result, p => p.Metal == "Palladium" && p.Currency == "EUR" && p.Price == 1150.53m);
+        Assert.NotNull(quote);
+        Assert.Equal(
+            [
+                (1, "USD", 4410.6m), (1, "EUR", 3803.8m),
+                (2, "USD", 65.7105m), (2, "EUR", 56.675m),
+                (3, "USD", 1773.5m), (3, "EUR", 1529.59m),
+                (4, "USD", 1334m), (4, "EUR", 1150.53m)
+            ],
+            quote.ToPriceHistoryEntities(metalIds).Select(t => (t.MetalId, t.Currency, t.Price)));
     }
 
     // RIGHT-[B]ICEP: Verifies handling of minimal empty JSON object with default values

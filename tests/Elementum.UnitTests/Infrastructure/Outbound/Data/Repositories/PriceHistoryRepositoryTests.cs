@@ -202,7 +202,7 @@ public class PriceHistoryRepositoryTests
         };
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
-        var entities = data.ToPriceHistoryEntities(metalsMap, Day);
+        var entities = data.ToPriceHistoryEntities(metalsMap);
 
         // Act
         await repo.SavePricesAsync(entities);
@@ -266,26 +266,23 @@ public class PriceHistoryRepositoryTests
         Assert.Equal(new OhlcCandle(open: 4400m, high: 4480m, low: 4390m, close: 4420m), candle.ToOhlcCandle());
     }
 
-    // RIGHT-[B]ICEP: Verifies partial versus full metal catalog ingestion boundaries for today's check
+    // [R]IGHT-BICEP: Every day with ticks appears once, in ascending order
     [Fact]
-    public async Task IsDataAlreadyIngestedToday_PartialVsFullIngestion_ChecksAllCatalogMetals()
+    public async Task GetDaysWithTicksAsync_ReturnsDistinctDaysInOrder()
     {
         // Arrange
-        var (db, repo) = CreateTestSetup(); // Contains Metal 1 (Gold) and Metal 2 (Silver)
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-        // Act & Assert - Initially no prices ingested
-        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
-
-        // Act & Assert - Ingest only Gold (1 of 2 metals)
-        db.PriceHistory.Add(Tick(1, today, 2000m));
+        var (db, repo) = CreateTestSetup();
+        db.PriceHistory.AddRange(
+            Tick(1, Day, 2500m, timestamp: 3L),
+            Tick(1, Day.AddDays(-2), 2400m, timestamp: 1L),
+            Tick(2, Day, 30m, symbol: "XAG", timestamp: 4L));
         await db.SaveChangesAsync();
-        Assert.False(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
 
-        // Act & Assert - Ingest Silver (2 of 2 metals)
-        db.PriceHistory.Add(Tick(2, today, 30m, symbol: "XAG"));
-        await db.SaveChangesAsync();
-        Assert.True(await repo.IsDataAlreadyIngestedToday(CancellationToken.None));
+        // Act
+        var days = await repo.GetDaysWithTicksAsync();
+
+        // Assert
+        Assert.Equal([Day.AddDays(-2), Day], days);
     }
 
     // RIGHT-[B]ICEP: date-range query is inclusive and respects currency

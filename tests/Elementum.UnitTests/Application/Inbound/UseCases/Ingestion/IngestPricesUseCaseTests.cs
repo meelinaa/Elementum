@@ -3,357 +3,257 @@ using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
+using Elementum.Application.Services;
 using Elementum.Application.Validation;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 
 namespace Elementum.UnitTests.Application.Inbound.UseCases.Ingestion;
 
 public class IngestPricesUseCaseTests
 {
+    private const int StaleQuoteEventId = 2004;
+
+    private static readonly DateTimeOffset Now = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 11, 29);
+
     private readonly Mock<IMetalsApiClient> _apiClientMock = new();
     private readonly Mock<IPriceHistoryWriteRepository> _writeRepositoryMock = new();
     private readonly Mock<IPriceHistoryReadRepository> _readRepositoryMock = new();
-    private readonly Mock<ILogger<IngestPricesUseCase>> _loggerMock = new();
-    private readonly WorkerScheduleOptions _options = new() { DailyRollupHour = 0, RetentionDays = 14 };
-    private readonly EdelmetalleApiResponseValidator _validator = new(TimeProvider.System);
+    private readonly FakeLogger<IngestPricesUseCase> _logger = new();
+    private readonly FakeTimeProvider _clock = new(Now);
     private readonly IngestPricesUseCase _useCase;
+
+    /// <summary>Calls to the write repository in their order.</summary>
+    private readonly List<string> _writes = [];
+    private IReadOnlyList<PriceHistory> _savedPrices = [];
 
     public IngestPricesUseCaseTests()
     {
-        var metals = new List<Metals>
-        {
-            new() { Id = 1, Symbol = "XAU", Name = "Gold" },
-            new() { Id = 2, Symbol = "XAG", Name = "Silver" },
-            new() { Id = 3, Symbol = "XPT", Name = "Platinum" },
-            new() { Id = 4, Symbol = "XPD", Name = "Palladium" }
-        };
-
         _readRepositoryMock.Setup(r => r.GetMetalsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(metals);
-        _readRepositoryMock.Setup(r => r.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
+            .ReturnsAsync(
+            [
+                new Metals { Id = 1, Symbol = "XAU", Name = "Gold" },
+                new Metals { Id = 2, Symbol = "XAG", Name = "Silver" },
+                new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" },
+                new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" }
+            ]);
+        _readRepositoryMock.Setup(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([Today.AddDays(-1), Today]);
 
+        _writeRepositoryMock
+            .Setup(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
+            .Callback((IReadOnlyList<PriceHistory> prices, decimal? rate, CancellationToken _) =>
+            {
+                _savedPrices = prices;
+                _writes.Add(FormattableString.Invariant($"save with rate {rate}"));
+            })
+            .ReturnsAsync(8);
+        _writeRepositoryMock.Setup(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Callback((DateOnly day, CancellationToken _) => _writes.Add($"aggregate {day:yyyy-MM-dd}"))
+            .Returns(Task.CompletedTask);
+        _writeRepositoryMock.Setup(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback((DateTime threshold, CancellationToken _) => _writes.Add($"prune before {threshold:yyyy-MM-dd HH:mm}"))
+            .ReturnsAsync(0);
+
+        var options = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
+        {
+            IngestionIntervalMinutes = 60,
+            DailyRollupHour = 22,
+            RetentionDays = 7
+        });
         _useCase = new IngestPricesUseCase(
             _apiClientMock.Object,
             _writeRepositoryMock.Object,
             _readRepositoryMock.Object,
-            _validator,
-            Microsoft.Extensions.Options.Options.Create(_options),
-            _loggerMock.Object);
+            new EdelmetalleApiResponseValidator(_clock),
+            new DailyMaintenanceSchedule(options),
+            options,
+            _clock,
+            _logger);
     }
 
-    // [R]IGHT-BICEP: Verifies that valid metal quotes from the primary API endpoint are mapped and saved to repository
+    private void SetupQuote(DateTimeOffset quoteTime) =>
+        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EdelmetalleApiResponse
+            {
+                GoldUsd = 2500m,
+                GoldEur = 2280m,
+                SilberUsd = 30m,
+                SilberEur = 28m,
+                PlatinUsd = 1000m,
+                PlatinEur = 910m,
+                PalladiumUsd = 1050m,
+                PalladiumEur = 960m,
+                Timestamp = quoteTime.ToUnixTimeSeconds(),
+                WechselkursUsdEur = 1.095m
+            });
+
+    // [R]IGHT-BICEP: A valid quote is saved with its exchange rate. The result is the number of new ticks
     [Fact]
-    public async Task ExecuteAsync_WhenEdelmetalleReturnsValidData_SavesEdelmetallePrices()
+    public async Task ExecuteAsync_WhenQuoteIsValid_SavesAllPricesAndReturnsNewTicks()
     {
         // Arrange
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500.6m,
-            GoldEur = 2280.8m,
-            SilberUsd = 30.7m,
-            SilberEur = 28.6m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
+        SetupQuote(Now.AddMinutes(-15));
 
         // Act
-        await _useCase.ExecuteAsync(CancellationToken.None);
+        var newTicks = await _useCase.ExecuteAsync();
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 8), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(8, newTicks);
+        Assert.Equal(8, _savedPrices.Count);
+        Assert.Equal("save with rate 1.095", _writes[0]);
+    }
+
+    // RIGHT-[B]ICEP: Shortly after midnight, the latest quote still belongs to the previous day
+    [Fact]
+    public async Task ExecuteAsync_ShortlyAfterMidnight_AssignsQuoteToItsOwnDay()
+    {
+        // Arrange
+        var midnight = new DateTimeOffset(Today.AddDays(1), TimeOnly.MinValue, TimeSpan.Zero);
+        _clock.SetUtcNow(midnight.AddSeconds(1));
+        SetupQuote(midnight.AddMinutes(-15));
+
+        // Act
+        await _useCase.ExecuteAsync();
+
+        // Assert
+        Assert.All(_savedPrices, price => Assert.Equal(Today, price.EntryDate));
+    }
+
+    // RIGHT-BIC[E]P: No quote is an error, not a successful run without data
+    [Fact]
+    public async Task ExecuteAsync_WhenUpstreamReturnsNoQuote_ThrowsWithoutWriting()
+    {
+        // Arrange
+        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EdelmetalleApiResponse?)null);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());
+        Assert.Empty(_writes);
     }
 
     // RIGHT-BIC[E]P: validation failure on corrupted payload aborts persistence and is not a silent return
     [Fact]
-    public async Task ExecuteAsync_WhenEdelmetalleReturnsInvalidData_ThrowsUpstreamValidationException()
+    public async Task ExecuteAsync_WhenQuoteIsInvalid_ThrowsWithoutWriting()
     {
         // Arrange
-        var invalidResponse = new EdelmetalleApiResponse
-        {
-            GoldUsd = -100m,
-            Timestamp = 0,
-            WechselkursUsdEur = 0m
-        };
-
         _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(invalidResponse);
+            .ReturnsAsync(new EdelmetalleApiResponse { GoldUsd = -100m });
 
         // Act & Assert
-        await Assert.ThrowsAsync<UpstreamValidationException>(() => _useCase.ExecuteAsync(CancellationToken.None));
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
+        await Assert.ThrowsAsync<UpstreamValidationException>(() => _useCase.ExecuteAsync());
+        Assert.Empty(_writes);
     }
 
-    // RIGHT-[B]ICEP: Verifies that null primary payload triggers fallback to secondary GetPricesAsync
+    // RIGHT-BIC[E]P: If a metal is missing in the database, its prices must not be dropped silently
     [Fact]
-    public async Task ExecuteAsync_WhenEdelmetalleNull_FallsBackToGetPricesAsync()
+    public async Task ExecuteAsync_WhenMetalsCatalogIsIncomplete_ThrowsWithoutWriting()
     {
         // Arrange
-        _readRepositoryMock.SetupSequence(r => r.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false)
-            .ReturnsAsync(true);
+        SetupQuote(Now);
+        _readRepositoryMock.Setup(r => r.GetMetalsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Metals { Id = 1, Symbol = "XAU", Name = "Gold" }]);
 
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EdelmetalleApiResponse?)null);
-
-        var fallbackPrices = new List<DailyPrices>
-        {
-            new() { Metal = "Gold", Price = 2500m, Symbol = "XAU" }
-        };
-
-        _apiClientMock.Setup(c => c.GetPricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(fallbackPrices);
-
-        // Act
-        await _useCase.ExecuteAsync(CancellationToken.None);
-
-        // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.Is<IReadOnlyList<PriceHistory>>(l => l.Count == 1), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());
+        Assert.Contains("2 of 8 prices", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(_writes);
     }
 
-    // [R]IGHT-BICEP: Verifies that the daily rollup and retention pruning trigger at configured threshold hour
-    [Fact]
-    public async Task ExecuteAsync_WhenHourExceedsDailyRollupHour_PerformsRollupAndRetentionPruning()
+    // RIGHT-[B]ICEP: A quote that is more than two hours old is saved, but points to a frozen upstream feed
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task ExecuteAsync_WhenQuoteIsOlderThanTwoHours_LogsWarning(int extraSeconds, bool expectWarning)
     {
         // Arrange
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500m,
-            GoldEur = 2280m,
-            SilberUsd = 30m,
-            SilberEur = 28m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
+        SetupQuote(Now.AddHours(-2).AddSeconds(-extraSeconds));
 
         // Act
-        await _useCase.ExecuteAsync(CancellationToken.None);
+        await _useCase.ExecuteAsync();
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
-        _writeRepositoryMock.Verify(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(8, _savedPrices.Count);
+        Assert.Equal(expectWarning, _logger.Collector.GetSnapshot().Any(record => record.Id.Id == StaleQuoteEventId));
     }
 
-    // RIGHT-[B]ICEP: DailyRollupHour above 23 skips rollup/prune even after successful tick save (crash-between-steps scenario)
-    [Fact]
-    public async Task ExecuteAsync_WhenRollupHourNotReached_SavesTicksWithoutRollupOrPrune()
+    // RIGHT-[B]ICEP: The ticks of days before the retention period are already deleted.
+    // Saving such a quote would replace the complete candle of its day with a candle of one single price
+    [Theory]
+    [InlineData("2026-11-22T00:00:00Z", 8)]
+    [InlineData("2026-11-21T23:59:59Z", 0)]
+    public async Task ExecuteAsync_WhenQuoteIsOlderThanRetention_SkipsIt(string quoteTime, int expectedNewTicks)
     {
         // Arrange
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500m,
-            GoldEur = 2280m,
-            SilberUsd = 30m,
-            SilberEur = 28m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
-
-        var skipRollupOptions = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
-        {
-            DailyRollupHour = 99,
-            RetentionDays = 14
-        });
-
-        var useCaseWithoutRollup = new IngestPricesUseCase(
-            _apiClientMock.Object,
-            _writeRepositoryMock.Object,
-            _readRepositoryMock.Object,
-            _validator,
-            skipRollupOptions,
-            _loggerMock.Object);
+        SetupQuote(DateTimeOffset.Parse(quoteTime, System.Globalization.CultureInfo.InvariantCulture));
 
         // Act
-        await useCaseWithoutRollup.ExecuteAsync(CancellationToken.None);
+        var newTicks = await _useCase.ExecuteAsync();
 
-        // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
-        _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
-        _writeRepositoryMock.Verify(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+        // Assert - the maintenance does not depend on the quote
+        Assert.Equal(expectedNewTicks, newTicks);
+        Assert.Equal(expectedNewTicks, _savedPrices.Count);
+        Assert.Contains("prune before 2026-11-22 00:00", _writes);
     }
 
-    // RIGHT-BIC[E]P: when both primary and fallback APIs return no data, persistence must be skipped
+    // RIGHT-BICE[P]: The maintenance needs the ticks, so all candles are recalculated before ticks are deleted
     [Fact]
-    public async Task ExecuteAsync_WhenEdelmetalleNullAndFallbackEmpty_DoesNotSave()
+    public async Task ExecuteAsync_WhenMaintenanceIsDue_RecalculatesAllDaysThenPrunes()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EdelmetalleApiResponse?)null);
-        _apiClientMock.Setup(c => c.GetPricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<DailyPrices>());
-        _readRepositoryMock.Setup(r => r.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+        SetupQuote(Now);
 
         // Act
-        await _useCase.ExecuteAsync(CancellationToken.None);
+        await _useCase.ExecuteAsync();
 
         // Assert
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
-        _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(
+            ["save with rate 1.095", "aggregate 2026-11-28", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"],
+            _writes);
     }
 
-    // RIGHT-[B]ICEP: RetentionDays <= 0 falls back to seven-day default when pruning hourly ticks
+    // RIGHT-BICE[P]: Runs between two rollup hours only save prices
     [Fact]
-    public async Task ExecuteAsync_WhenRetentionDaysZero_UsesSevenDayDefaultForPrune()
+    public async Task ExecuteAsync_AfterMaintenance_RepeatsItOnlyAfterNextRollupHour()
+    {
+        // Arrange - the first run includes the maintenance
+        SetupQuote(Now);
+        await _useCase.ExecuteAsync();
+
+        // Act & Assert - 21:59
+        _writes.Clear();
+        _clock.Advance(new TimeSpan(6, 59, 0));
+        await _useCase.ExecuteAsync();
+        Assert.Equal(["save with rate 1.095"], _writes);
+
+        // Act & Assert - 22:00
+        _writes.Clear();
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await _useCase.ExecuteAsync();
+        Assert.Equal(4, _writes.Count);
+    }
+
+    // RIGHT-BIC[E]P: A failed maintenance is not done, so the next run repeats it
+    [Fact]
+    public async Task ExecuteAsync_WhenMaintenanceFails_RepeatsItInNextRun()
     {
         // Arrange
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500m,
-            GoldEur = 2280m,
-            SilberUsd = 30m,
-            SilberEur = 28m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
-
-        var zeroRetentionOptions = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
-        {
-            DailyRollupHour = 0,
-            RetentionDays = 0
-        });
-
-        var useCase = new IngestPricesUseCase(
-            _apiClientMock.Object,
-            _writeRepositoryMock.Object,
-            _readRepositoryMock.Object,
-            _validator,
-            zeroRetentionOptions,
-            _loggerMock.Object);
-
-        DateTime? capturedThreshold = null;
-        _writeRepositoryMock.Setup(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .Callback<DateTime, CancellationToken>((threshold, _) => capturedThreshold = threshold)
-            .ReturnsAsync(0);
-
-        var expectedThreshold = DateTime.UtcNow.AddDays(-7);
+        SetupQuote(Now);
+        _readRepositoryMock.SetupSequence(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Database unavailable"))
+            .ReturnsAsync([Today]);
 
         // Act
-        await useCase.ExecuteAsync(CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _useCase.ExecuteAsync());
+        _writes.Clear();
+        await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.NotNull(capturedThreshold);
-        Assert.True(Math.Abs((capturedThreshold.Value - expectedThreshold).TotalMinutes) < 2);
-    }
-
-    // [R]IGHT-BICEP: complete catalog today skips a redundant fallback when the primary payload is empty
-    [Fact]
-    public async Task ExecuteAsync_WhenPrimaryNullAndCatalogComplete_SkipsFallbackFetch()
-    {
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EdelmetalleApiResponse?)null);
-        _readRepositoryMock.Setup(r => r.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        await _useCase.ExecuteAsync(CancellationToken.None);
-
-        _apiClientMock.Verify(c => c.GetPricesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    // RIGHT-BIC[E]P: a persist that does not cover every catalog metal is a countable upstream failure
-    [Fact]
-    public async Task ExecuteAsync_WhenSavedTicksDoNotCoverCatalog_ThrowsIncompleteDailyCatalog()
-    {
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500m,
-            GoldEur = 2280m,
-            SilberUsd = 30m,
-            SilberEur = 28m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
-        _readRepositoryMock.Setup(r => r.IsDataAlreadyIngestedToday(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-
-        var ex = await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync(CancellationToken.None));
-        Assert.Contains("complete metals catalog", ex.Message, StringComparison.Ordinal);
-        _writeRepositoryMock.Verify(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    // RIGHT-B[I]CEP: after a partial run (ticks saved, rollup skipped), the next run completes rollup and prune
-    [Fact]
-    public async Task ExecuteAsync_WhenPriorRunSavedTicksOnly_SubsequentRunCompletesRollupAndPrune()
-    {
-        // Arrange
-        var response = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500m,
-            GoldEur = 2280m,
-            SilberUsd = 30m,
-            SilberEur = 28m,
-            PlatinUsd = 1000m,
-            PlatinEur = 910m,
-            PalladiumUsd = 1050m,
-            PalladiumEur = 960m,
-            Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            WechselkursUsdEur = 1.095m
-        };
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(response);
-
-        var skipRollupOptions = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
-        {
-            DailyRollupHour = 99,
-            RetentionDays = 14
-        });
-
-        var useCaseWithoutRollup = new IngestPricesUseCase(
-            _apiClientMock.Object,
-            _writeRepositoryMock.Object,
-            _readRepositoryMock.Object,
-            _validator,
-            skipRollupOptions,
-            _loggerMock.Object);
-
-        await useCaseWithoutRollup.ExecuteAsync(CancellationToken.None);
-
-        // Act
-        await _useCase.ExecuteAsync(CancellationToken.None);
-
-        // Assert
-        _writeRepositoryMock.Verify(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
-        _writeRepositoryMock.Verify(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(["save with rate 1.095", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"], _writes);
     }
 }
