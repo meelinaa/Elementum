@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Elementum.Application.Exceptions;
 using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Infrastructure.Outbound.External;
@@ -149,18 +150,21 @@ public class MetalsApiClientTests
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetEdelmetallePricesAsync());
     }
 
-    // RIGHT-BIC[E]P: Verifies that malformed non-JSON payload throws JsonException
-    [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenMalformedJson_ThrowsJsonException()
+    // RIGHT-BIC[E]P: HTTP 200 without valid JSON is an upstream error (502), not an internal error (500)
+    [Theory]
+    [InlineData("")]
+    [InlineData("<html><body>Bad Gateway</body></html>")]
+    public async Task GetEdelmetallePricesAsync_WhenBodyIsNotJson_ThrowsExternalApiException(string body)
     {
         // Arrange
-        var factory = CreateHttpClientFactory("<html><body>Bad Gateway</body></html>");
+        var factory = CreateHttpClientFactory(body);
         var options = MicrosoftOptions.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
         var logger = new Mock<ILogger<MetalsApiClient>>().Object;
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<JsonException>(() => client.GetEdelmetallePricesAsync());
+        var exception = await Assert.ThrowsAsync<ExternalApiException>(() => client.GetEdelmetallePricesAsync());
+        Assert.IsType<JsonException>(exception.InnerException);
     }
 
     // RIGHT-BIC[E]P: Verifies that cancellation token abort throws OperationCanceledException

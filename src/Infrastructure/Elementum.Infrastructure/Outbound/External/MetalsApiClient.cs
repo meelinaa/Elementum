@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elementum.Application.Exceptions;
 using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
@@ -47,16 +48,21 @@ public class MetalsApiClient : IMetalsApiClient
         var client = _httpClientFactory.CreateClient("GoldApi");
         var url = _options.BaseUrl;
 
+        // With ResponseHeadersRead, HttpClient.Timeout and the Polly timeouts end with the headers.
+        // This limit also covers the body. Without it, a stalled response could block the Worker forever.
+        using var callTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        callTimeout.CancelAfter(client.Timeout);
+
         try
         {
             MetalsApiClientLogMessages.StreamingPricesFromUrl(_logger, url);
 
             // Stream directly from HTTP response socket to minimize memory footprint
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, callTimeout.Token);
             response.EnsureSuccessStatusCode();
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var result = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(callTimeout.Token);
+            var result = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, callTimeout.Token);
 
             if (result == null)
             {
@@ -73,6 +79,17 @@ public class MetalsApiClient : IMetalsApiClient
                 result.WechselkursUsdEur);
 
             return result;
+        }
+        catch (JsonException ex)
+        {
+            // HTTP 200 with an empty body or, for example, an HTML maintenance page.
+            MetalsApiClientLogMessages.InvalidPayloadReceived(_logger, url, ex);
+            throw ExternalApiException.InvalidPayload(ex);
+        }
+        catch (OperationCanceledException ex) when (callTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            MetalsApiClientLogMessages.FailedToFetchPrices(_logger, url, ex);
+            throw new TimeoutException($"The metals API did not send a complete response within {client.Timeout.TotalSeconds:0.#} seconds.", ex);
         }
         catch (Exception ex)
         {
