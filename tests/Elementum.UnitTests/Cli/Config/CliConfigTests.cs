@@ -57,6 +57,18 @@ public class CliConfigTests
         Assert.Throws<CliConfigurationException>(() => CliConfig.ResolveApiBaseUrl("", "  "));
     }
 
+    // RIGHT-BIC[E]P: a URL without http(s) is reported as a configuration error instead of crashing in HttpClient
+    [Theory]
+    [InlineData("localhost:5093/api/v1")]
+    [InlineData("ftp://localhost/api/v1")]
+    [InlineData("not a url")]
+    public void CliConfig_ResolveApiBaseUrl_WhenNotAnHttpUrl_ThrowsCliConfigurationException(string url)
+    {
+        // Arrange, Act & Assert
+        var exception = Assert.Throws<CliConfigurationException>(() => CliConfig.ResolveApiBaseUrl(url, null));
+        Assert.Contains(url, exception.Message);
+    }
+
     // [R]IGHT-BICEP: Verifies that configured base URLs are normalized with trailing slashes
     [Fact]
     public void CliConfig_ResolveApiBaseUrl_WhenProvided_ReturnsNormalizedUrl()
