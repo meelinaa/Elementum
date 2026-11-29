@@ -1,0 +1,131 @@
+# Tests for alerts.yml. Run them with scripts/check-monitoring.sh.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # The last success was at 0:00, and later imports fail. The limit is 2:15, and the alert starts 10 minutes later.
+  - name: an import that fails for too long causes an alert
+    interval: 1m
+    input_series:
+      - series: elementum_ingestion_last_success_time_seconds{job="elementum-worker"}
+        values: "0x200"
+    alert_rule_test:
+      - eval_time: 2h24m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
+      - eval_time: 2h26m
+        alertname: NoSuccessfulImport
+        exp_alerts: &no-import
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: No prices were imported for more than two hours
+              description: Check the log of the Worker. It contains the reason for every failed import.
+
+  # The time of the last success increases by one hour every hour.
+  - name: regular imports do not cause an alert
+    interval: 1h
+    input_series:
+      - series: elementum_ingestion_last_success_time_seconds{job="elementum-worker"}
+        values: "0+3600x30"
+    alert_rule_test:
+      - eval_time: 10h59m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
+      - eval_time: 29h30m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
+
+  # The Worker stops at 1:00 and sends nothing anymore.
+  - name: a Worker that is down causes an alert
+    interval: 1m
+    input_series:
+      - series: elementum_ingestion_last_success_time_seconds{job="elementum-worker"}
+        values: "3600x60 _x3000"
+    alert_rule_test:
+      - eval_time: 3h20m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
+      - eval_time: 3h30m
+        alertname: NoSuccessfulImport
+        exp_alerts: *no-import
+      # After one day, there is no known time anymore.
+      - eval_time: 30h
+        alertname: NoSuccessfulImport
+        exp_alerts: *no-import
+
+  # 10 % of 20 requests per minute fail.
+  - name: many server errors cause an alert
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code="200"}
+        values: "0+18x60"
+      - series: http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code="502"}
+        values: "0+2x60"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ApiServerErrors
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ApiServerErrors
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: 10% of the API requests fail
+              description: 502, 503 and 504 point to the metals API, other errors to the API itself or the database.
+
+  # Every second request fails, but there are only 5 in 10 minutes. Client errors (4xx) and the Worker do not count.
+  - name: few server errors and client errors do not cause an alert
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code="200"}
+        values: "0+0.5x60"
+      - series: http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code="500"}
+        values: "0+0.5x60"
+      - series: http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code="429"}
+        values: "0+100x60"
+      - series: http_server_request_duration_seconds_count{job="elementum-worker", http_response_status_code="500"}
+        values: "0+100x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiServerErrors
+        exp_alerts: []
+
+  # 90 % of the requests take up to 1 second, the others 1 to 2.5 seconds.
+  - name: a slow API causes an alert
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_bucket{job="elementum-api", le="1"}
+        values: "0+9x60"
+      - series: http_server_request_duration_seconds_bucket{job="elementum-api", le="2.5"}
+        values: "0+10x60"
+      - series: http_server_request_duration_seconds_bucket{job="elementum-api", le="+Inf"}
+        values: "0+10x60"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ApiSlow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ApiSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The slowest 5 % of the API requests take longer than 1.75s
+              description: The dashboard shows which endpoint is slow.
+
+  # 96 % of the requests take up to 1 second.
+  - name: a fast API does not cause an alert
+    interval: 1m
+    input_series:
+      - series: http_server_request_duration_seconds_bucket{job="elementum-api", le="1"}
+        values: "0+96x60"
+      - series: http_server_request_duration_seconds_bucket{job="elementum-api", le="+Inf"}
+        values: "0+100x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ApiSlow
+        exp_alerts: []

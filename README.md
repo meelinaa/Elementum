@@ -70,7 +70,7 @@
 - **Data & Persistence:** MySQL 8, Entity Framework Core, structured initialization & migrations
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid` 10.9.0): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
 - **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
-- **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`). Worker metrics are `System.Diagnostics.Metrics` (`IngestionMetrics`) only — **no OpenTelemetry SDK, collector, or Prometheus endpoint**.
+- **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`), and metrics with OpenTelemetry (OTLP). Optional: Prometheus with tested alert rules, and a ready-made Grafana dashboard
 - **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**. Persistence/migration tests use **Testcontainers MySQL**. A **smoke test** starts the full Docker Compose stack in CI and checks it over HTTP.
 
 ---
@@ -164,14 +164,16 @@ Elementum/
 ├── .github/workflows/                  # CI (build, test, smoke test, security, Docker) and release pipelines
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
+│   ├── docker-compose.monitoring.yml   # Optional: Prometheus and Grafana
 │   ├── docker-compose.smoke.yml        # Override for the smoke test (fake upstream, separate project)
+│   ├── monitoring/                     # Alert rules with tests, Grafana dashboard
 │   ├── Caddyfile                       # TLS termination (profile: edge)
 │   ├── .env.example
 │   └── README.md
 ├── docs/                               # Project documentation
 │   ├── api/API-Endpoints.md            # REST routes & DTO contracts
 │   └── screenshots/
-├── scripts/                            # Local start/stop scripts (start-all, stop-all) and smoke-test.sh
+├── scripts/                            # Local start/stop scripts, smoke-test.sh, and check-monitoring.sh
 ├── src/                                # Production code, grouped by layer
 │   ├── Core/                           # Business core, independent of the outer layers
 │   │   ├── Elementum.Contracts/        # DTOs of the REST API, shared with the CLI
@@ -261,6 +263,18 @@ You can also double-click `scripts\start-all.bat`. The script passes the credent
 
 ---
 
+### Optional: Monitoring
+
+Prometheus and Grafana can be added to option 2. The dashboard shows the price import, the API requests and response times, the upstream, the database, and the resources:
+
+```bash
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.monitoring.yml up -d --build --wait
+```
+
+Open <http://localhost:3001>. No login is needed. The [Docker README](docker/README.md#monitoring) describes the alerts and how to add services that run without Docker.
+
+---
+
 ## Running Automated Tests
 
 Docker must be running, because the persistence tests start their own MySQL container:
@@ -273,6 +287,12 @@ The smoke test builds and starts the full stack in an isolated Compose project, 
 
 ```bash
 bash scripts/smoke-test.sh
+```
+
+This script checks the monitoring configuration and tests the alert rules:
+
+```bash
+bash scripts/check-monitoring.sh
 ```
 
 ---

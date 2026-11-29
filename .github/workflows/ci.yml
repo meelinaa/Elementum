@@ -212,6 +212,10 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # Compose files, Prometheus configuration and the tests of the alert rules.
+      - name: Check the monitoring
+        run: bash scripts/check-monitoring.sh
+
       # Starts the full stack like a new user (Docker Compose, committed configuration) and checks it over HTTP.
       - name: Start the stack and check it
         run: bash scripts/smoke-test.sh
