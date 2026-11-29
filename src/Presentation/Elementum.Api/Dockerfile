@@ -24,8 +24,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
 
+# The base image sets this port.
 EXPOSE 8080
-ENV ASPNETCORE_URLS=http://+:8080
 USER $APP_UID
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=5 \
