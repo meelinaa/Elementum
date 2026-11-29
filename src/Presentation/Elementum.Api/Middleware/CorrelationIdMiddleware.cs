@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Serilog.Context;
 
 namespace Elementum.Api.Middleware;
@@ -7,7 +8,7 @@ namespace Elementum.Api.Middleware;
 /// Puts it in <see cref="Microsoft.AspNetCore.Http.HttpContext.Items"/> and response header, and enriches Serilog logs for the request scope.
 /// </summary>
 /// <remarks>Creates the middleware with the next delegate in the pipeline.</remarks>
-public class CorrelationIdMiddleware(RequestDelegate next)
+public partial class CorrelationIdMiddleware(RequestDelegate next)
 {
     public const string CorrelationIdHeaderName = "X-Correlation-Id";
     public const string RequestIdHeaderName = "X-Request-Id";
@@ -18,8 +19,8 @@ public class CorrelationIdMiddleware(RequestDelegate next)
     /// <summary>Resolves or generates the correlation ID, adds it to context and response header, and enriches Serilog for the request scope.</summary>
     public async Task InvokeAsync(HttpContext context)
     {
-        var correlationId = context.Request.Headers[CorrelationIdHeaderName].FirstOrDefault()
-            ?? context.Request.Headers[RequestIdHeaderName].FirstOrDefault()
+        var correlationId = GetValidId(context, CorrelationIdHeaderName)
+            ?? GetValidId(context, RequestIdHeaderName)
             ?? Guid.NewGuid().ToString("N");
 
         context.Items[HttpContextItemKey] = correlationId;
@@ -37,4 +38,18 @@ public class CorrelationIdMiddleware(RequestDelegate next)
             await _next(context);
         }
     }
+
+    /// <summary>
+    /// Every client can send this header, and its value ends up in the response and in the logs. So it is only used if
+    /// it looks like an ID.
+    /// </summary>
+    private static string? GetValidId(HttpContext context, string headerName)
+    {
+        var value = context.Request.Headers[headerName].ToString();
+        return ValidId().IsMatch(value) ? value : null;
+    }
+
+    // \z instead of $, because $ would also allow a line break at the end.
+    [GeneratedRegex(@"^[A-Za-z0-9._:-]{1,64}\z")]
+    private static partial Regex ValidId();
 }
