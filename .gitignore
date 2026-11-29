@@ -34,7 +34,8 @@ local.env
 # Environment-specific files (e.g. appsettings.Development.json) hold local passwords and stay private.
 appsettings.*.json
 
-# Local test and coverage results
+# Local test, coverage and mutation test results
 TestResults/
+StrykerOutput/
 
 
