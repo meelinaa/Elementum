@@ -40,4 +40,11 @@ public sealed record EdelmetalleApiResponse
 
     [JsonPropertyName("wechselkurs_usd_eur")]
     public decimal WechselkursUsdEur { get; init; }
+
+    /// <summary>
+    /// UTC day of the quote. It comes from the quote's own timestamp, because quotes are a few minutes old:
+    /// shortly after midnight, the latest quote still belongs to the previous day.
+    /// </summary>
+    [JsonIgnore]
+    public DateOnly TradingDay => DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeSeconds(Timestamp).UtcDateTime);
 }
