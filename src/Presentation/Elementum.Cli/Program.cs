@@ -1,3 +1,4 @@
+using Elementum.Cli.Exceptions;
 using Elementum.Cli.Hosting;
 
 namespace Elementum.Cli;
@@ -8,10 +9,24 @@ namespace Elementum.Cli;
 public class Program
 {
     /// <summary>Application entry: configure terminal, then run the main input loop until exit.</summary>
-    public static void Main()
+    /// <returns>0 after a normal exit, 1 if the configuration is missing or invalid.</returns>
+    public static int Main()
     {
         CliConsoleConfiguration.Apply();
-        using var services = CliServiceCollectionExtensions.CreateServiceProvider();
-        CliApplicationHost.Run(services);
+        try
+        {
+            using var services = CliServiceCollectionExtensions.CreateServiceProvider();
+            CliApplicationHost.Run(services);
+            return 0;
+        }
+        catch (CliConfigurationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+        finally
+        {
+            CliConsoleConfiguration.Restore();
+        }
     }
 }

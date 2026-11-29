@@ -6,7 +6,7 @@ namespace Elementum.Cli.Config;
 
 /// <summary>
 /// CLI configuration. Base URL: env ELEMENTUM_API_BASEURL overrides appsettings.json.
-/// Fail-fast: Throws <see cref="CliConfigurationException"/> if URL is missing.
+/// Fail-fast: Throws <see cref="CliConfigurationException"/> if the URL is missing or invalid.
 /// </summary>
 public static class CliConfig
 {
@@ -21,15 +21,18 @@ public static class CliConfig
     public static string NormalizeBaseUrl(string baseUrl)
         => baseUrl.Trim().TrimEnd('/') + "/";
 
-    /// <summary>Returns the API base URL: env overrides file. Throws if neither is configured.</summary>
+    /// <summary>Returns the API base URL: env overrides file. Throws if neither is configured or the value is not an http(s) URL.</summary>
     public static string ResolveApiBaseUrl(string? fromEnv, string? fromFile)
     {
-        if (!string.IsNullOrWhiteSpace(fromEnv))
-            return NormalizeBaseUrl(fromEnv);
-        if (!string.IsNullOrWhiteSpace(fromFile))
-            return NormalizeBaseUrl(fromFile);
+        var configured = !string.IsNullOrWhiteSpace(fromEnv) ? fromEnv : fromFile;
+        if (string.IsNullOrWhiteSpace(configured))
+            throw CliConfigurationException.MissingApiBaseUrl();
 
-        throw CliConfigurationException.MissingApiBaseUrl();
+        var baseUrl = NormalizeBaseUrl(configured);
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw CliConfigurationException.InvalidApiBaseUrl(configured);
+
+        return baseUrl;
     }
 
     private static string LoadBaseUrl()
@@ -37,7 +40,7 @@ public static class CliConfig
         var fromEnv = Environment.GetEnvironmentVariable(EnvApiBaseUrl);
         if (!string.IsNullOrWhiteSpace(fromEnv))
         {
-            return NormalizeBaseUrl(fromEnv);
+            return ResolveApiBaseUrl(fromEnv, fromFile: null);
         }
 
         string? fromFile = null;
