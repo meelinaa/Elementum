@@ -37,6 +37,8 @@ Without `.env`, Compose stops with a message that says what to do.
 | **REST API** | `api` | `8080` | `127.0.0.1:5093` | `Elementum.Api` (HTTP on the Docker network; TLS via `proxy`) |
 | **Worker** | `worker` | `5094` | `127.0.0.1:5094` | `Elementum.Worker` background daemon |
 | **Reverse proxy** | `proxy` | `80` / `443` | `80` / `443` | Caddy — profile `edge` only; HTTPS termination |
+| **Prometheus** | `prometheus` | `9090` | `127.0.0.1:9090` | Stores the metrics — only with [Monitoring](#monitoring) |
+| **Grafana** | `grafana` | `3000` | `127.0.0.1:3001` | Dashboard — only with [Monitoring](#monitoring) |
 
 All ports except those of the reverse proxy are only reachable from this computer. To make the API reachable from the network without the proxy, set `API_BIND=0.0.0.0` in `.env`. The other settings are described in `.env.example`.
 
@@ -70,6 +72,40 @@ Keep `API_BIND=127.0.0.1` when the proxy is used. Docker can make direct request
 
 ---
 
+## Monitoring
+
+Prometheus and Grafana are in an additional Compose file. Start them together with the rest:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build --wait
+```
+
+- **Dashboard:** <http://localhost:3001>. Everyone on this computer can see it, but nobody can change it. There is no login, so there is no default password, either.
+- **Prometheus:** <http://localhost:9090>. Keeps the metrics for 15 days.
+
+The API and the Worker send their metrics to Prometheus every 15 seconds (OpenTelemetry, OTLP). They do not have a `/metrics` endpoint. Without this Compose file, they do not collect any metrics.
+
+**Alerts** (`monitoring/prometheus/alerts.yml`) are shown in Prometheus, and the dashboard shows how many are active:
+
+| Alert | Meaning |
+|-------|---------|
+| `NoSuccessfulImport` | No prices were imported for more than two hours, for example because the Worker is down. |
+| `ApiServerErrors` | More than 5 % of the API requests fail, and at least 10 of them in 10 minutes. |
+| `ApiSlow` | The slowest 5 % of the API requests take longer than one second. |
+
+To get notified, for example by email, add an [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/). `scripts/check-monitoring.sh` checks the configuration and runs the tests of the rules (`alerts.test.yml`). The CI does this on every push.
+
+**Services without Docker:** to see an API or a Worker that runs with `dotnet run`, set these variables before starting it:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9090/api/v1/otlp
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+```
+
+Any other system that supports OTLP works the same way.
+
+---
+
 ## Health checks
 
 | Service | Probe | Path |
@@ -78,7 +114,7 @@ Keep `API_BIND=127.0.0.1` when the proxy is used. Docker can make direct request
 | **API** | Compose `healthcheck` | `GET /health/live` (process-up; `/health/ready` still checks MySQL) |
 | **Worker** | Compose `healthcheck` | `GET /health/live` (process-up; `GET /health` still runs DB + upstream checks) |
 
-Images use floating tags (`mysql:8`, `redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:10.0`). Pin by digest when a release must be bit-reproducible.
+Most images use floating tags (`mysql:8`, `redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:10.0`). Pin by digest when a release must be bit-reproducible.
 
 ---
 

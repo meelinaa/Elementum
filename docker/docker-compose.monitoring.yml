@@ -1,0 +1,90 @@
+# =============================================================================
+# Optional monitoring: Prometheus stores the metrics of the API and the Worker,
+# and Grafana shows them in a ready-made dashboard.
+#
+# Start (in this folder):
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build --wait
+# Dashboard:
+#   http://localhost:3001
+# =============================================================================
+
+services:
+  api:
+    environment: &metrics-export
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090/api/v1/otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
+
+  worker:
+    environment: *metrics-export
+
+  # ---------------------------------------------------------------------------
+  # Prometheus: the API and the Worker send their metrics to it (OTLP), so they
+  # do not need a /metrics endpoint.
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: elementum-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-otlp-receiver
+      # Adds the value 0 at the start of a service. Otherwise, increase() would not count what happened before the
+      # first values were sent, e.g. the first import.
+      - --enable-feature=created-timestamp-zero-ingestion
+    # Has no password, so it is only reachable from this computer.
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Grafana: shows the dashboard to everyone on this computer, but nobody can
+  # change anything. Without a login, there is no default password, either.
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: elementum-grafana
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/elementum.json
+      # No connections to the internet
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    logging: *logging
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  prometheus_data:
