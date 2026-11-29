@@ -13,7 +13,9 @@ namespace Elementum.Worker.Inbound.Jobs;
 /// </summary>
 public class MetalsIngestionJob
 {
-    private const string IngestionLockResource = "lock:job:metals_ingestion";
+    /// <summary>Name of the lock that all instances share.</summary>
+    public const string IngestionLockResource = "lock:job:metals_ingestion";
+
     private static readonly TimeSpan LockLeaseDuration = TimeSpan.FromSeconds(30);
 
     private readonly ILogger<MetalsIngestionJob> _logger;

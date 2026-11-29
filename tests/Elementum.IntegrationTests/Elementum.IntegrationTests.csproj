@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Presentation\Elementum.Api\Elementum.Api.csproj" />
+    <!-- Both applications have a class Program. With this alias, the name always means the API. -->
+    <ProjectReference Include="..\..\src\Presentation\Elementum.Worker\Elementum.Worker.csproj" Aliases="WorkerApplication" />
     <ProjectReference Include="..\..\src\Core\Elementum.Application\Elementum.Application.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure\Elementum.Infrastructure\Elementum.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Core\Elementum.Contracts\Elementum.Contracts.csproj" />

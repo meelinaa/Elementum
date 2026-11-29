@@ -56,11 +56,7 @@ public class ApiDocumentationTests : IClassFixture<CustomWebApplicationFactory>
     /// <summary>Returns the first JSON block after the heading of the endpoint.</summary>
     private static string ReadExample(string path)
     {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(folder.FullName, "Elementum.slnx")))
-            folder = folder.Parent ?? throw new DirectoryNotFoundException("Elementum.slnx was not found.");
-
-        var documentation = File.ReadAllText(Path.Combine(folder.FullName, "docs", "api", "API-Endpoints.md"));
+        var documentation = File.ReadAllText(RepositoryFolder.GetPath("docs", "api", "API-Endpoints.md"));
         var example = Regex.Match(
             documentation,
             $@"^### \d+\. GET `{Regex.Escape(path)}`\s*$.*?^```json\s*$(?<json>.*?)^```",
