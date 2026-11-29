@@ -29,7 +29,7 @@
       SKEW: EF Core stays on 9.0.x because Pomelo.EntityFrameworkCore.MySql has no stable
       10.x release yet (9.0.0 is its latest version and requires EF Core 9.0.x).
       The net10.0 host runs EF Core 9 without issues, but support for .NET 9 and EF Core 9
-      ended on 2026-11-10. Move to EF Core 10 once a compatible MySQL provider is available.
+      ended on 2026-11-10. See docs/adr/0002-mysql-provider.md for the decision and a tested alternative.
     -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />

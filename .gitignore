@@ -24,6 +24,7 @@ local.env
 # Documentation: everything in /docs stays private by default (e.g. /docs/internal).
 # Public folders are opted in explicitly - add new public doc folders here.
 /docs/*
+!/docs/adr/
 !/docs/api/
 !/docs/screenshots/
 # docs folders nested inside projects stay ignored.
