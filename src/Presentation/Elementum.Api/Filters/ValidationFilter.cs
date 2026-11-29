@@ -6,7 +6,7 @@ namespace Elementum.Api.Filters;
 
 /// <summary>
 /// Action filter that automatically runs registered FluentValidation validators for incoming action arguments
-/// and produces RFC 7807 ValidationProblemDetails on validation failures.
+/// and produces RFC 9457 ValidationProblemDetails on validation failures.
 /// </summary>
 public class ValidationFilter(IServiceProvider serviceProvider) : IAsyncActionFilter
 {

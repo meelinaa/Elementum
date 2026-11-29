@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Elementum.Api.Exceptions;
 
 /// <summary>
-/// Global exception handler that maps unhandled exceptions to RFC 7807 ProblemDetails responses.
+/// Global exception handler that maps unhandled exceptions to RFC 9457 ProblemDetails responses.
 /// </summary>
 public sealed class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,

@@ -4,7 +4,7 @@ using Elementum.Domain.Exceptions;
 namespace Elementum.Api.Exceptions;
 
 /// <summary>
-/// Maps unhandled exceptions to HTTP status codes and RFC 7807 problem metadata.
+/// Maps unhandled exceptions to HTTP status codes and RFC 9457 problem metadata.
 /// </summary>
 public static class ExceptionStatusMapper
 {

@@ -6,7 +6,7 @@ using Microsoft.OpenApi;
 namespace Elementum.Api.OpenApi;
 
 /// <summary>
-/// Adds RFC 7807 error responses (400/404/429) to generated operations so the OpenAPI document
+/// Adds RFC 9457 error responses (400/404/429) to generated operations so the OpenAPI document
 /// matches the examples in <c>API-Endpoints.md</c>.
 /// </summary>
 internal sealed class ErrorResponsesOperationTransformer : IOpenApiOperationTransformer

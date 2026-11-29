@@ -10,7 +10,7 @@
   ![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-10.0-512BD4?logo=dotnet)
   ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
   ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-  ![License](https://img.shields.io/badge/License-MIT-green.svg)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 </div>
 
 <br />
@@ -29,6 +29,7 @@
 - [Running Automated Tests](#running-automated-tests)
 - [Screenshots](#screenshots)
 - [Related Documentation](#related-documentation)
+- [License](#license)
 
 ---
 
@@ -38,7 +39,7 @@
 >
 > **Solution:** **Elementum** automates periodic background price ingestion, consolidates daily candle data, and exposes real-time market overviews and technical trading indicators through a high-performance REST API and an interactive Terminal UI (CLI) — powered by a shared MySQL database with Polly v8 resilience, HybridCache L1/L2 caching, distributed locking, and IP-based rate limiting.
 
-- **Stack:** .NET 10 (C# 13), ASP.NET Core, MySQL 8, Entity Framework Core, Docker & Docker Compose.
+- **Stack:** .NET 10 (C# 14), ASP.NET Core, MySQL 8, Entity Framework Core, Docker & Docker Compose.
 - **Key Capabilities:** Versioned endpoints (`/api/v1`), live market overviews (USD & EUR), real-time technical trading metrics (OHLC, spread, volatility %, bullish/bearish indicators), historical tick queries with `from`/`to` and `skip`/`take`, fail-fast configuration validation, Kubernetes-style health probes (`/health/live`, `/health/ready`), and 1-command Docker Compose deployment.
 
 ---
@@ -49,27 +50,27 @@
 
 | Component | Layer | Description |
 |-----------|-------|-------------|
-| **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value object (`Currency`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IMetalsApiClient`, `IDistributedLockProvider`). |
-| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), DTOs, mappers, and fail-fast options. |
-| **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache (L1 + optional Redis L2), EF distributed lock. |
+| **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value object (`Currency`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
+| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, DTOs, mappers, and fail-fast options. |
+| **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2), EF Core distributed lock. |
 | **Elementum.Api** | Presentation (Driving Adapter) | ASP.NET Core REST API exposing live prices, trading indicators, and historical data with IP-based Rate Limiting. |
 | **Elementum.Worker** | Presentation (Driving Adapter) | Background daemon for periodic price ingestion, candle consolidation, retention cleanup, and `System.Diagnostics.Metrics` instrumentation (`IngestionMetrics`). |
-| **Elementum.Cli** | Presentation (Driving Adapter) | Interactive Console TUI client with real-time dashboard, trading indicators, metal master data, and charts. |
+| **Elementum.Cli** | Presentation (Driving Adapter) | Interactive console TUI client for the API: live dashboard, trading indicators, and price history charts. |
 | **docker** | Deployment | Docker Compose: MySQL, Redis, API, Worker, optional Caddy. |
 
 ---
 
 ## Tech Stack
 
-- **Runtime & Framework:** .NET 10 (C# 13)
+- **Runtime & Framework:** .NET 10 (C# 14)
 - **Architecture:** Hexagonal / Clean Architecture (Ports & Adapters)
-- **API & Security:** ASP.NET Core (REST), OpenAPI, IP-based Rate Limiting (`Microsoft.AspNetCore.RateLimiting`), RFC 7807 `ProblemDetails`, per-request timeouts
+- **API & Security:** ASP.NET Core (REST), OpenAPI, IP-based Rate Limiting (`Microsoft.AspNetCore.RateLimiting`), `ProblemDetails` errors (RFC 9457, formerly RFC 7807), per-request timeouts
 - **Configuration:** Fail-Fast Options Pattern with DataAnnotations validation (`ValidateDataAnnotations().ValidateOnStart()`)
 - **Data & Persistence:** MySQL 8, Entity Framework Core, structured initialization & migrations
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid` 10.9.0): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
 - **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
 - **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`). Worker metrics are `System.Diagnostics.Metrics` (`IngestionMetrics`) only — **no OpenTelemetry SDK, collector, or Prometheus endpoint**.
-- **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**. Persistence/migration tests use **Testcontainers MySQL**.
+- **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**. Persistence/migration tests use **Testcontainers MySQL**. A **smoke test** starts the full Docker Compose stack in CI and checks it over HTTP.
 
 ---
 
@@ -79,38 +80,40 @@
 
 ```mermaid
 flowchart TB
-    subgraph Clients["Presentation & Inbound Adapters"]
-        CLI["Terminal CLI\n(Elementum.Cli)"]
-        BROWSER["Web / Mobile Clients\n(External Consumer)"]
-        WORKER["Daemon Worker\n(Elementum.Worker)"]
-        API["REST API Host\n(Elementum.Api)\n[Rate Limiting, ETags, RFC 7807]"]
+    subgraph Clients["Presentation"]
+        CLI["Terminal CLI<br/>(Elementum.Cli)"]
+        BROWSER["Web / Mobile Clients<br/>(External Consumer)"]
+        WORKER["Daemon Worker<br/>(Elementum.Worker)"]
+        API["REST API Host<br/>(Elementum.Api)<br/>[Rate Limiting, ETags, RFC 9457]"]
     end
 
-    subgraph Application["Application Layer (Interactors & Ports)"]
+    subgraph Application["Application"]
         UC_LIVE["LivePricesUseCase"]
         UC_HIST["GetPriceHistoryUseCase"]
         UC_INGEST["IngestPricesUseCase"]
-        PORTS["Inbound & Outbound Ports\n(IPriceHistoryReadRepository, IPriceHistoryWriteRepository,\nIMetalsApiClient, IDistributedLockProvider)"]
+        APP_PORTS["Outbound Interfaces<br/>(IMetalsApiClient, ILiveQuotesProvider)"]
     end
 
-    subgraph Domain["Domain Core (Zero External Dependencies)"]
-        ENTITIES["Entities & Aggregates\n(Metals, PriceHistory, DailyPriceSummary)"]
-        VO["Value Objects\n(Currency, OhlcCandle)"]
-        DS["Domain Services\n(TradingAnalysisCalculator)"]
+    subgraph Domain["Domain"]
+        ENTITIES["Entities & Aggregates<br/>(Metals, PriceHistory, DailyPriceSummary)"]
+        VO["Value Objects<br/>(Currency, OhlcCandle)"]
+        DS["Domain Services<br/>(TradingAnalysisCalculator)"]
+        DOMAIN_PORTS["Outbound Ports<br/>(IPriceHistoryReadRepository,<br/>IPriceHistoryWriteRepository, IDistributedLockProvider)"]
     end
 
-    subgraph Infrastructure["Infrastructure Layer (Driven Adapters)"]
-        REPO_READ["ResilientPriceHistoryReadRepository\n[Polly v8 Pipeline, AsNoTracking]"]
-        REPO_WRITE["ResilientPriceHistoryWriteRepository\n[Polly v8, Optimistic Concurrency]"]
-        API_CLIENT["MetalsApiClient\n[Polly Standard Resilience]"]
-        LOCK_PROV["EfDistributedLockProvider\n[MySQL Named Locks]"]
-        CACHE["HybridCache (L1 Memory + L2 Redis)"]
+    subgraph Infrastructure["Infrastructure"]
+        HIST_CACHE["CachedGetPriceHistoryUseCase<br/>[HybridCache: L1 Memory + optional L2 Redis]"]
+        LIVE_CACHE["CachedLiveQuotesProvider<br/>[In-Memory Cache]"]
+        REPO_READ["ResilientPriceHistoryReadRepository<br/>[Polly v8 Pipeline, AsNoTracking]"]
+        REPO_WRITE["ResilientPriceHistoryWriteRepository<br/>[Polly v8, Optimistic Concurrency]"]
+        API_CLIENT["MetalsApiClient<br/>[Polly Standard Resilience]"]
+        LOCK_PROV["EfCoreDistributedLockProvider<br/>[Table distributed_locks, Optimistic Concurrency]"]
     end
 
-    subgraph External["External Systems & Persistence"]
-        MYSQL[("MySQL 8.0 Database\n[Normalized Relational Schema]")]
-        REDIS[("Redis 7 (Optional)\n[Distributed L2 Cache]")]
-        EDELMETALLE["External Metals API\n(api.edelmetalle.de)"]
+    subgraph External["External Systems"]
+        MYSQL[("MySQL 8.0 Database<br/>[Normalized Relational Schema]")]
+        REDIS[("Redis 7 (Optional)<br/>[Distributed L2 Cache]")]
+        EDELMETALLE["External Metals API<br/>(api.edelmetalle.de)"]
     end
 
     CLI -->|HTTP GET /api/v1| API
@@ -118,27 +121,31 @@ flowchart TB
     WORKER -->|Periodic Trigger| UC_INGEST
 
     API --> UC_LIVE
-    API --> UC_HIST
-    UC_LIVE --> PORTS
-    UC_HIST --> PORTS
-    UC_INGEST --> PORTS
+    API -->|History| HIST_CACHE
+    HIST_CACHE -->|Cache miss| UC_HIST
+    UC_LIVE --> APP_PORTS
+    UC_LIVE --> DOMAIN_PORTS
+    UC_HIST --> DOMAIN_PORTS
+    UC_INGEST --> APP_PORTS
+    UC_INGEST --> DOMAIN_PORTS
 
-    PORTS -.-> Domain
-    Infrastructure -.->|Implements| PORTS
+    Infrastructure -.->|Implements| APP_PORTS
+    Infrastructure -.->|Implements| DOMAIN_PORTS
 
-    REPO_READ --> CACHE
-    CACHE --> MYSQL
-    CACHE -.-> REDIS
+    HIST_CACHE -.-> REDIS
+    LIVE_CACHE -->|Cache miss| API_CLIENT
+    REPO_READ --> MYSQL
     REPO_WRITE --> MYSQL
     LOCK_PROV --> MYSQL
     API_CLIENT --> EDELMETALLE
 ```
 
-- **Fail-Fast Configuration:** Zero silent fallbacks. Missing connection strings, invalid URLs, or out-of-range intervals immediately abort host startup with descriptive error messages.
+- **Fail-Fast Configuration:** Missing connection strings, invalid URLs, and out-of-range intervals stop the host at startup. The error message names the setting and appears on the console even if no logging is configured.
 - **Contract Decoupling (DTOs):** Domain and EF entities are never exposed across HTTP boundaries. All responses are projected via `PriceHistoryMapper`.
-- **IP-Based Rate Limiting:** Built-in partition-based rate limiter returns `429 Too Many Requests` with RFC 7807 ProblemDetails when limits are exceeded.
+- **IP-Based Rate Limiting:** Built-in partition-based rate limiter returns `429 Too Many Requests` with ProblemDetails when limits are exceeded. `X-Forwarded-For` is only accepted from configured proxy networks, so clients cannot bypass the limit with a forged header. Health probes are not limited.
+- **Upstream Protection:** Live quotes are validated before they are served or cached. Empty or implausible data leads to `502` and a timeout to `504`, instead of a response with 0 USD. Short upstream failures, including empty `200` responses, are retried.
 - **Public read API (no auth, by design):** All HTTP endpoints are GET-only market quotes (Gold, Silver, Platinum, Palladium) sourced from a public upstream (`api.edelmetalle.de`). There are no accounts, personal data, or writes to authorize. Rate limiting is the abuse control.
-- **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS terminates at Caddy (`docker compose --profile edge`); the API stays HTTP internally and honors `X-Forwarded-Proto`.
+- **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS terminates at Caddy (`docker compose --profile edge`); the API stays HTTP internally and trusts forwarded headers only from loopback and `TRUSTED_PROXY_NETWORK` (see the [Docker README](docker/README.md)).
 
 ---
 
@@ -146,16 +153,17 @@ flowchart TB
 
 ```
 Elementum/
-├── .github/workflows/                  # CI (build, test, security, Docker) and release pipelines
+├── .github/workflows/                  # CI (build, test, smoke test, security, Docker) and release pipelines
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
+│   ├── docker-compose.smoke.yml        # Override for the smoke test (fake upstream, separate project)
 │   ├── Caddyfile                       # TLS termination (profile: edge)
 │   ├── .env.example
 │   └── README.md
 ├── docs/                               # Project documentation
 │   ├── api/API-Endpoints.md            # REST routes & DTO contracts
 │   └── screenshots/
-├── scripts/                            # Local start/stop scripts (start-all, stop-all)
+├── scripts/                            # Local start/stop scripts (start-all, stop-all) and smoke-test.sh
 ├── src/                                # Production code, grouped by layer
 │   ├── Core/                           # Business core, independent of the outer layers
 │   │   ├── Elementum.Domain/           # Domain entities, value objects, constants & ports
@@ -169,9 +177,11 @@ Elementum/
 ├── tests/                              # Test code only; folders mirror the projects in src/
 │   ├── Elementum.UnitTests/            # Unit tests per project + Architecture/ (NetArchTest rules)
 │   └── Elementum.IntegrationTests/     # HTTP (InMemory) + MySQL Testcontainers
+├── .gitleaks.toml                      # Extra rules for the secret scan in CI
 ├── Directory.Build.props               # TreatWarningsAsErrors (Release), Central Package Management
 ├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs net10 skew documented)
 ├── Elementum.slnx                      # Central .NET solution (solution folders mirror src/ and tests/)
+├── LICENSE                             # MIT
 ├── nuget.config
 ├── stryker-config.json                 # Mutation testing (Stryker.NET)
 └── README.md                           # This file
@@ -181,48 +191,45 @@ Elementum/
 
 ## Prerequisites
 
-- **.NET 10 SDK** for building and running the projects
-- **Docker & Docker Compose** for running containerized MySQL, API, and Worker
-- **MySQL 8** (or the containerized instance)
+- **Docker** with Docker Compose (runs MySQL 8 and Redis, optionally also the API and Worker)
+- **.NET 10 SDK** for options 1 and 3, the CLI, and the tests
 
 ---
 
 ## Getting Started
 
-### Option 1: 1-Click Startup Script (Recommended for Windows)
+Every option needs the database credentials once. Run this in the repository root, then set `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, and `MYSQL_PASSWORD` in `docker/.env`:
 
-Start the entire full-stack environment (Docker MySQL & Redis, API, Worker, and CLI Terminal) with a single command:
+```bash
+cp docker/.env.example docker/.env
+```
+
+> [!NOTE]
+> MySQL keeps the credentials from its first start. If you change them later, also reset the database volume (see the [Docker README](docker/README.md#common-commands)).
+
+### Option 1: Startup Script (Windows)
+
+Starts MySQL and Redis in Docker, then the API, Worker, and CLI in separate windows:
 
 ```powershell
-# Using PowerShell
 .\scripts\start-all.ps1
-
-# Or double-click / run the Batch script
-scripts\start-all.bat
 ```
 
-To stop all services cleanly, simply close the CLI window, press `Q` in the PowerShell runner, or execute:
-```powershell
-.\scripts\stop-all.ps1
-```
+You can also double-click `scripts\start-all.bat`. The script passes the credentials from `docker/.env` to the API and Worker, so no further configuration is needed. To stop everything, close the CLI window or press `Q` in the script window. You can also run `.\scripts\stop-all.ps1`.
 
 ---
 
-### Option 2: Docker Compose (Containers for DB + API + Worker)
+### Option 2: Docker Compose (Database, API, and Worker)
 
-1. Navigate to the `docker/` directory:
+1. Build and start all containers:
    ```bash
-   cd docker
-   cp .env.example .env
+   docker compose -f docker/docker-compose.yml up -d --build --wait
    ```
-   Fill in `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, and `MYSQL_PASSWORD`, then:
-   ```bash
-   docker compose up -d
-   ```
-2. The API is available at **http://localhost:5000** (or the configured `API_PORT`).
-   - Liveness Probe: `GET /health/live`
-   - Readiness Probe: `GET /health/ready`
-3. Run the CLI:
+2. Open the API:
+   - API reference: <http://localhost:5093/scalar/v1>
+   - Live prices: <http://localhost:5093/api/v1/prices/live>
+   - Health: <http://localhost:5093/health/ready>
+3. Start the CLI (optional, needs the .NET SDK):
    ```bash
    dotnet run --project src/Presentation/Elementum.Cli
    ```
@@ -231,18 +238,15 @@ To stop all services cleanly, simply close the CLI window, press `Q` in the Powe
 
 ### Option 3: Manual Local Development
 
-1. Start MySQL & Redis (e.g. `docker compose -f docker/docker-compose.yml up -d mysql redis`).
-2. Copy `appsettings.Development.json.example` to `appsettings.Development.json` under Api and Worker, then set `<MYSQL_USER>` / `<MYSQL_PASSWORD>`.
-3. Run the API:
+1. Start MySQL and Redis:
+   ```bash
+   docker compose -f docker/docker-compose.yml up -d --wait mysql redis
+   ```
+2. In `src/Presentation/Elementum.Api` and `src/Presentation/Elementum.Worker`, copy `appsettings.Development.json.example` to `appsettings.Development.json`. Set the user and password from `docker/.env` in both copies. These files are not committed; all other settings are in `appsettings.json`.
+3. Start the API, the Worker, and the CLI in separate terminals:
    ```bash
    dotnet run --project src/Presentation/Elementum.Api
-   ```
-4. Run the Worker:
-   ```bash
    dotnet run --project src/Presentation/Elementum.Worker
-   ```
-5. Run the CLI:
-   ```bash
    dotnet run --project src/Presentation/Elementum.Cli
    ```
 
@@ -250,12 +254,16 @@ To stop all services cleanly, simply close the CLI window, press `Q` in the Powe
 
 ## Running Automated Tests
 
-```bash
-# Run all unit and integration tests
-dotnet test Elementum.slnx
+Docker must be running, because the persistence tests start their own MySQL container:
 
-# Run in Release configuration
-dotnet test Elementum.slnx --configuration Release
+```bash
+dotnet test Elementum.slnx
+```
+
+The smoke test builds and starts the full stack in an isolated Compose project, checks it over HTTP, and removes everything afterwards. It needs Docker Compose 2.24.4 or newer. On Windows, run it in Git Bash:
+
+```bash
+bash scripts/smoke-test.sh
 ```
 
 ---
@@ -287,3 +295,9 @@ dotnet test Elementum.slnx --configuration Release
 - [Elementum.Worker README](src/Presentation/Elementum.Worker/README.md) — Worker scheduling, daemon mode & metrics
 - [Elementum.Cli README](src/Presentation/Elementum.Cli/README.md) — Console client navigation & keyboard shortcuts
 - [Docker README](docker/README.md) — Docker Compose configuration & deployment
+
+---
+
+## License
+
+[MIT](LICENSE)
