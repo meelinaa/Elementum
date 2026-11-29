@@ -74,6 +74,22 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             .ToListAsync(ct);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesBySymbolAsync(
+        string symbol,
+        string currency,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken ct = default) =>
+        await _db.DailyPriceSummaries
+            .AsNoTracking()
+            .Where(s => s.Metal!.Symbol == symbol
+                        && s.Currency == currency
+                        && s.EntryDate >= fromDate
+                        && s.EntryDate <= toDate)
+            .OrderBy(s => s.EntryDate)
+            .ToListAsync(ct);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
         await _db.Metals
             .AsNoTrackingWithIdentityResolution()

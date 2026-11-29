@@ -12,6 +12,9 @@ public static class HistoryQueryLimits
     public const int DefaultLookbackDays = 30;
     public const string DateFormat = "yyyy-MM-dd";
 
+    /// <summary>Longest range for daily candles: one year.</summary>
+    public const int MaxCandleDays = 366;
+
     /// <summary>There is no older data. Also avoids dates that cannot be calculated with, e.g. 30 days before year 1.</summary>
     public static readonly DateOnly MinDate = new(2000, 1, 1);
 

@@ -31,6 +31,16 @@ public interface IPriceHistoryReadRepository
     /// </summary>
     Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default);
 
+    /// <summary>
+    /// Returns the daily candle summaries of one metal and currency in the inclusive date range, in ascending order.
+    /// </summary>
+    Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesBySymbolAsync(
+        string symbol,
+        string currency,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken ct = default);
+
     /// <summary>Returns all days that still have ticks, in ascending order.</summary>
     Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default);
 }

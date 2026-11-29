@@ -42,6 +42,9 @@ public class PriceHistoryRepositoryTests
         long timestamp = 0) =>
         PriceHistory.Create(metalId, currency, date, price, symbol, referenceTimestamp: timestamp);
 
+    private static DailyPriceSummary Candle(DateOnly day, decimal price, int metalId = 1, string currency = "USD") =>
+        DailyPriceSummary.Create(metalId, currency, day, OhlcCandle.FromSinglePrice(price));
+
     private static async Task<OhlcCandle> GetOnlyCandleAsync(ElementumDbContext db) =>
         (await db.DailyPriceSummaries.SingleAsync()).ToOhlcCandle();
 
@@ -409,5 +412,28 @@ public class PriceHistoryRepositoryTests
 
             return ValueTask.FromResult(result);
         }
+    }
+
+    // RIGHT-[B]ICEP: both dates are included. Other metals, currencies and days are not
+    [Fact]
+    public async Task GetDailySummariesBySymbolAsync_FiltersByMetalCurrencyAndInclusiveRange()
+    {
+        // Arrange
+        var (db, repo) = CreateTestSetup();
+        db.DailyPriceSummaries.AddRange(
+            Candle(Day, 4m),
+            Candle(Day.AddDays(-1), 3m),
+            Candle(Day.AddDays(-2), 2m),
+            Candle(Day.AddDays(-3), 99m),
+            Candle(Day.AddDays(1), 99m),
+            Candle(Day, 99m, metalId: 2),
+            Candle(Day, 99m, currency: "EUR"));
+        await db.SaveChangesAsync();
+
+        // Act
+        var result = await repo.GetDailySummariesBySymbolAsync("XAU", "USD", Day.AddDays(-2), Day);
+
+        // Assert
+        Assert.Equal([2m, 3m, 4m], result.Select(candle => candle.ClosePrice));
     }
 }

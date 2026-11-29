@@ -20,6 +20,10 @@ public class CachedGetPriceHistoryUseCaseTests
                 It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
                 It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new PriceHistoryPageDto { TotalCount = 42 });
+        _innerMock.Setup(x => x.GetDailyCandlesAsync(
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string symbol, string? _, string? _, string? _, CancellationToken _) =>
+                new DailyCandlesDto { Symbol = symbol, Items = [new DailyCandleDto { Close = 42m }] });
     }
 
     private static ServiceProvider CreateProvider(
@@ -81,6 +85,49 @@ public class CachedGetPriceHistoryUseCaseTests
 
         // Assert
         VerifyInnerCalls(Times.Exactly(7));
+    }
+
+    // RIGHT-BICE[P]: all requests share one immutable result instead of reading a copy of it every time
+    [Fact]
+    public async Task GetDailyCandlesAsync_SecondCallReturnsSameInstance()
+    {
+        // Arrange
+        await using var provider = CreateProvider(() => _innerMock.Object);
+        await using var firstRequest = provider.CreateAsyncScope();
+        await using var secondRequest = provider.CreateAsyncScope();
+
+        // Act - the second query only differs in the spelling
+        var first = await firstRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+            .GetDailyCandlesAsync("XAU", "EUR", "2026-08-01", "2026-08-02");
+        var second = await secondRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+            .GetDailyCandlesAsync(" xau", "eur ", "2026-08-01 ", " 2026-08-02");
+
+        // Assert
+        Assert.Equal(42m, Assert.Single(first.Items).Close);
+        Assert.Same(first, second);
+    }
+
+    // RIGHT-[B]ICEP: every parameter changes the result, and candles must not be mixed up with ticks
+    [Fact]
+    public async Task GetDailyCandlesAsync_WhenAnyParameterDiffers_QueriesAgain()
+    {
+        // Arrange
+        await using var provider = CreateProvider(() => _innerMock.Object);
+        await using var request = provider.CreateAsyncScope();
+        var useCase = request.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>();
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-08-01", "2026-08-02");
+
+        // Act
+        await useCase.GetDailyCandlesAsync("XAU", "EUR", "2026-08-01", "2026-08-02");
+        await useCase.GetDailyCandlesAsync("XAG", "EUR", "2026-08-01", "2026-08-02");
+        await useCase.GetDailyCandlesAsync("XAU", "USD", "2026-08-01", "2026-08-02");
+        await useCase.GetDailyCandlesAsync("XAU", "EUR", "2026-07-31", "2026-08-02");
+        await useCase.GetDailyCandlesAsync("XAU", "EUR", "2026-08-01", "2026-08-03");
+
+        // Assert
+        _innerMock.Verify(x => x.GetDailyCandlesAsync(
+            It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(5));
     }
 
     // RIGHT-BIC[E]P: when distributed L2 cache fails, HybridCache gracefully falls back to inner factory without throwing
@@ -146,6 +193,9 @@ public class CachedGetPriceHistoryUseCaseTests
             ObjectDisposedException.ThrowIf(_disposed, this);
             return new PriceHistoryPageDto { TotalCount = 42 };
         }
+
+        public ValueTask<DailyCandlesDto> GetDailyCandlesAsync(
+            string symbol, string? currency, string? from, string? to, CancellationToken ct) => throw new NotSupportedException();
 
         public void Dispose() => _disposed = true;
     }

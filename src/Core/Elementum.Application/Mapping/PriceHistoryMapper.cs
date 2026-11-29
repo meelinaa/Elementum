@@ -44,6 +44,21 @@ public static class PriceHistoryMapper
         };
     }
 
+    /// <summary>Maps a <see cref="DailyPriceSummary"/> entity to <see cref="DailyCandleDto"/>.</summary>
+    public static DailyCandleDto ToDailyCandleDto(this DailyPriceSummary entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+
+        return new DailyCandleDto
+        {
+            Date = entity.EntryDate,
+            Open = entity.OpenPrice,
+            High = entity.HighPrice,
+            Low = entity.LowPrice,
+            Close = entity.ClosePrice
+        };
+    }
+
     /// <summary>
     /// Maps an incoming <see cref="EdelmetalleApiResponse"/> into one <see cref="PriceHistory"/> tick per metal and
     /// currency. Metals that are missing in <paramref name="metalSymbolToIdMap"/> are skipped.

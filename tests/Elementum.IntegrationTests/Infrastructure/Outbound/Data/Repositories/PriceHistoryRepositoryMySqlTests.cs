@@ -31,6 +31,9 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
     private static PriceHistory Tick(decimal price, long timestamp, DateOnly? day = null, int metalId = 1, string currency = "USD") =>
         PriceHistory.Create(metalId, currency, day ?? Day, price, "XAU", referenceTimestamp: timestamp);
 
+    private static DailyPriceSummary Candle(DateOnly day, decimal price, int metalId = 1, string currency = "USD") =>
+        DailyPriceSummary.Create(metalId, currency, day, OhlcCandle.FromSinglePrice(price));
+
     private async Task<OhlcCandle> GetOnlyCandleAsync()
     {
         await using var db = MySqlTestContext.Create(_connectionString);
@@ -162,6 +165,26 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
             Assert.All(candles, candle =>
                 Assert.Equal(new OhlcCandle(open: 2500m, high: 2700m, low: 2500m, close: 2600m), candle.ToOhlcCandle()));
         }
+    }
+
+    // RIGHT-[B]ICEP: both dates are included. Other metals, currencies and days are not
+    [Fact]
+    public async Task GetDailySummariesBySymbolAsync_FiltersByMetalCurrencyAndInclusiveRange()
+    {
+        await using var db = MySqlTestContext.Create(_connectionString);
+        db.DailyPriceSummaries.AddRange(
+            Candle(Day, 4m),
+            Candle(Day.AddDays(-1), 3m),
+            Candle(Day.AddDays(-2), 2m),
+            Candle(Day.AddDays(-3), 99m),
+            Candle(Day.AddDays(1), 99m),
+            Candle(Day, 99m, metalId: 2),
+            Candle(Day, 99m, currency: "EUR"));
+        await db.SaveChangesAsync();
+
+        var result = await CreateRepository(db).GetDailySummariesBySymbolAsync("XAU", "USD", Day.AddDays(-2), Day);
+
+        Assert.Equal([2m, 3m, 4m], result.Select(candle => candle.ClosePrice));
     }
 
     // [R]IGHT-BICEP: every day with ticks appears once, in ascending order

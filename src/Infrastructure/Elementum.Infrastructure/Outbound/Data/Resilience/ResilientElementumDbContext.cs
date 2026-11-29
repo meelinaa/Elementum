@@ -48,6 +48,14 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default) =>
         _readRepo.GetDailySummariesAsync(fromDate, toDate, ct);
 
+    public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesBySymbolAsync(
+        string symbol,
+        string currency,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken ct = default) =>
+        _readRepo.GetDailySummariesBySymbolAsync(symbol, currency, fromDate, toDate, ct);
+
     public Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default) =>
         _readRepo.GetDaysWithTicksAsync(ct);
 
