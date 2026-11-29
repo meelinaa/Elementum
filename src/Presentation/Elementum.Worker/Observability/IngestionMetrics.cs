@@ -7,18 +7,22 @@ namespace Elementum.Worker.Observability;
 /// </summary>
 public sealed class IngestionMetrics
 {
-    private readonly Meter _meter;
+    public const string MeterName = "Elementum.Worker";
+
     private readonly Counter<long> _runsTotal;
     private readonly Counter<long> _errorsTotal;
     private readonly Counter<long> _pricesSavedTotal;
 
-    /// <summary>Creates the meter and counters for ingestion runs, errors, and prices saved.</summary>
-    public IngestionMetrics()
+    /// <summary>Creates the meter and counters for ingestion runs, errors, and new prices.</summary>
+    /// <param name="meterFactory">Disposes the meter together with the host and separates the meters of parallel tests.</param>
+    public IngestionMetrics(IMeterFactory meterFactory)
     {
-        _meter = new Meter("Elementum.Worker", "1.0");
-        _runsTotal = _meter.CreateCounter<long>("ingestion_runs_total", description: "Total number of ingestion job runs");
-        _errorsTotal = _meter.CreateCounter<long>("ingestion_errors_total", description: "Total number of ingestion errors");
-        _pricesSavedTotal = _meter.CreateCounter<long>("ingestion_prices_saved_total", description: "Total number of price rows saved");
+        ArgumentNullException.ThrowIfNull(meterFactory);
+
+        var meter = meterFactory.Create(MeterName, "1.0");
+        _runsTotal = meter.CreateCounter<long>("ingestion_runs_total", description: "Total number of ingestion job runs");
+        _errorsTotal = meter.CreateCounter<long>("ingestion_errors_total", description: "Total number of ingestion errors");
+        _pricesSavedTotal = meter.CreateCounter<long>("ingestion_prices_saved_total", description: "Total number of new prices saved");
     }
 
     /// <summary>Increments the ingestion runs counter by one.</summary>

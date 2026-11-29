@@ -37,7 +37,12 @@ try
         WorkerLogMessages.SingleRunStarting(logger);
         using var scope = app.Services.CreateScope();
         var job = scope.ServiceProvider.GetRequiredService<MetalsIngestionJob>();
-        await job.RunAsync();
+        if (!await job.RunAsync())
+        {
+            WorkerLogMessages.SingleRunSkipped(logger);
+            return 2;
+        }
+
         WorkerLogMessages.SingleRunCompleted(logger);
         return 0;
     }
