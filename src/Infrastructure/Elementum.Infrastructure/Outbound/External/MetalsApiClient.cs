@@ -76,7 +76,7 @@ public class MetalsApiClient : IMetalsApiClient
                 result.GoldEur,
                 result.SilberUsd,
                 result.SilberEur,
-                result.WechselkursUsdEur);
+                result.ExchangeRateEurUsd);
 
             return result;
         }

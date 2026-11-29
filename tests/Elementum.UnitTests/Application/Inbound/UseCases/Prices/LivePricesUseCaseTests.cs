@@ -27,7 +27,7 @@ public class LivePricesUseCaseTests
         PalladiumUsd = 1100m,
         PalladiumEur = 1050m,
         Timestamp = new DateTimeOffset(Day, new TimeOnly(23, 59, 59), TimeSpan.Zero).ToUnixTimeSeconds(),
-        WechselkursUsdEur = 1.15m
+        ExchangeRateEurUsd = 1.15m
     };
 
     private readonly Mock<ILiveQuotesProvider> _quotesProviderMock = new();
@@ -62,7 +62,7 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveMarketOverviewAsync();
 
         // Assert
-        Assert.Equal(1.15m, result.ExchangeRateUsdEur);
+        Assert.Equal(1.15m, result.ExchangeRateEurUsd);
         Assert.Equal(
             [("XAU", 2500m, 2300m), ("XAG", 30m, 27m), ("XPT", 1000m, 900m), ("XPD", 1100m, 1050m)],
             result.Items.Select(item => (item.Symbol, item.PriceUsd, item.PriceEur)));

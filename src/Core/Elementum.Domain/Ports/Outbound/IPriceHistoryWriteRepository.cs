@@ -13,12 +13,12 @@ public interface IPriceHistoryWriteRepository
     /// Ticks that already exist (same metal, currency and timestamp) are updated.
     /// </summary>
     /// <param name="prices">Ticks to save.</param>
-    /// <param name="exchangeRateUsdEur">Exchange rate for the candles, or null to keep the stored one.</param>
+    /// <param name="exchangeRateEurUsd">Exchange rate for the candles, or null to keep the stored one.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of new ticks.</returns>
     Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateUsdEur = null,
+        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Recalculates the candles of a day from all of its ticks. A day without ticks stays unchanged.</summary>

@@ -1,3 +1,4 @@
+using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -139,6 +140,38 @@ public sealed class MigrationMySqlTests
         Assert.False(columns.ContainsKey("Exchange"));
         Assert.False(columns.ContainsKey("price_gram_24k"));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+    }
+
+    // RIGHT-B[I]CEP: an upgrade keeps all prices and exchange rates
+    [Fact]
+    public async Task MigrateAsync_WhenUpgrading_KeepsExistingData()
+    {
+        // Arrange - a database of an older version with one tick and one candle
+        await MySqlTestContext.DropAllTablesAsync(_connectionString);
+        await using var db = MySqlTestContext.Create(_connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("20261129185632_AddEntryDateIndexes");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO metals (Id, symbol, Name) VALUES (1, 'XAU', 'Gold');
+            INSERT INTO price_history (metal_id, currency, Symbol, reference_timestamp, entry_date, price, high_price, chp)
+                VALUES (1, 'EUR', 'FOREXCOM:XAUEUR', 1786975085, '2026-08-17', 2300.5, 2310, 0.5);
+            INSERT INTO daily_price_summaries (metal_id, currency, entry_date, open_price, high_price, low_price, close_price,
+                                               exchange_rate_usd_eur, created_at_utc, updated_at_utc)
+                VALUES (1, 'EUR', '2026-08-17', 2290, 2310, 2280, 2300.5, 1.09419533, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6));
+            """);
+
+        // Act
+        await db.Database.MigrateAsync();
+
+        // Assert
+        var metal = await db.Metals.SingleAsync();
+        Assert.Equal((1, "XAU", "Gold"), (metal.Id, metal.Symbol, metal.Name));
+        var tick = await db.PriceHistory.SingleAsync();
+        Assert.Equal(
+            ("EUR", "FOREXCOM:XAUEUR", 1786975085L, new DateOnly(2026, 8, 17), 2300.5m),
+            (tick.Currency, tick.Symbol, tick.ReferenceTimestamp, tick.EntryDate, tick.Price));
+        var candle = await db.DailyPriceSummaries.SingleAsync();
+        Assert.Equal(new OhlcCandle(open: 2290m, high: 2310m, low: 2280m, close: 2300.5m), candle.ToOhlcCandle());
+        Assert.Equal(1.09419533m, candle.ExchangeRateEurUsd);
     }
 
     // [R]IGHT-BICEP: the applied InitialCreate creates UNIQUE (metal_id, currency, reference_timestamp)

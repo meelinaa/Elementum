@@ -15,7 +15,7 @@ public class CachedLiveQuotesProviderTests
         GoldUsd = 2500m,
         GoldEur = 2300m,
         Timestamp = 1786975085,
-        WechselkursUsdEur = 1.15m
+        ExchangeRateEurUsd = 1.15m
     };
 
     /// <summary>A request that does not finish must fail the test instead of blocking it.</summary>

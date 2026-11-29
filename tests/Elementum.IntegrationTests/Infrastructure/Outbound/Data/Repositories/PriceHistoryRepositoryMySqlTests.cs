@@ -88,10 +88,10 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
     public async Task SavePricesAsync_StoresExchangeRate()
     {
         await using var db = MySqlTestContext.Create(_connectionString);
-        await CreateRepository(db).SavePricesAsync([Tick(2500m, timestamp: 1000L)], exchangeRateUsdEur: 1.0941953257175367m);
+        await CreateRepository(db).SavePricesAsync([Tick(2500m, timestamp: 1000L)], exchangeRateEurUsd: 1.0941953257175367m);
 
         await using var check = MySqlTestContext.Create(_connectionString);
-        Assert.Equal(1.09419533m, (await check.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
+        Assert.Equal(1.09419533m, (await check.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
     }
 
     // RIGHT-BICE[P]: the number of queries does not grow with the number of prices
@@ -252,7 +252,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
             PlatinEur = 910.00m,
             PalladiumUsd = 1050.00m,
             PalladiumEur = 960.00m,
-            WechselkursUsdEur = 1.095m,
+            ExchangeRateEurUsd = 1.095m,
             Timestamp = timestamp
         };
 

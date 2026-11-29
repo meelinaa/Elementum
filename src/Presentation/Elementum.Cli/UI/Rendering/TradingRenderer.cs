@@ -30,7 +30,7 @@ public static class TradingRenderer
         var openStr = CliValueFormatter.FormatCurrency(item.OpenPrice, currencySymbol);
         var chStr = CliValueFormatter.FormatCurrencyWithSign(item.Ch, currencySymbol);
         var chpStr = CliValueFormatter.FormatPercentWithSign(item.Chp);
-        var rateStr = item.ExchangeRateUsdEur?.ToString("0.0000", CultureInfo.CurrentCulture) ?? "—";
+        var rateStr = item.ExchangeRateEurUsd?.ToString("0.0000", CultureInfo.CurrentCulture) ?? "—";
 
         // Block 1: Trading data — High/Low, Open, Change
         CliOutputHelper.RenderSectionTitle("Trading data — High/Low, Open, Change");

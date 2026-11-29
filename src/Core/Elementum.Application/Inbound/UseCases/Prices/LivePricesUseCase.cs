@@ -46,7 +46,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         return new LiveMarketOverviewDto
         {
             Items = MetalCatalog.All.Select(metal => MapMetalItem(metal, quote, summaries)).ToList(),
-            ExchangeRateUsdEur = quote.WechselkursUsdEur,
+            ExchangeRateEurUsd = quote.ExchangeRateEurUsd,
             Timestamp = quote.Timestamp,
             LastUpdatedAtLocal = DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
         };
@@ -86,7 +86,7 @@ public class LivePricesUseCase : ILivePricesUseCase
             VolatilityRange = analysis.VolatilityRange,
             VolatilityPercent = analysis.VolatilityPercent,
             Status = analysis.Status,
-            ExchangeRateUsdEur = quote.WechselkursUsdEur
+            ExchangeRateEurUsd = quote.ExchangeRateEurUsd
         };
     }
 

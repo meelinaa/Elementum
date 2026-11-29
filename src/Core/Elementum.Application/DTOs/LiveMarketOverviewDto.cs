@@ -10,7 +10,10 @@ namespace Elementum.Application.DTOs;
 public sealed record LiveMarketOverviewDto
 {
     public IReadOnlyList<LiveMetalPriceDto> Items { get; init; } = [];
-    public decimal ExchangeRateUsdEur { get; init; }
+
+    /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
+    public decimal ExchangeRateEurUsd { get; init; }
+
     public long Timestamp { get; init; }
     public DateTime LastUpdatedAtLocal { get; init; }
 }

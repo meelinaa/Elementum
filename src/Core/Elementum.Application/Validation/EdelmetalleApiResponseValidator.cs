@@ -52,8 +52,8 @@ public class EdelmetalleApiResponseValidator : AbstractValidator<EdelmetalleApiR
             .InclusiveBetween(50m, 10000m)
             .WithMessage("Palladium (EUR) price is outside plausible market boundaries (50 - 10,000 EUR).");
 
-        RuleFor(x => x.WechselkursUsdEur)
+        RuleFor(x => x.ExchangeRateEurUsd)
             .InclusiveBetween(0.4m, 2.5m)
-            .WithMessage("USD/EUR exchange rate is outside plausible market boundaries (0.4 - 2.5).");
+            .WithMessage("EUR/USD exchange rate is outside plausible market boundaries (0.4 - 2.5).");
     }
 }

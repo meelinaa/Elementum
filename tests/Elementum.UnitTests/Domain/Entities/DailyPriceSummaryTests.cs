@@ -21,7 +21,7 @@ public class DailyPriceSummaryTests
         Assert.Equal("USD", summary.Currency); // Normalized
         Assert.Equal(Day, summary.EntryDate);
         Assert.Equal(Candle, summary.ToOhlcCandle());
-        Assert.Equal(1.15m, summary.ExchangeRateUsdEur);
+        Assert.Equal(1.15m, summary.ExchangeRateEurUsd);
     }
 
     // RIGHT-BIC[E]P: Verifies that invalid Metal ID throws InvalidMetalIdException
@@ -84,6 +84,6 @@ public class DailyPriceSummaryTests
         summary.UpdateCandle(Candle, (decimal?)newRate);
 
         // Assert
-        Assert.Equal((decimal)expectedRate, summary.ExchangeRateUsdEur);
+        Assert.Equal((decimal)expectedRate, summary.ExchangeRateEurUsd);
     }
 }

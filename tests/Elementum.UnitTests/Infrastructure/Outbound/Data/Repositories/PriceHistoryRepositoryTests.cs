@@ -144,12 +144,12 @@ public class PriceHistoryRepositoryTests
         var (db, repo) = CreateTestSetup();
 
         // Act
-        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)], exchangeRateUsdEur: 1.16m);
+        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)], exchangeRateEurUsd: 1.16m);
         await repo.SavePricesAsync([Tick(1, Day, 2510m, timestamp: 2000L)]);
         await repo.AggregateDailySummaryAsync(Day);
 
         // Assert
-        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
+        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
     }
 
     // RIGHT-BIC[E]P: After a conflict with another process, everything is staged again, without duplicates
@@ -201,7 +201,7 @@ public class PriceHistoryRepositoryTests
             PalladiumUsd = 1334m,
             PalladiumEur = 1150.53m,
             Timestamp = 1786975085,
-            WechselkursUsdEur = 1.15m
+            ExchangeRateEurUsd = 1.15m
         };
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);

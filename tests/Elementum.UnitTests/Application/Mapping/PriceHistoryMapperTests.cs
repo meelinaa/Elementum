@@ -17,7 +17,7 @@ public class PriceHistoryMapperTests
         PalladiumUsd = 1100m,
         PalladiumEur = 1050m,
         Timestamp = 1786975085,
-        WechselkursUsdEur = 1.15m
+        ExchangeRateEurUsd = 1.15m
     };
 
     // [R]IGHT-BICEP: Verifies that Metals entity correctly maps to MetalDto

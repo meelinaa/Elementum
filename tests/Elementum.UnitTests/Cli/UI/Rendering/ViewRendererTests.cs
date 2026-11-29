@@ -99,7 +99,7 @@ public sealed class ViewRendererTests : IDisposable
             VolatilityRange = 30m,
             VolatilityPercent = 1.33m,
             Status = "BEARISH ▼",
-            ExchangeRateUsdEur = 1.09419m
+            ExchangeRateEurUsd = 1.09419m
         };
 
         // Act

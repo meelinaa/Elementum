@@ -104,6 +104,6 @@ public class LiveQuotesProviderTests
         PalladiumUsd = 1100m,
         PalladiumEur = 1010m,
         Timestamp = 1786975085,
-        WechselkursUsdEur = 1.15m
+        ExchangeRateEurUsd = 1.15m
     };
 }

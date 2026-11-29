@@ -39,8 +39,9 @@ public sealed record EdelmetalleApiResponse
     [JsonPropertyName("timestamp")]
     public long Timestamp { get; init; }
 
+    /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942. The upstream uses a misleading name.</summary>
     [JsonPropertyName("wechselkurs_usd_eur")]
-    public decimal WechselkursUsdEur { get; init; }
+    public decimal ExchangeRateEurUsd { get; init; }
 
     /// <summary>
     /// UTC day of the quote. It comes from the quote's own timestamp, because quotes are a few minutes old:

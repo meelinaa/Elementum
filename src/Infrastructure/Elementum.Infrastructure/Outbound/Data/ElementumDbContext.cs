@@ -125,7 +125,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.Property(x => x.HighPrice).HasColumnName("high_price").IsRequired();
             e.Property(x => x.LowPrice).HasColumnName("low_price").IsRequired();
             e.Property(x => x.ClosePrice).HasColumnName("close_price").IsRequired();
-            e.Property(x => x.ExchangeRateUsdEur).HasColumnName("exchange_rate_usd_eur").HasPrecision(18, 8);
+            e.Property(x => x.ExchangeRateEurUsd).HasColumnName("exchange_rate_eur_usd").HasPrecision(18, 8);
             e.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
             e.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsConcurrencyToken().IsRequired();
         });
