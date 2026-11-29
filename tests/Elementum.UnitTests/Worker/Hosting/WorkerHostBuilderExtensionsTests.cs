@@ -7,11 +7,42 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Serilog;
 
 namespace Elementum.UnitTests.Worker.Hosting;
 
+[Collection(ConsoleCollection.Name)]
 public class WorkerHostBuilderExtensionsTests
 {
+    // RIGHT-BIC[E]P: without Serilog settings, the Worker must not run (or crash) silently
+    [Fact]
+    public void ConfigureWorkerSerilog_WhenNoSinkIsConfigured_WritesToConsole()
+    {
+        // Arrange
+        var originalOut = Console.Out;
+        using var output = new StringWriter();
+        Console.SetOut(output);
+        try
+        {
+            var builder = WebApplication.CreateBuilder();
+            ((IConfigurationBuilder)builder.Configuration).Sources.Clear();
+            builder.ConfigureWorkerSerilog();
+            var app = builder.Build();
+
+            // Act
+            app.Logger.LogError("visible without configuration");
+
+            // Assert
+            Assert.Contains("visible without configuration", output.ToString());
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+            Console.SetOut(originalOut);
+        }
+    }
+
     // [R]IGHT-BICEP: Worker DI matches the API — Polly decorator plus Redis L2 from ConnectionStrings:Redis
     [Fact]
     public void AddWorkerApplicationServices_WhenRedisConfigured_WiresResilienceAndRedisCache()
