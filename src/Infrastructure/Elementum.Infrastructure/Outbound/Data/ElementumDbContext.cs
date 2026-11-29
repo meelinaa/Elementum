@@ -6,10 +6,13 @@ namespace Elementum.Infrastructure.Outbound.Data;
 
 /// <summary>
 /// Entity Framework Core DbContext for Elementum.
-/// Provides pure relational schema mapping and DbSets for MySQL database tables.
+/// Provides relational schema mapping and DbSets for MySQL database tables, and sets the audit timestamps on save.
 /// </summary>
-public class ElementumDbContext(DbContextOptions<ElementumDbContext> options) : DbContext(options)
+public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, TimeProvider? timeProvider = null)
+    : DbContext(options)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     /// <summary>DbSet for the <c>metals</c> table.</summary>
     public DbSet<Metals> Metals => Set<Metals>();
 
@@ -19,8 +22,38 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options) : 
     /// <summary>DbSet for the <c>distributed_locks</c> table.</summary>
     public DbSet<DistributedLockEntity> DistributedLocks => Set<DistributedLockEntity>();
 
-    /// <summary>DbSet for the <c>daily_price_summaries</c> table (consolidated daily candles: 22:00 Close, Min, Max, Open).</summary>
+    /// <summary>DbSet for the <c>daily_price_summaries</c> table (one candle per metal, currency and UTC day).</summary>
     public DbSet<DailyPriceSummary> DailyPriceSummaries => Set<DailyPriceSummary>();
+
+    /// <inheritdoc />
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SetAuditTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    /// <inheritdoc />
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        SetAuditTimestamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="DailyPriceSummary.UpdatedAtUtc"/> is also the concurrency token. It only changes together with the
+    /// candle, so saving an unchanged candle does not conflict with other processes.
+    /// </summary>
+    private void SetAuditTimestamps()
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var entry in ChangeTracker.Entries<DailyPriceSummary>())
+        {
+            if (entry.State == EntityState.Added)
+                entry.Property(x => x.CreatedAtUtc).CurrentValue = now;
+            if (entry.State is EntityState.Added or EntityState.Modified)
+                entry.Property(x => x.UpdatedAtUtc).CurrentValue = now;
+        }
+    }
 
     /// <summary>
     /// Configures global decimal precision (18, 4) for all currency and spot price properties across the entire domain model.

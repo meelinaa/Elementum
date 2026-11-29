@@ -1,29 +1,27 @@
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
+using Elementum.Domain.ValueObjects;
 
 namespace Elementum.UnitTests.Domain.Entities;
 
 public class DailyPriceSummaryTests
 {
+    private static readonly DateOnly Day = new(2026, 8, 17);
+    private static readonly OhlcCandle Candle = new(open: 100m, high: 120m, low: 90m, close: 110m);
+
     // [R]IGHT-BICEP: Verifies that valid arguments instantiate a DailyPriceSummary entity correctly
     [Fact]
     public void Create_ValidParameters_InstantiatesSuccessfully()
     {
-        // Arrange
-        var date = new DateOnly(2026, 8, 17);
-
         // Act
-        var candle = DailyPriceSummary.Create(1, "usd", date, 4400m, 4450m, 4390m, 4420m, 1.15m);
+        var summary = DailyPriceSummary.Create(1, "usd", Day, Candle, 1.15m);
 
         // Assert
-        Assert.Equal(1, candle.MetalId);
-        Assert.Equal("USD", candle.Currency); // Normalized
-        Assert.Equal(date, candle.EntryDate);
-        Assert.Equal(4400m, candle.OpenPrice);
-        Assert.Equal(4450m, candle.HighPrice);
-        Assert.Equal(4390m, candle.LowPrice);
-        Assert.Equal(4420m, candle.ClosePrice);
-        Assert.Equal(1.15m, candle.ExchangeRateUsdEur);
+        Assert.Equal(1, summary.MetalId);
+        Assert.Equal("USD", summary.Currency); // Normalized
+        Assert.Equal(Day, summary.EntryDate);
+        Assert.Equal(Candle, summary.ToOhlcCandle());
+        Assert.Equal(1.15m, summary.ExchangeRateUsdEur);
     }
 
     // RIGHT-BIC[E]P: Verifies that invalid Metal ID throws InvalidMetalIdException
@@ -33,8 +31,7 @@ public class DailyPriceSummaryTests
     public void Create_InvalidMetalId_ThrowsInvalidMetalIdException(int metalId)
     {
         // Arrange & Act & Assert
-        Assert.Throws<InvalidMetalIdException>(() =>
-            DailyPriceSummary.Create(metalId, "USD", new DateOnly(2026, 8, 17), 100m, 120m, 90m, 110m));
+        Assert.Throws<InvalidMetalIdException>(() => DailyPriceSummary.Create(metalId, "USD", Day, Candle));
     }
 
     // RIGHT-[B]ICEP: Verifies that empty, whitespace, or null currency throws DomainValidationException
@@ -45,8 +42,7 @@ public class DailyPriceSummaryTests
     public void Create_InvalidCurrency_ThrowsDomainValidationException(string? currency)
     {
         // Arrange & Act & Assert
-        Assert.Throws<DomainValidationException>(() =>
-            DailyPriceSummary.Create(1, currency!, new DateOnly(2026, 8, 17), 100m, 120m, 90m, 110m));
+        Assert.Throws<DomainValidationException>(() => DailyPriceSummary.Create(1, currency!, Day, Candle));
     }
 
     // RIGHT-BIC[E]P: Verifies that non-supported ISO currency throws UnsupportedCurrencyException
@@ -57,99 +53,37 @@ public class DailyPriceSummaryTests
     public void Create_UnsupportedCurrency_ThrowsUnsupportedCurrencyException(string currency)
     {
         // Arrange & Act & Assert
-        Assert.Throws<UnsupportedCurrencyException>(() =>
-            DailyPriceSummary.Create(1, currency, new DateOnly(2026, 8, 17), 100m, 120m, 90m, 110m));
+        Assert.Throws<UnsupportedCurrencyException>(() => DailyPriceSummary.Create(1, currency, Day, Candle));
     }
 
-    // RIGHT-BIC[E]P: Verifies that LowPrice greater than HighPrice throws PriceRangeInvalidException
+    // [R]IGHT-BICEP: UpdateCandle replaces all four prices, also if the new range is smaller
     [Fact]
-    public void Create_LowPriceGreaterThanHighPrice_ThrowsPriceRangeInvalidException()
-    {
-        // Arrange & Act & Assert
-        Assert.Throws<PriceRangeInvalidException>(() =>
-            DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), 100m, 80m, 90m, 85m));
-    }
-
-    // [R]IGHT-BICEP: Verifies that applying higher and lower price ticks updates candle extremes
-    [Fact]
-    public void ApplyPriceTick_UpdatesHighAndLowPrices()
+    public void UpdateCandle_ReplacesAllPrices()
     {
         // Arrange
-        var candle = DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), 100m, 100m, 100m, 100m);
-
-        // Act & Assert - higher tick
-        candle.ApplyPriceTick(110m);
-        Assert.Equal(110m, candle.HighPrice);
-        Assert.Equal(100m, candle.LowPrice);
-
-        // Act & Assert - lower tick
-        candle.ApplyPriceTick(95m);
-        Assert.Equal(110m, candle.HighPrice);
-        Assert.Equal(95m, candle.LowPrice);
-
-        // Act & Assert - close price update
-        candle.ApplyPriceTick(105m, isClosePrice: true);
-        Assert.Equal(105m, candle.ClosePrice);
-    }
-
-    // [I]NVERSE / INVARIANT: Verifies that price ticks inside current [Low, High] range leave extremes unchanged
-    [Fact]
-    public void ApplyPriceTick_PriceWithinExistingRange_LeavesHighAndLowUnchanged()
-    {
-        // Arrange
-        var candle = DailyPriceSummary.Create(1, "EUR", new DateOnly(2026, 8, 19), 100m, 120m, 90m, 110m);
+        var summary = DailyPriceSummary.Create(1, "USD", Day, Candle);
+        var newCandle = new OhlcCandle(open: 101m, high: 115m, low: 95m, close: 105m);
 
         // Act
-        candle.ApplyPriceTick(105m); // Inside [90, 120]
+        summary.UpdateCandle(newCandle);
 
         // Assert
-        Assert.Equal(120m, candle.HighPrice);
-        Assert.Equal(90m, candle.LowPrice);
+        Assert.Equal(newCandle, summary.ToOhlcCandle());
     }
 
-    // RIGHT-[B]ICEP: Verifies that price ticks exactly matching High or Low leave extremes unchanged
-    [Fact]
-    public void ApplyPriceTick_PriceMatchingExtremes_LeavesExtremesAccurate()
+    // RIGHT-B[I]CEP: A recalculation without an exchange rate keeps the stored one
+    [Theory]
+    [InlineData(null, 1.15)]
+    [InlineData(1.16, 1.16)]
+    public void UpdateCandle_ReplacesExchangeRateOnlyIfGiven(double? newRate, double expectedRate)
     {
         // Arrange
-        var candle = DailyPriceSummary.Create(1, "EUR", new DateOnly(2026, 8, 19), 100m, 120m, 90m, 110m);
+        var summary = DailyPriceSummary.Create(1, "USD", Day, Candle, 1.15m);
 
         // Act
-        candle.ApplyPriceTick(120m);
-        candle.ApplyPriceTick(90m);
+        summary.UpdateCandle(Candle, (decimal?)newRate);
 
         // Assert
-        Assert.Equal(120m, candle.HighPrice);
-        Assert.Equal(90m, candle.LowPrice);
-    }
-
-    // [R]IGHT-BICEP: UpdateCandle replaces OHLC and refreshes the concurrency token
-    [Fact]
-    public void UpdateCandle_ReplacesOhlcAndTouchesUpdatedAt()
-    {
-        // Arrange
-        var candle = DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), 100m, 120m, 90m, 110m);
-        var previousUpdatedAt = candle.UpdatedAtUtc;
-
-        // Act
-        candle.UpdateCandle(200m, 220m, 190m, 210m);
-
-        // Assert
-        Assert.Equal(200m, candle.OpenPrice);
-        Assert.Equal(220m, candle.HighPrice);
-        Assert.Equal(190m, candle.LowPrice);
-        Assert.Equal(210m, candle.ClosePrice);
-        Assert.True(candle.UpdatedAtUtc >= previousUpdatedAt);
-    }
-
-    // RIGHT-BIC[E]P: UpdateCandle rejects inverted high/low
-    [Fact]
-    public void UpdateCandle_WhenLowGreaterThanHigh_ThrowsPriceRangeInvalidException()
-    {
-        // Arrange
-        var candle = DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), 100m, 120m, 90m, 110m);
-
-        // Act & Assert
-        Assert.Throws<PriceRangeInvalidException>(() => candle.UpdateCandle(100m, 80m, 90m, 85m));
+        Assert.Equal((decimal)expectedRate, summary.ExchangeRateUsdEur);
     }
 }

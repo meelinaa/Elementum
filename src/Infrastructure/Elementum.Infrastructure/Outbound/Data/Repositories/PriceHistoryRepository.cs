@@ -1,9 +1,8 @@
-using Elementum.Application.Options;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Data.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
+using MySqlConnector;
 
 namespace Elementum.Infrastructure.Outbound.Data.Repositories;
 
@@ -13,18 +12,16 @@ namespace Elementum.Infrastructure.Outbound.Data.Repositories;
 /// </summary>
 public class PriceHistoryRepository : IPriceHistoryRepository
 {
-    private const int DefaultDailyRollupHour = 22;
+    private const int MaxSaveAttempts = 3;
 
     private readonly ElementumDbContext _db;
     private readonly IDailyCandleAggregator _candleAggregator;
     private readonly IPriceHistoryPruner _pruner;
-    private readonly int _dailyRollupHour;
 
     public PriceHistoryRepository(
         ElementumDbContext db,
         IDailyCandleAggregator candleAggregator,
-        IPriceHistoryPruner pruner,
-        IOptions<WorkerScheduleOptions>? options = null)
+        IPriceHistoryPruner pruner)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(candleAggregator);
@@ -33,104 +30,31 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         _db = db;
         _candleAggregator = candleAggregator;
         _pruner = pruner;
-        _dailyRollupHour = options?.Value?.DailyRollupHour ?? DefaultDailyRollupHour;
     }
 
     /// <inheritdoc />
-    public async Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default)
+    public async Task<int> SavePricesAsync(
+        IReadOnlyList<PriceHistory> prices,
+        decimal? exchangeRateUsdEur = null,
+        CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var totalMetalsCount = await _db.Metals.CountAsync(ct);
-        if (totalMetalsCount == 0)
-            return false;
+        if (prices is not { Count: > 0 })
+            return 0;
 
-        var ingestedMetalsCountToday = await _db.PriceHistory
-            .Where(x => x.EntryDate == today)
-            .Select(x => x.MetalId)
-            .Distinct()
-            .CountAsync(ct);
-
-        return ingestedMetalsCountToday >= totalMetalsCount;
-    }
-
-    /// <inheritdoc />
-    public async Task SavePricesAsync(IReadOnlyList<PriceHistory> prices, CancellationToken cancellationToken = default)
-    {
-        if (prices == null || prices.Count == 0)
-            return;
-
-        var candidates = prices
-            .Where(p => p is { MetalId: > 0, Price: > 0 })
-            .ToList();
-        if (candidates.Count == 0)
-            return;
-
-        var metalIds = candidates.Select(p => p.MetalId).Distinct().ToList();
-        var currencies = candidates.Select(p => p.Currency).Distinct().ToList();
-        var timestamps = candidates.Select(p => p.ReferenceTimestamp).Distinct().ToList();
-
-        var existingRows = await _db.PriceHistory
-            .Where(x => metalIds.Contains(x.MetalId)
-                        && currencies.Contains(x.Currency)
-                        && timestamps.Contains(x.ReferenceTimestamp))
-            .ToListAsync(cancellationToken);
-
-        var existingByKey = existingRows
-            .GroupBy(x => (x.MetalId, x.Currency, x.ReferenceTimestamp))
-            .ToDictionary(g => g.Key, g => g.First());
-        var isCloseHour = DateTime.UtcNow.Hour >= _dailyRollupHour;
-
-        foreach (var price in candidates)
+        var newTicks = 0;
+        await SaveWithConflictRetryAsync(async () =>
         {
-            var key = (price.MetalId, price.Currency, price.ReferenceTimestamp);
-            if (existingByKey.TryGetValue(key, out var existingRow))
-            {
-                existingRow.UpdatePrices(
-                    price: price.Price,
-                    highPrice: price.HighPrice,
-                    lowPrice: price.LowPrice,
-                    openPrice: price.OpenPrice,
-                    prevClosePrice: price.PrevClosePrice,
-                    ch: price.Ch,
-                    chp: price.Chp,
-                    referenceTimestamp: price.ReferenceTimestamp,
-                    symbol: price.Symbol);
-            }
-            else
-            {
-                _db.PriceHistory.Add(price);
-                existingByKey[key] = price;
-            }
+            (newTicks, var changedDays) = await StageTicksAsync(prices, cancellationToken);
+            await _candleAggregator.StageCandlesAsync(_db, changedDays, exchangeRateUsdEur, cancellationToken);
+        }, cancellationToken);
 
-            await _candleAggregator.StageSummaryTickAsync(
-                _db, price.MetalId, price.Currency, price.EntryDate, price.Price, 1.0m, isCloseHour, cancellationToken);
-        }
-
-        try
-        {
-            await _db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            foreach (var entry in _db.ChangeTracker.Entries<DailyPriceSummary>())
-            {
-                await entry.ReloadAsync(cancellationToken);
-            }
-
-            try
-            {
-                await _db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Second concurrent modification: state already overwritten by concurrent process, suppress conflict
-            }
-        }
+        return newTicks;
     }
 
     /// <inheritdoc />
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
-        _candleAggregator.AggregateDailySummaryAsync(_db, date, ct);
+        SaveWithConflictRetryAsync(
+            () => _candleAggregator.StageCandlesAsync(_db, [date], exchangeRateUsdEur: null, ct), ct);
 
     /// <inheritdoc />
     public Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default) =>
@@ -154,6 +78,23 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         await _db.Metals
             .AsNoTrackingWithIdentityResolution()
             .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var totalMetalsCount = await _db.Metals.CountAsync(ct);
+        if (totalMetalsCount == 0)
+            return false;
+
+        var ingestedMetalsCountToday = await _db.PriceHistory
+            .Where(x => x.EntryDate == today)
+            .Select(x => x.MetalId)
+            .Distinct()
+            .CountAsync(ct);
+
+        return ingestedMetalsCountToday >= totalMetalsCount;
+    }
 
     /// <inheritdoc />
     public async Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(
@@ -196,4 +137,81 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         var cur = currency.Trim().ToUpperInvariant();
         return query.Where(p => p.Currency == cur);
     }
+
+    /// <summary>
+    /// Adds new ticks and updates existing ones. Saving happens later, together with the candles.
+    /// </summary>
+    private async Task<(int NewTicks, IReadOnlyCollection<DateOnly> ChangedDays)> StageTicksAsync(
+        IReadOnlyList<PriceHistory> prices,
+        CancellationToken ct)
+    {
+        var metalIds = prices.Select(p => p.MetalId).Distinct().ToList();
+        var currencies = prices.Select(p => p.Currency).Distinct().ToList();
+        var timestamps = prices.Select(p => p.ReferenceTimestamp).Distinct().ToList();
+
+        // All three columns of the unique index. Without the currency, MySQL would have to read the whole table.
+        var ticks = await _db.PriceHistory
+            .Where(t => metalIds.Contains(t.MetalId)
+                        && currencies.Contains(t.Currency)
+                        && timestamps.Contains(t.ReferenceTimestamp))
+            .ToDictionaryAsync(t => (t.MetalId, t.Currency, t.ReferenceTimestamp), ct);
+
+        var newTicks = 0;
+        var changedDays = new HashSet<DateOnly>();
+        foreach (var price in prices)
+        {
+            var key = (price.MetalId, price.Currency, price.ReferenceTimestamp);
+            if (ticks.TryGetValue(key, out var existing))
+            {
+                existing.UpdatePrices(
+                    price: price.Price,
+                    highPrice: price.HighPrice,
+                    lowPrice: price.LowPrice,
+                    openPrice: price.OpenPrice,
+                    prevClosePrice: price.PrevClosePrice,
+                    ch: price.Ch,
+                    chp: price.Chp,
+                    symbol: price.Symbol);
+                changedDays.Add(existing.EntryDate);
+            }
+            else
+            {
+                _db.PriceHistory.Add(price);
+                ticks.Add(key, price);
+                changedDays.Add(price.EntryDate);
+                newTicks++;
+            }
+        }
+
+        return (newTicks, changedDays);
+    }
+
+    /// <summary>
+    /// Saves the staged changes. If another process changed the same rows in the meantime, everything is staged again
+    /// with the current data, so no update gets lost. After the last attempt, the error is passed on.
+    /// </summary>
+    private async Task SaveWithConflictRetryAsync(Func<Task> stageChanges, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            // A failed attempt leaves its changes in the context, e.g. a candle that would then be added twice.
+            // This also applies to attempts repeated by the resilience decorator.
+            _db.ChangeTracker.Clear();
+            await stageChanges();
+
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateException ex) when (attempt < MaxSaveAttempts && IsConflict(ex))
+            {
+                // Try again with the current data.
+            }
+        }
+    }
+
+    private static bool IsConflict(DbUpdateException ex) =>
+        ex is DbUpdateConcurrencyException
+        || ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry };
 }

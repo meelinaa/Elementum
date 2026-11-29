@@ -1,4 +1,5 @@
 using Elementum.Domain.Entities;
+using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Data.Services;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,10 @@ namespace Elementum.UnitTests.Infrastructure.Outbound.Data.Services;
 
 public class DailyCandleAggregatorTests
 {
+    private static readonly DateOnly Day = new(2026, 8, 17);
+
+    private readonly DailyCandleAggregator _aggregator = new();
+
     private static ElementumDbContext CreateInMemoryDbContext()
     {
         var options = new DbContextOptionsBuilder<ElementumDbContext>()
@@ -18,161 +23,135 @@ public class DailyCandleAggregatorTests
         return db;
     }
 
-    // [R]IGHT-BICEP: Verifies that AggregateDailySummaryAsync groups ticks by metal & currency and computes correct OHLC candles
+    private static PriceHistory Tick(decimal price, long timestamp, DateOnly? day = null, int metalId = 1, string currency = "USD") =>
+        PriceHistory.Create(metalId, currency, day ?? Day, price, "XAU", referenceTimestamp: timestamp);
+
+    private static async Task<OhlcCandle> GetOnlyCandleAsync(ElementumDbContext db) =>
+        (await db.DailyPriceSummaries.SingleAsync()).ToOhlcCandle();
+
+    // [R]IGHT-BICEP: Open and close depend on the time of the ticks, not on the order in which they were saved
     [Fact]
-    public async Task AggregateDailySummaryAsync_ComputesCorrectOhlcCandles()
+    public async Task StageCandlesAsync_ComputesCandleFromAllTicksInTimeOrder()
     {
         // Arrange
         using var db = CreateInMemoryDbContext();
-        var date = new DateOnly(2026, 8, 17);
-
         db.PriceHistory.AddRange(
-            PriceHistory.Create(1, "USD", date, 2400m, "XAU", referenceTimestamp: 100),
-            PriceHistory.Create(1, "USD", date, 2450m, "XAU", referenceTimestamp: 200),
-            PriceHistory.Create(1, "USD", date, 2390m, "XAU", referenceTimestamp: 300),
-            PriceHistory.Create(1, "USD", date, 2420m, "XAU", referenceTimestamp: 400)
-        );
+            Tick(2420m, timestamp: 400),
+            Tick(2390m, timestamp: 300),
+            Tick(2400m, timestamp: 100),
+            Tick(2450m, timestamp: 200));
         await db.SaveChangesAsync();
 
-        var aggregator = new DailyCandleAggregator();
-
         // Act
-        await aggregator.AggregateDailySummaryAsync(db, date, CancellationToken.None);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await db.SaveChangesAsync();
 
         // Assert
-        var summary = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD" && s.EntryDate == date);
-        Assert.NotNull(summary);
-        Assert.Equal(2400m, summary.OpenPrice);
-        Assert.Equal(2450m, summary.HighPrice);
-        Assert.Equal(2390m, summary.LowPrice);
-        Assert.Equal(2420m, summary.ClosePrice);
+        Assert.Equal(new OhlcCandle(open: 2400m, high: 2450m, low: 2390m, close: 2420m), await GetOnlyCandleAsync(db));
     }
 
-    // RIGHT-[B]ICEP: Verifies that when no ticks exist for the given date, execution exits without errors or modifications
+    // [R]IGHT-BICEP: Every metal, currency and day has its own candle. Other days are not touched
     [Fact]
-    public async Task AggregateDailySummaryAsync_WhenNoTicks_ExitsCleanly()
+    public async Task StageCandlesAsync_SeparatesMetalsCurrenciesAndDays()
     {
         // Arrange
         using var db = CreateInMemoryDbContext();
-        var date = new DateOnly(2026, 8, 17);
-        var aggregator = new DailyCandleAggregator();
+        var nextDay = Day.AddDays(1);
+        db.PriceHistory.AddRange(
+            Tick(2400m, timestamp: 100),
+            Tick(2100m, timestamp: 100, currency: "EUR"),
+            Tick(30m, timestamp: 100, metalId: 2),
+            Tick(2500m, timestamp: 200, day: nextDay),
+            Tick(2600m, timestamp: 300, day: nextDay.AddDays(1)));
+        await db.SaveChangesAsync();
 
         // Act
-        await aggregator.AggregateDailySummaryAsync(db, date, CancellationToken.None);
+        await _aggregator.StageCandlesAsync(db, [Day, nextDay], exchangeRateUsdEur: null);
+        await db.SaveChangesAsync();
 
         // Assert
-        Assert.Equal(0, await db.DailyPriceSummaries.CountAsync());
+        var candles = await db.DailyPriceSummaries
+            .Select(s => new { s.MetalId, s.Currency, s.EntryDate, s.ClosePrice })
+            .ToListAsync();
+        Assert.Equal(4, candles.Count);
+        Assert.Contains(new { MetalId = 1, Currency = "USD", EntryDate = Day, ClosePrice = 2400m }, candles);
+        Assert.Contains(new { MetalId = 1, Currency = "EUR", EntryDate = Day, ClosePrice = 2100m }, candles);
+        Assert.Contains(new { MetalId = 2, Currency = "USD", EntryDate = Day, ClosePrice = 30m }, candles);
+        Assert.Contains(new { MetalId = 1, Currency = "USD", EntryDate = nextDay, ClosePrice = 2500m }, candles);
     }
 
-    // RIGHT-B[I]CEP: Verifies that repeated aggregate calls update existing summaries without duplicate rows
+    // RIGHT-BICE[P]: Ticks and candles can be saved together, so ticks that are not saved yet must count, too
     [Fact]
-    public async Task AggregateDailySummaryAsync_WhenSummaryExists_UpdatesInPlaceWithoutDuplicates()
+    public async Task StageCandlesAsync_IncludesUnsavedTicks()
     {
         // Arrange
         using var db = CreateInMemoryDbContext();
-        var date = new DateOnly(2026, 8, 17);
-
-        db.PriceHistory.Add(PriceHistory.Create(1, "USD", date, 2400m, "XAU", referenceTimestamp: 100));
+        db.PriceHistory.Add(Tick(2400m, timestamp: 100));
         await db.SaveChangesAsync();
+        db.PriceHistory.Add(Tick(2450m, timestamp: 200));
 
-        var aggregator = new DailyCandleAggregator();
-        await aggregator.AggregateDailySummaryAsync(db, date, CancellationToken.None);
-
-        // Add a new higher tick later in the day
-        db.PriceHistory.Add(PriceHistory.Create(1, "USD", date, 2600m, "XAU", referenceTimestamp: 200));
+        // Act
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
         await db.SaveChangesAsync();
-
-        // Act - 2nd run
-        await aggregator.AggregateDailySummaryAsync(db, date, CancellationToken.None);
 
         // Assert
-        var count = await db.DailyPriceSummaries.CountAsync();
-        Assert.Equal(1, count);
-
-        var updated = await db.DailyPriceSummaries.FirstAsync();
-        Assert.Equal(2600m, updated.HighPrice);
-        Assert.Equal(2600m, updated.ClosePrice);
+        Assert.Equal(new OhlcCandle(open: 2400m, high: 2450m, low: 2400m, close: 2450m), await GetOnlyCandleAsync(db));
     }
 
-    // [R]IGHT-BICEP: Verifies that StageSummaryTickAsync initializes new summary on first tick of the day
+    // RIGHT-B[I]CEP: A recalculation replaces a wrong candle instead of creating a second one
     [Fact]
-    public async Task StageSummaryTickAsync_WhenNoExistingSummary_CreatesNewDailySummary()
+    public async Task StageCandlesAsync_WhenCandleIsWrong_CorrectsItInPlace()
     {
         // Arrange
         using var db = CreateInMemoryDbContext();
-        var date = new DateOnly(2026, 8, 17);
-        var aggregator = new DailyCandleAggregator();
+        db.DailyPriceSummaries.Add(
+            DailyPriceSummary.Create(1, "USD", Day, new OhlcCandle(open: 2400m, high: 9999m, low: 1m, close: 2400m)));
+        db.PriceHistory.AddRange(Tick(2400m, timestamp: 100), Tick(2420m, timestamp: 200));
+        await db.SaveChangesAsync();
 
         // Act
-        await aggregator.StageSummaryTickAsync(db, 1, "USD", date, 2500m, 1.15m, isCloseHour: false, CancellationToken.None);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
         await db.SaveChangesAsync();
 
         // Assert
-        var summary = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD" && s.EntryDate == date);
-        Assert.NotNull(summary);
-        Assert.Equal(2500m, summary.OpenPrice);
-        Assert.Equal(2500m, summary.HighPrice);
-        Assert.Equal(2500m, summary.LowPrice);
-        Assert.Equal(2500m, summary.ClosePrice);
+        Assert.Equal(new OhlcCandle(open: 2400m, high: 2420m, low: 2400m, close: 2420m), await GetOnlyCandleAsync(db));
     }
 
-    // [R]IGHT-BICEP: Verifies that StageSummaryTickAsync updates existing summary on subsequent tick
+    // RIGHT-[B]ICEP: After the retention period, a day has no ticks anymore. Its candle must survive
     [Fact]
-    public async Task StageSummaryTickAsync_WhenSummaryExists_UpdatesHighAndClosePrice()
+    public async Task StageCandlesAsync_WhenDayHasNoTicks_KeepsExistingCandle()
     {
         // Arrange
         using var db = CreateInMemoryDbContext();
-        var date = new DateOnly(2026, 8, 17);
-        var aggregator = new DailyCandleAggregator();
-
-        await aggregator.StageSummaryTickAsync(db, 1, "USD", date, 2500m, 1.15m, isCloseHour: false, CancellationToken.None);
+        var candle = new OhlcCandle(open: 2400m, high: 2500m, low: 2300m, close: 2450m);
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "USD", Day, candle));
         await db.SaveChangesAsync();
 
-        // Act - Subsequent tick with higher price and closing hour
-        await aggregator.StageSummaryTickAsync(db, 1, "USD", date, 2550m, 1.15m, isCloseHour: true, CancellationToken.None);
+        // Act
+        await _aggregator.StageCandlesAsync(db, [Day, Day.AddDays(1)], exchangeRateUsdEur: 1.2m);
         await db.SaveChangesAsync();
 
         // Assert
-        var summary = await db.DailyPriceSummaries.FirstAsync(s => s.MetalId == 1 && s.Currency == "USD" && s.EntryDate == date);
-        Assert.Equal(2500m, summary.OpenPrice);
-        Assert.Equal(2550m, summary.HighPrice);
-        Assert.Equal(2550m, summary.ClosePrice);
+        Assert.Equal(candle, await GetOnlyCandleAsync(db));
+        Assert.Null((await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
     }
 
-    // RIGHT-BIC[E]P: DbUpdateConcurrencyException during save is reconciled via reload without throwing
+    // [R]IGHT-BICEP: New quotes bring their exchange rate. A recalculation without one keeps the stored rate
     [Fact]
-    public async Task AggregateDailySummaryAsync_WhenConcurrencyConflictOccurs_ReconcilesViaReload()
+    public async Task StageCandlesAsync_KeepsExchangeRateIfNoneIsGiven()
     {
         // Arrange
-        var root = new Microsoft.EntityFrameworkCore.Storage.InMemoryDatabaseRoot();
-        var databaseName = "AggregatorConcurrency_" + Guid.NewGuid();
-        var options = new DbContextOptionsBuilder<ElementumDbContext>()
-            .UseInMemoryDatabase(databaseName, root)
-            .Options;
-
-        await using var db1 = new ElementumDbContext(options);
-        db1.Database.EnsureCreated();
-
-        var date = new DateOnly(2026, 8, 17);
-        db1.PriceHistory.Add(PriceHistory.Create(1, "USD", date, 2400m, "XAU", referenceTimestamp: 100));
-        await db1.SaveChangesAsync();
-
-        var aggregator = new DailyCandleAggregator();
-        await aggregator.AggregateDailySummaryAsync(db1, date, CancellationToken.None);
-
-        await using var db2 = new ElementumDbContext(options);
-        var summaryOnDb2 = await db2.DailyPriceSummaries.SingleAsync();
-        summaryOnDb2.ApplyPriceTick(2410m, 1.1m, isClosePrice: false);
-        await db2.SaveChangesAsync();
-
-        db1.PriceHistory.Add(PriceHistory.Create(1, "USD", date, 2600m, "XAU", referenceTimestamp: 200));
-        await db1.SaveChangesAsync();
+        using var db = CreateInMemoryDbContext();
+        db.PriceHistory.Add(Tick(2400m, timestamp: 100));
+        await db.SaveChangesAsync();
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => aggregator.AggregateDailySummaryAsync(db1, date, CancellationToken.None));
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: 1.16m);
+        await db.SaveChangesAsync();
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await db.SaveChangesAsync();
 
-        // Assert - concurrency reload path must not crash the aggregation step
-        Assert.Null(thrown);
-        Assert.Equal(1, await db1.DailyPriceSummaries.CountAsync());
+        // Assert
+        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
     }
 }

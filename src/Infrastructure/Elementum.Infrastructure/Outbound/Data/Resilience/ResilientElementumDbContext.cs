@@ -35,9 +35,6 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     public Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
         _readRepo.GetMetalsAsync(ct);
 
-    public Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default) =>
-        _readRepo.IsDataAlreadyIngestedToday(ct);
-
     public Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(
         string symbol,
         DateOnly firstDate,
@@ -51,9 +48,15 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default) =>
         _readRepo.GetDailySummariesAsync(fromDate, toDate, ct);
 
+    public Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default) =>
+        _readRepo.IsDataAlreadyIngestedToday(ct);
+
     // Write Port Delegation
-    public Task SavePricesAsync(IReadOnlyList<PriceHistory> prices, CancellationToken cancellationToken = default) =>
-        _writeRepo.SavePricesAsync(prices, cancellationToken);
+    public Task<int> SavePricesAsync(
+        IReadOnlyList<PriceHistory> prices,
+        decimal? exchangeRateUsdEur = null,
+        CancellationToken cancellationToken = default) =>
+        _writeRepo.SavePricesAsync(prices, exchangeRateUsdEur, cancellationToken);
 
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         _writeRepo.AggregateDailySummaryAsync(date, ct);

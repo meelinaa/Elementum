@@ -1,6 +1,7 @@
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elementum.IntegrationTests.Fixtures;
 
@@ -8,9 +9,10 @@ internal static class MySqlTestContext
 {
     public static readonly MySqlServerVersion ServerVersion = new(new Version(8, 0, 36));
 
-    public static ElementumDbContext Create(string connectionString) =>
+    public static ElementumDbContext Create(string connectionString, params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<ElementumDbContext>()
             .UseMySql(connectionString, ServerVersion)
+            .AddInterceptors(interceptors)
             .Options);
 
     public static async Task DropAllTablesAsync(string connectionString, CancellationToken cancellationToken = default)

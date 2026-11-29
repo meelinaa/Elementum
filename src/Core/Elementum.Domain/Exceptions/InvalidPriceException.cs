@@ -12,7 +12,4 @@ public sealed class InvalidPriceException : ArgumentOutOfRangeException
 
     public static InvalidPriceException MustBePositive(string paramName, decimal actualValue) =>
         new(paramName, actualValue, "Price must be strictly positive (> 0).");
-
-    public static InvalidPriceException AllPricesMustBePositive() =>
-        new("prices", 0m, "All prices (Open, High, Low, Close) must be strictly positive (> 0).");
 }

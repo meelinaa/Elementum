@@ -8,6 +8,7 @@ using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Elementum.Infrastructure.Outbound.Data.Services;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 
@@ -16,6 +17,8 @@ namespace Elementum.IntegrationTests.Infrastructure.Outbound.Data.Resilience;
 [Collection(MySqlCollection.Name)]
 public sealed class DatabaseResilienceTests : IAsyncLifetime
 {
+    private static readonly DateOnly Day = new(2026, 8, 20);
+
     private readonly string _connectionString;
 
     public DatabaseResilienceTests(MySqlContainerFixture fixture)
@@ -40,6 +43,24 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
 
         Assert.Equal(4, metals.Count);
         Assert.Contains(metals, m => m.Symbol == "XAU");
+    }
+
+    // RIGHT-BIC[E]P: if the connection breaks while saving, the retry saves everything exactly once. After a commit,
+    // only the answer was lost, so the data is already there
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavePricesAsync_WhenConnectionBreaks_RetriesWithoutDuplicates(bool afterCommit)
+    {
+        await using var db = MySqlTestContext.Create(_connectionString, new BrokenConnectionInterceptor(afterCommit));
+        var resilient = CreateResilientContext(db);
+
+        await resilient.SavePricesAsync([CreateTick()], exchangeRateUsdEur: 1.0942m);
+
+        await using var check = MySqlTestContext.Create(_connectionString);
+        Assert.Equal(2500m, (await check.PriceHistory.SingleAsync()).Price);
+        var candle = await check.DailyPriceSummaries.SingleAsync();
+        Assert.Equal((2500m, 1.0942m), (candle.ClosePrice, candle.ExchangeRateUsdEur));
     }
 
     // RIGHT-BIC[E]P: a killed MySQL session is retried on a new connection and then succeeds
@@ -83,6 +104,9 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
                     || ex.InnerException is MySqlException or SocketException);
     }
 
+    private static PriceHistory CreateTick() =>
+        PriceHistory.Create(1, "USD", Day, 2500m, "XAU", referenceTimestamp: 1_787_200_000);
+
     private static ResilientElementumDbContext CreateResilientContext(
         ElementumDbContext db,
         int maxRetryCount = 3)
@@ -109,5 +133,42 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText = "SELECT CONNECTION_ID()";
         return Convert.ToInt64(await command.ExecuteScalarAsync());
+    }
+
+    /// <summary>Breaks the first save, either before anything is sent or after the commit.</summary>
+    private sealed class BrokenConnectionInterceptor(bool afterCommit) : SaveChangesInterceptor
+    {
+        private bool _broken;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!afterCommit)
+                BreakOnce();
+
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData,
+            int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (afterCommit)
+                BreakOnce();
+
+            return ValueTask.FromResult(result);
+        }
+
+        private void BreakOnce()
+        {
+            if (_broken)
+                return;
+
+            _broken = true;
+            throw new IOException("Simulated connection loss");
+        }
     }
 }

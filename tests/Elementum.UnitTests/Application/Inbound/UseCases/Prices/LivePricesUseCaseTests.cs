@@ -7,6 +7,7 @@ using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Domain.Services;
+using Elementum.Domain.ValueObjects;
 using Moq;
 
 namespace Elementum.UnitTests.Application.Inbound.UseCases.Prices;
@@ -77,8 +78,8 @@ public class LivePricesUseCaseTests
         _repositoryMock.Setup(r => r.GetDailySummariesAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<DailyPriceSummary>
             {
-                DailyPriceSummary.Create(1, "USD", today, 2400m, 2550m, 2380m, 2490m, metal: gold),
-                DailyPriceSummary.Create(1, "USD", yesterday, 2300m, 2410m, 2290m, 2450m, metal: gold)
+                DailyPriceSummary.Create(1, "USD", today, new OhlcCandle(2400m, 2550m, 2380m, 2490m), metal: gold),
+                DailyPriceSummary.Create(1, "USD", yesterday, new OhlcCandle(2300m, 2460m, 2290m, 2450m), metal: gold)
             });
 
         // Act
