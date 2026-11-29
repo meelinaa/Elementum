@@ -8,6 +8,7 @@ using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Polly.Timeout;
 
@@ -82,6 +83,29 @@ public class MetalsApiClientPipelineTests
             () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync(testLimit.Token));
     }
 
+    // RIGHT-BIC[E]P: A cancelled call is normal, e.g. if a caller closes the connection or the Worker stops.
+    // It must not look like an error in the log
+    [Fact]
+    public async Task GetEdelmetallePricesAsync_WhenCallerCancels_DoesNotLogAnError()
+    {
+        // Arrange
+        using var caller = new CancellationTokenSource();
+        var network = new StubNetwork(async (_, token) =>
+        {
+            await caller.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+            throw new UnreachableException();
+        });
+        await using var provider = BuildProvider(network);
+
+        // Act
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync(caller.Token));
+
+        // Assert
+        Assert.DoesNotContain(provider.GetFakeLogCollector().GetSnapshot(), record => record.Level >= LogLevel.Error);
+    }
+
     // RIGHT-BI[C]EP: the real registration must set a limit for the whole call that does not cut off Polly's retries
     [Fact]
     public async Task MetalsApiClient_TimeoutIsLimitedAndLongerThanPollysTotalTimeout()
@@ -108,7 +132,7 @@ public class MetalsApiClientPipelineTests
     private static ServiceProvider BuildProvider(StubNetwork network, TimeSpan? clientTimeout = null)
     {
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddFakeLogging();
         services.Configure<MetalsApiOptions>(o => o.BaseUrl = "https://upstream.test/public.json");
         services.AddElementumInfrastructure("Server=127.0.0.1;Port=1;Database=x;User=x;Password=x;");
 

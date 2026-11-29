@@ -1,7 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Elementum.Api.Middleware;
-using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
@@ -30,7 +30,7 @@ public class RequestTimeoutIntegrationTests
                 .Returns(async (CancellationToken cancellationToken) =>
                 {
                     await Task.Delay(Timeout.Infinite, cancellationToken);
-                    return (EdelmetalleApiResponse?)null;
+                    throw new UnreachableException();
                 });
             services.RemoveAll<IMetalsApiClient>();
             services.AddSingleton(hangingClient.Object);

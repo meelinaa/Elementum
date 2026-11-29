@@ -14,12 +14,6 @@ public static partial class MetalsApiClientLogMessages
     public static partial void StreamingPricesFromUrl(ILogger logger, string url);
 
     [LoggerMessage(
-        EventId = 3002,
-        Level = LogLevel.Warning,
-        Message = "Empty payload received from {Url}")]
-    public static partial void EmptyPayloadReceived(ILogger logger, string url);
-
-    [LoggerMessage(
         EventId = 3003,
         Level = LogLevel.Information,
         Message = "Successfully fetched prices: Gold USD={GoldUsd}, EUR={GoldEur}, Silver USD={SilverUsd}, EUR={SilverEur}, Rate={Rate}")]
@@ -30,16 +24,4 @@ public static partial class MetalsApiClientLogMessages
         decimal silverUsd,
         decimal silverEur,
         decimal rate);
-
-    [LoggerMessage(
-        EventId = 3004,
-        Level = LogLevel.Error,
-        Message = "Failed to fetch precious metal prices from {Url}")]
-    public static partial void FailedToFetchPrices(ILogger logger, string url, Exception ex);
-
-    [LoggerMessage(
-        EventId = 3005,
-        Level = LogLevel.Error,
-        Message = "Invalid payload received from {Url}")]
-    public static partial void InvalidPayloadReceived(ILogger logger, string url, Exception ex);
 }

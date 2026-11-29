@@ -167,6 +167,20 @@ public class MetalsApiClientTests
         Assert.IsType<JsonException>(exception.InnerException);
     }
 
+    // RIGHT-[B]ICEP: "null" is valid JSON, but not a quote
+    [Fact]
+    public async Task GetEdelmetallePricesAsync_WhenBodyIsJsonNull_ThrowsExternalApiException()
+    {
+        // Arrange
+        var factory = CreateHttpClientFactory("null");
+        var options = MicrosoftOptions.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
+        var logger = new Mock<ILogger<MetalsApiClient>>().Object;
+        var client = new MetalsApiClient(factory, logger, options);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ExternalApiException>(() => client.GetEdelmetallePricesAsync());
+    }
+
     // RIGHT-BIC[E]P: Verifies that cancellation token abort throws OperationCanceledException
     [Fact]
     public async Task GetEdelmetallePricesAsync_WhenCancelled_ThrowsOperationCanceledException()

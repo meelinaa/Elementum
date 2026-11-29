@@ -163,7 +163,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
     {
         // Arrange
         _useCaseMock.Setup(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(UpstreamValidationException.FromErrors("GoldUsd must be greater than 0"));
+            .ThrowsAsync(UpstreamValidationException.FromErrors(["GoldUsd must be greater than 0"]));
 
         // Act & Assert
         await Assert.ThrowsAsync<UpstreamValidationException>(() => _job.RunAsync());

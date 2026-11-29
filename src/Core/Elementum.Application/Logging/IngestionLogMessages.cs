@@ -8,18 +8,6 @@ namespace Elementum.Application.Logging;
 public static partial class IngestionLogMessages
 {
     [LoggerMessage(
-        EventId = 2001,
-        Level = LogLevel.Information,
-        Message = "Fetching precious metal prices from Edelmetalle API...")]
-    public static partial void FetchingPrices(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 2002,
-        Level = LogLevel.Error,
-        Message = "Upstream Edelmetalle API data validation failed: {Errors}. Aborting persistence to protect database integrity.")]
-    public static partial void UpstreamValidationFailed(ILogger logger, string errors);
-
-    [LoggerMessage(
         EventId = 2003,
         Level = LogLevel.Information,
         Message = "Saved the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC ({NewTicks} new ticks).")]

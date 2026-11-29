@@ -13,7 +13,8 @@ namespace Elementum.Infrastructure.Outbound.External;
 /// Secondary / Driven Adapter: Client for api.edelmetalle.de.
 /// Fetches precious metal spot prices (Gold, Silver, Platinum, Palladium in USD and EUR) in a single request.
 /// Employs streaming HTTP deserialization (ResponseHeadersRead + ReadAsStreamAsync) for zero string buffering.
-/// Uses source-generated <see cref="MetalsApiClientLogMessages"/> for zero-allocation logging.
+/// Uses source-generated <see cref="MetalsApiClientLogMessages"/> for zero-allocation logging. Errors are only thrown:
+/// they are logged once, where they are handled.
 /// </summary>
 public class MetalsApiClient : IMetalsApiClient
 {
@@ -44,7 +45,8 @@ public class MetalsApiClient : IMetalsApiClient
         _options = options.Value;
     }
 
-    public async Task<EdelmetalleApiResponse?> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default)
+    /// <inheritdoc />
+    public async Task<EdelmetalleApiResponse> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -65,39 +67,27 @@ public class MetalsApiClient : IMetalsApiClient
             response.EnsureSuccessStatusCode();
 
             await using var stream = await response.Content.ReadAsStreamAsync(callTimeout.Token);
-            var result = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, callTimeout.Token);
-
-            if (result == null)
-            {
-                MetalsApiClientLogMessages.EmptyPayloadReceived(_logger, url);
-                return null;
-            }
+            var quote = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, callTimeout.Token)
+                ?? throw ExternalApiException.InvalidPayload();
 
             MetalsApiClientLogMessages.PricesFetchedSuccessfully(
                 _logger,
-                result.GoldUsd,
-                result.GoldEur,
-                result.SilverUsd,
-                result.SilverEur,
-                result.ExchangeRateEurUsd);
+                quote.GoldUsd,
+                quote.GoldEur,
+                quote.SilverUsd,
+                quote.SilverEur,
+                quote.ExchangeRateEurUsd);
 
-            return result;
+            return quote;
         }
         catch (JsonException ex)
         {
             // HTTP 200 with an empty body or, for example, an HTML maintenance page.
-            MetalsApiClientLogMessages.InvalidPayloadReceived(_logger, url, ex);
             throw ExternalApiException.InvalidPayload(ex);
         }
         catch (OperationCanceledException ex) when (callTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            MetalsApiClientLogMessages.FailedToFetchPrices(_logger, url, ex);
             throw new TimeoutException($"The metals API did not send a complete response within {client.Timeout.TotalSeconds:0.#} seconds.", ex);
-        }
-        catch (Exception ex)
-        {
-            MetalsApiClientLogMessages.FailedToFetchPrices(_logger, url, ex);
-            throw;
         }
     }
 }

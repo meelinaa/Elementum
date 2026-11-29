@@ -89,7 +89,7 @@ public class ExceptionStatusMapperTests
     public void Map_WhenExternalApiReturnsEmpty_Returns502WithBadGatewayTypeUri()
     {
         // Arrange
-        var exception = ExternalApiException.EmptyLiveQuoteResponse();
+        var exception = ExternalApiException.InvalidPayload();
 
         // Act
         var mapping = ExceptionStatusMapper.Map(exception);
