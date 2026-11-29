@@ -12,6 +12,9 @@ public static class HistoryQueryLimits
     public const int DefaultLookbackDays = 30;
     public const string DateFormat = "yyyy-MM-dd";
 
+    /// <summary>There is no older data. Also avoids dates that cannot be calculated with, e.g. 30 days before year 1.</summary>
+    public static readonly DateOnly MinDate = new(2000, 1, 1);
+
     public static int ClampTake(int? take)
     {
         if (take is null or <= 0)
@@ -28,8 +31,8 @@ public static class HistoryQueryLimits
     /// </summary>
     public static (DateOnly From, DateOnly To) ResolveRange(string? from, string? to, DateOnly today)
     {
-        var parsedFrom = TryParse(from);
-        var parsedTo = TryParse(to);
+        var parsedFrom = TryParseDate(from);
+        var parsedTo = TryParseDate(to);
 
         if (parsedFrom is null && parsedTo is null)
             return (today.AddDays(-DefaultLookbackDays), today);
@@ -43,21 +46,9 @@ public static class HistoryQueryLimits
         return (parsedFrom.Value, parsedTo.Value);
     }
 
-    private static DateOnly? TryParse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-
-        if (DateOnly.TryParseExact(
-                value.Trim(),
-                DateFormat,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var date))
-        {
-            return date;
-        }
-
-        return null;
-    }
+    /// <summary>Parses an ISO date (<c>yyyy-MM-dd</c>). Returns null if it is missing or invalid.</summary>
+    public static DateOnly? TryParseDate(string? value) =>
+        DateOnly.TryParseExact(value?.Trim(), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
 }
