@@ -1,10 +1,9 @@
 namespace Elementum.Cli.Exceptions;
 
 /// <summary>
-/// Base class for CLI-level exceptions.
+/// Base class for CLI-level exceptions. Their messages are written for the user.
 /// </summary>
 public abstract class CliException : Exception
 {
-    protected CliException(string message) : base(message) { }
-    protected CliException(string message, Exception innerException) : base(message, innerException) { }
+    protected CliException(string message, Exception? innerException = null) : base(message, innerException) { }
 }

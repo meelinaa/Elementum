@@ -1,8 +1,9 @@
-using Elementum.Cli.Enums;
+using Elementum.Cli.UI.Views.Abstractions;
 
 namespace Elementum.Cli.Models;
 
-/// <summary>
-/// One entry in the main menu. Links display text, selectability, optional shortcut key, and the view to open on selection.
-/// </summary>
-public record MenuItem(string Text, bool Selectable, char? Key = null, DetailView? View = null);
+/// <summary>One entry in the main menu.</summary>
+/// <param name="Key">Opens the entry directly.</param>
+/// <param name="View">View to open, or null to close the application.</param>
+/// <param name="StartsGroup">There is an empty line above the entry.</param>
+public sealed record MenuItem(char Key, string Title, string Description, IDetailView? View, bool StartsGroup = false);

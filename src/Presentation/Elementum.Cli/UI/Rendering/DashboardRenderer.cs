@@ -1,5 +1,6 @@
 using Elementum.Application.DTOs;
 using Elementum.Cli.Constants;
+using Elementum.Cli.UI.Formatting;
 using Elementum.Cli.UI.Output;
 
 namespace Elementum.Cli.UI.Rendering;
@@ -11,51 +12,42 @@ namespace Elementum.Cli.UI.Rendering;
 public static class DashboardRenderer
 {
     /// <summary>
-    /// Formats and renders the live market overview table into the console output,
-    /// displaying precious metals prices in USD and EUR alongside percentage changes.
+    /// Renders the prices of all metals in USD and EUR, and their change in percent in the selected currency.
     /// </summary>
-    /// <param name="overview">The market overview DTO containing live precious metal prices.</param>
-    /// <param name="title">The header title for the dashboard view.</param>
-    public static void RenderDashboard(LiveMarketOverviewDto? overview, string title)
+    /// <param name="overview">The current prices.</param>
+    /// <param name="currency">Currency of the change (EUR or USD).</param>
+    /// <param name="lastUpdate">Local time of the prices.</param>
+    public static void Render(LiveMarketOverviewDto overview, string currency, DateTime lastUpdate)
     {
-        var w = CliConstants.DashboardColumnWidths;
+        const string prefix = CliConstants.DashboardTablePrefix;
+        var widths = CliConstants.DashboardColumnWidths;
 
-        CliOutputHelper.SafeClear();
-        CliOutputHelper.RenderViewHeader(title);
-
-        Console.WriteLine();
-        Console.WriteLine(TableFormatter.BuildTopBorder(CliConstants.DashboardTablePrefix, w));
-        Console.WriteLine(TableFormatter.BuildRow(CliConstants.DashboardTablePrefix, w, ["ID", "NAME", "PRICE USD", "PRICE EUR", "CHANGES (Chp)"]));
-        Console.WriteLine(TableFormatter.BuildMidBorder(CliConstants.DashboardTablePrefix, w));
-
-        if (overview == null || overview.Items.Count == 0)
-        {
-            Console.WriteLine(TableFormatter.BuildEmptyRow(CliConstants.DashboardTablePrefix, w, CliOutputHelper.NoMetalsFoundMessage));
-            Console.WriteLine(TableFormatter.BuildBottomBorder(CliConstants.DashboardTablePrefix, w));
-        }
-        else
-        {
-            foreach (var item in overview.Items)
-            {
-                string id = (item.Symbol ?? "").PadRight(w[0]);
-                string name = (item.Name ?? "").PadRight(w[1]);
-                string priceUsd = item.PriceUsd.ToString("N2") + " $";
-                string priceEur = item.PriceEur.ToString("N2") + " €";
-                string chpText = (item.ChpEur.HasValue ? (item.ChpEur.Value >= 0 ? "+" : "") + item.ChpEur.Value.ToString("0.00") : "0.00") + " %";
-
-                priceUsd = priceUsd.PadLeft(w[2]);
-                priceEur = priceEur.PadLeft(w[3]);
-                chpText = chpText.PadLeft(w[4]);
-
-                Console.Write($"{CliConstants.DashboardTablePrefix}│ {id} │ {name} │ {priceUsd} │ {priceEur} │ ");
-                bool isPositive = (item.ChpEur ?? 0) >= 0;
-                CliOutputHelper.WriteColoredValue(chpText, isPositive);
-                Console.WriteLine(" │");
-            }
-            Console.WriteLine(TableFormatter.BuildBottomBorder(CliConstants.DashboardTablePrefix, w));
-        }
+        CliOutputHelper.RenderViewHeader(CliStrings.DashboardTitle);
 
         Console.WriteLine();
-        CliOutputHelper.RenderViewFooter();
+        Console.WriteLine(TableFormatter.BuildTopBorder(prefix, widths));
+        Console.WriteLine(TableFormatter.BuildRow(prefix, widths, ["ID", "NAME", "PRICE USD", "PRICE EUR", $"CHANGE ({currency})"]));
+        Console.WriteLine(TableFormatter.BuildMidBorder(prefix, widths));
+
+        if (overview.Items.Count == 0)
+            Console.WriteLine(TableFormatter.BuildEmptyRow(prefix, widths, CliStrings.NoMetalsFound));
+
+        foreach (var item in overview.Items)
+        {
+            var id = item.Symbol.PadRight(widths[0]);
+            var name = item.Name.PadRight(widths[1]);
+            var priceUsd = CliValueFormatter.FormatCurrency(item.PriceUsd, "$").PadLeft(widths[2]);
+            var priceEur = CliValueFormatter.FormatCurrency(item.PriceEur, "€").PadLeft(widths[3]);
+            var change = currency == "EUR" ? item.ChpEur : item.ChpUsd;
+
+            Console.Write($"{prefix}│ {id} │ {name} │ {priceUsd} │ {priceEur} │ ");
+            CliValueFormatter.WriteColoredValue(
+                CliValueFormatter.FormatPercentWithSign(change).PadLeft(widths[4]), change is null or >= 0);
+            Console.WriteLine(" │");
+        }
+
+        Console.WriteLine(TableFormatter.BuildBottomBorder(prefix, widths));
+        Console.WriteLine();
+        CliOutputHelper.RenderViewFooter(CliValueFormatter.FormatTime(lastUpdate, CliConstants.DisplayDateTimeFormat));
     }
 }

@@ -81,4 +81,60 @@ public class CliConfigTests
         Assert.Equal("http://localhost:5093/api/v1/", urlFromEnv);
         Assert.Equal("http://remote-api:8080/api/v1/", urlFromFile);
     }
+
+    // [R]IGHT-BICEP: the local settings override the general ones. Without files, there is no address
+    [Fact]
+    public void ReadSettingsFiles_ReturnsAddressFromFiles()
+    {
+        using var folder = new TemporaryFolder();
+        Assert.Null(CliConfig.ReadSettingsFiles(folder.Path));
+
+        folder.Write("appsettings.json", """{"ApiBaseUrl": "http://general/"}""");
+        Assert.Equal("http://general/", CliConfig.ReadSettingsFiles(folder.Path));
+
+        folder.Write("appsettings.Development.json", """{"ApiBaseUrl": "http://local/"}""");
+        Assert.Equal("http://local/", CliConfig.ReadSettingsFiles(folder.Path));
+    }
+
+    // RIGHT-BIC[E]P: a damaged file is reported with its name and the wrong line. Before, the CLI crashed
+    [Fact]
+    public void ReadSettingsFiles_WhenFileIsDamaged_ThrowsCliConfigurationException()
+    {
+        // Arrange
+        using var folder = new TemporaryFolder();
+        folder.Write("appsettings.json", "{\n  \"ApiBaseUrl\": http://localhost\n}");
+
+        // Act
+        var exception = Assert.Throws<CliConfigurationException>(() => CliConfig.ReadSettingsFiles(folder.Path));
+
+        // Assert
+        Assert.Contains("appsettings.json", exception.Message);
+        Assert.Contains("LineNumber: 1", exception.Message);
+        Assert.IsType<InvalidDataException>(exception.InnerException);
+    }
+
+    // [R]IGHT-BICEP: the environment variable overrides the files
+    [Fact]
+    public void LoadApiBaseUrl_PrefersEnvironmentVariable()
+    {
+        // Arrange
+        const string variable = "ELEMENTUM_API_BASEURL";
+        var previous = Environment.GetEnvironmentVariable(variable);
+        using var folder = new TemporaryFolder();
+        folder.Write("appsettings.json", """{"ApiBaseUrl": "http://file/api"}""");
+
+        try
+        {
+            // Act & Assert
+            Environment.SetEnvironmentVariable(variable, null);
+            Assert.Equal(new Uri("http://file/api/"), CliConfig.LoadApiBaseUrl(folder.Path));
+
+            Environment.SetEnvironmentVariable(variable, "http://environment/api");
+            Assert.Equal(new Uri("http://environment/api/"), CliConfig.LoadApiBaseUrl(folder.Path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, previous);
+        }
+    }
 }

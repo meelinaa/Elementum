@@ -1,148 +1,118 @@
-using Elementum.Cli.Aggregation;
+using Elementum.Application.DTOs;
 using Elementum.Cli.Api;
+using Elementum.Cli.Charts;
 using Elementum.Cli.Constants;
 using Elementum.Cli.Enums;
+using Elementum.Cli.Models;
 using Elementum.Cli.UI.Input;
-using Elementum.Cli.UI.Output;
 using Elementum.Cli.UI.Rendering;
 using Elementum.Cli.UI.Views.Abstractions;
 
 namespace Elementum.Cli.UI.Views;
 
 /// <summary>
-/// Two-step view: first select metal, then select period (Daily/Weekly/Monthly/Yearly). Renders sparkline and bar chart from aggregated history.
+/// Displays price charts. The user selects a metal and then a period (Daily/Weekly/Monthly/Yearly).
+/// The short periods use ticks. The Worker deletes these after a few days, so the long periods use daily candles.
 /// </summary>
-public class HistoryView : IDetailView
+public sealed class HistoryView : MetalViewBase
 {
-    private readonly IHttpCall _api;
+    /// <summary>
+    /// UTC days for which ticks are loaded. One more than the 7 local days of a week, because local days can start
+    /// earlier than UTC days.
+    /// </summary>
+    private const int DaysWithTicks = 8;
 
-    public HistoryView(IHttpCall api)
+    private const int DaysPerMonth = 30;
+    private const int MonthsPerYear = 12;
+
+    private readonly IElementumApiClient _api;
+    private readonly CurrencySelection _currency;
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>The selected period, or null if it has not been selected yet.</summary>
+    private HistoryPeriod? _period;
+
+    public HistoryView(IElementumApiClient api, Screen screen, CurrencySelection currency, TimeProvider timeProvider)
+        : base(screen)
     {
         ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
         _api = api;
-    }
-
-    /// <summary>Number of data points per aggregation (passed to API as count).</summary>
-    private static readonly Dictionary<HistoryPeriod, int> PeriodCounts = new()
-    {
-        { HistoryPeriod.Daily, 24 },
-        { HistoryPeriod.Weekly, 21 },
-        { HistoryPeriod.Monthly, 30 },
-        { HistoryPeriod.Yearly, 12 }
-    };
-
-    private static readonly Dictionary<HistoryPeriod, string> PeriodLabels = new()
-    {
-        { HistoryPeriod.Daily, "Daily" },
-        { HistoryPeriod.Weekly, "Weekly" },
-        { HistoryPeriod.Monthly, "Monthly" },
-        { HistoryPeriod.Yearly, "Yearly" }
-    };
-
-    private static HistoryPeriod? _selectedPeriod;
-
-    /// <inheritdoc />
-    public Task RenderAsync()
-    {
-        var app = AppContext.Current!;
-        Console.Clear();
-        if (!app.CurrentSelectedMetal.HasValue)
-        {
-            CliOutputHelper.RenderMetalSelectionPrompt();
-            return Task.CompletedTask;
-        }
-
-        var sym = MetallHelper.GetSymbol(app.CurrentSelectedMetal.Value);
-        var name = MetallHelper.GetName(app.CurrentSelectedMetal.Value);
-
-        if (!_selectedPeriod.HasValue)
-        {
-            HistoryRenderer.RenderPeriodSelection(sym, name);
-            return Task.CompletedTask;
-        }
-
-        var period = _selectedPeriod.Value;
-        var count = PeriodCounts[period];
-
-
-        CliOutputHelper.RenderViewHeader($"{CliStrings.HistoryHeaderPrefix}{name.ToUpperInvariant()} ({sym}) · {PeriodLabels[period]}");
-        Console.WriteLine($"  Loading {PeriodLabels[period].ToLower()} ({count} values)…");
-        CliOutputHelper.RenderViewFooter();
-
-        _ = LoadAndRenderChartsAsync(sym, name, period, count);
-        return Task.CompletedTask;
-    }
-
-    /// <summary>Fetches history data, aggregates via <see cref="HistoryDataAggregator"/> and renders charts via <see cref="HistoryRenderer"/>.</summary>
-    private async Task LoadAndRenderChartsAsync(string sym, string name, HistoryPeriod period, int count)
-    {
-        await ConsoleLoader.RunAsync(async () =>
-        {
-            var app = AppContext.Current!;
-            var currency = app?.SelectedCurrency ?? "EUR";
-            var currencySymbol = app?.CurrencySymbol ?? "€";
-
-            var rawList = await _api.GetPriceHistoryMetalAsync(sym, currency);
-            var list = HistoryDataAggregator.Aggregate(rawList, period, count, currency);
-            var periodLabel = PeriodLabels[period];
-            Console.Clear();
-
-            if (list == null || list.Count == 0)
-            {
-                HistoryRenderer.RenderNoDataMessage();
-                CliOutputHelper.RenderViewFooter();
-                return;
-            }
-
-            var ordered = list.OrderBy(p => p.EntryDate).ToList();
-            HistoryRenderer.RenderCharts(sym, name, periodLabel, ordered, currency, currencySymbol);
-        });
+        _currency = currency;
+        _timeProvider = timeProvider;
     }
 
     /// <inheritdoc />
-    public void HandleInput(ConsoleKeyInfo key)
+    protected override string Name => "HISTORY";
+
+    /// <inheritdoc />
+    protected override Task ShowAsync(Metal metal)
     {
-        var app = AppContext.Current!;
-        if (!app.CurrentSelectedMetal.HasValue)
+        if (_period is not { } period)
         {
-            if (key.Key == ConsoleKey.Escape || key.Key == ConsoleKey.LeftArrow)
-                _selectedPeriod = null;
-            HandleInputHelper.HandleInputWithMetals(key, () => RenderAsync());
-            return;
+            Screen.Show(() => HistoryRenderer.RenderPeriodSelection(metal));
+            return Task.CompletedTask;
         }
 
-        if (!_selectedPeriod.HasValue)
-        {
-            if (key.Key == ConsoleKey.Escape || key.Key == ConsoleKey.LeftArrow)
-            {
-                app.CurrentSelectedMetal = null;
-                _selectedPeriod = null;
-                _ = RenderAsync();
-                return;
-            }
-            HistoryPeriod? period = (key.KeyChar, key.Key) switch
-            {
-                ('1', _) or (_, ConsoleKey.D1) or (_, ConsoleKey.NumPad1) => HistoryPeriod.Daily,
-                ('2', _) or (_, ConsoleKey.D2) or (_, ConsoleKey.NumPad2) => HistoryPeriod.Weekly,
-                ('3', _) or (_, ConsoleKey.D3) or (_, ConsoleKey.NumPad3) => HistoryPeriod.Monthly,
-                ('4', _) or (_, ConsoleKey.D4) or (_, ConsoleKey.NumPad4) => HistoryPeriod.Yearly,
-                _ => null
-            };
-            if (period.HasValue)
-            {
-                _selectedPeriod = period.Value;
-                _ = RenderAsync();
-            }
-            return;
-        }
+        // The user can switch the currency while the data is loading. The symbol must belong to the data.
+        var (currency, symbol) = (_currency.Code, _currency.Symbol);
+        return Screen.LoadAsync(
+            HistoryRenderer.GetTitle(metal, period),
+            CliStrings.HistoryLoading,
+            cancellationToken => LoadChartAsync(metal, period, currency, cancellationToken),
+            points => HistoryRenderer.RenderCharts(metal, period, points, currency, symbol));
+    }
 
-        if (key.Key == ConsoleKey.Escape || key.Key == ConsoleKey.LeftArrow)
+    /// <inheritdoc />
+    public override void Reset()
+    {
+        base.Reset();
+        _period = null;
+    }
+
+    /// <inheritdoc />
+    public override bool HandleKey(ConsoleKeyInfo key)
+    {
+        if (SelectedMetal is null)
+            return base.HandleKey(key);
+
+        if (_period is not null || KeyInput.GetChoice(key) is not { } choice)
+            return false;
+
+        _period = (HistoryPeriod)choice;
+        return true;
+    }
+
+    /// <summary>Goes back from the period to the metal. The charts and the metals are followed by the main menu.</summary>
+    public override bool GoBack()
+    {
+        if (SelectedMetal is null || _period is not null)
+            return false;
+
+        Reset();
+        return true;
+    }
+
+    private async Task<IReadOnlyList<ChartPoint>> LoadChartAsync(
+        Metal metal, HistoryPeriod period, string currency, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
+        return period switch
         {
-            app.State = AppState.Menu;
-            app.CurrentDetailView = null;
-            app.CurrentSelectedMetal = null;
-            _selectedPeriod = null;
-            MenuRenderer.RenderMenu();
-        }
+            HistoryPeriod.Daily => ChartBuilder.BuildDaily(await LoadTicksAsync(), _timeProvider.LocalTimeZone),
+            HistoryPeriod.Weekly => ChartBuilder.BuildWeekly(await LoadTicksAsync(), _timeProvider.LocalTimeZone),
+            HistoryPeriod.Monthly => ChartBuilder.BuildMonthly(await LoadCandlesAsync(today.AddDays(1 - DaysPerMonth))),
+            HistoryPeriod.Yearly => ChartBuilder.BuildYearly(
+                await LoadCandlesAsync(new DateOnly(today.Year, today.Month, 1).AddMonths(1 - MonthsPerYear))),
+            _ => throw new ArgumentOutOfRangeException(nameof(period), period, "Unknown period.")
+        };
+
+        Task<IReadOnlyList<PriceHistoryDto>> LoadTicksAsync() =>
+            _api.GetTicksAsync(metal.Symbol, currency, today.AddDays(1 - DaysWithTicks), cancellationToken);
+
+        Task<IReadOnlyList<DailyCandleDto>> LoadCandlesAsync(DateOnly from) =>
+            _api.GetDailyCandlesAsync(metal.Symbol, currency, from, today, cancellationToken);
     }
 }

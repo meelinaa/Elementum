@@ -1,13 +1,25 @@
 namespace Elementum.Cli.UI.Views.Abstractions;
 
 /// <summary>
-/// Contract for a detail view (Dashboard, Trading, History, etc.). Each view can render asynchronously and handle keyboard input.
+/// A view that can be opened from the main menu. It only handles its own selections. The navigation handles the keys
+/// that work in every view.
 /// </summary>
 public interface IDetailView
 {
-    /// <summary>Renders the view content (header, data, footer). May load data from the API.</summary>
-    Task RenderAsync();
+    /// <summary>
+    /// Shows the view with its current selections. The task ends when all data is visible. It never fails, because
+    /// errors are shown in the view.
+    /// </summary>
+    Task ShowAsync();
 
-    /// <summary>Handles a single key press (e.g. ESC to go back, 1–3 for metal selection).</summary>
-    void HandleInput(ConsoleKeyInfo key);
+    /// <summary>Forgets all selections. Called when the view is opened from the main menu.</summary>
+    void Reset()
+    {
+    }
+
+    /// <summary>Handles a key, e.g. the selection of a metal. Returns true if the view must be shown again.</summary>
+    bool HandleKey(ConsoleKeyInfo key) => false;
+
+    /// <summary>Goes back to the previous selection. Returns false if the main menu comes next.</summary>
+    bool GoBack() => false;
 }
