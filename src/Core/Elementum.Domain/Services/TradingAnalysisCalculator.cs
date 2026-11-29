@@ -1,4 +1,5 @@
 using Elementum.Domain.Constants;
+using Elementum.Domain.ValueObjects;
 
 namespace Elementum.Domain.Services;
 
@@ -19,30 +20,22 @@ public readonly record struct TradingAnalysis(
 public static class TradingAnalysisCalculator
 {
     /// <summary>
-    /// Computes trading indicators from OHLC-style prices without magic numbers.
+    /// Computes trading indicators for a session.
     /// </summary>
-    public static TradingAnalysis Calculate(
-        decimal currentPrice,
-        decimal openPrice,
-        decimal highPrice,
-        decimal lowPrice,
-        decimal prevClose)
+    /// <param name="session">Candle of the current day. Its close is the current price.</param>
+    /// <param name="prevClose">Close of the last day before the session.</param>
+    public static TradingAnalysis Calculate(OhlcCandle session, decimal prevClose)
     {
-        decimal ch = currentPrice - openPrice;
-        decimal chp = openPrice > 0
-            ? Math.Round((ch / openPrice) * DomainConstants.Trading.PercentageMultiplier, DomainConstants.Trading.DefaultPrecisionDecimals)
-            : 0m;
-        decimal diffPrevClose = currentPrice - prevClose;
+        decimal ch = session.Close - session.Open;
+        decimal chp = Math.Round(
+            ch / session.Open * DomainConstants.Trading.PercentageMultiplier,
+            DomainConstants.Trading.DefaultPrecisionDecimals);
+        decimal diffPrevClose = session.Close - prevClose;
 
         string status = diffPrevClose >= 0
             ? DomainConstants.Trading.BullishStatus
             : DomainConstants.Trading.BearishStatus;
 
-        decimal volatilityRange = highPrice - lowPrice;
-        decimal volatilityPct = lowPrice > 0
-            ? Math.Round((volatilityRange / lowPrice) * DomainConstants.Trading.PercentageMultiplier, DomainConstants.Trading.DefaultPrecisionDecimals)
-            : 0m;
-
-        return new TradingAnalysis(ch, chp, diffPrevClose, status, volatilityRange, volatilityPct);
+        return new TradingAnalysis(ch, chp, diffPrevClose, status, session.VolatilityRange, session.VolatilityPercent);
     }
 }

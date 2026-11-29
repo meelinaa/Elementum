@@ -1,5 +1,6 @@
 using Elementum.Domain.Constants;
 using Elementum.Domain.Services;
+using Elementum.Domain.ValueObjects;
 
 namespace Elementum.UnitTests.Domain.Services;
 
@@ -10,16 +11,11 @@ public class TradingAnalysisCalculatorTests
     public void Calculate_BullishScenario_ComputesExpectedMetrics()
     {
         // Arrange
-        // current = 2500, open = 2400, high = 2550, low = 2380, prevClose = 2450
-        decimal currentPrice = 2500m;
-        decimal openPrice = 2400m;
-        decimal highPrice = 2550m;
-        decimal lowPrice = 2380m;
-        decimal prevClose = 2450m;
+        var session = new OhlcCandle(open: 2400m, high: 2550m, low: 2380m, close: 2500m);
 
         // Act
         var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+            TradingAnalysisCalculator.Calculate(session, prevClose: 2450m);
 
         // Assert
         Assert.Equal(100m, ch);
@@ -35,16 +31,11 @@ public class TradingAnalysisCalculatorTests
     public void Calculate_BearishScenario_ComputesExpectedMetrics()
     {
         // Arrange
-        // current = 2300, open = 2400, high = 2420, low = 2280, prevClose = 2350
-        decimal currentPrice = 2300m;
-        decimal openPrice = 2400m;
-        decimal highPrice = 2420m;
-        decimal lowPrice = 2280m;
-        decimal prevClose = 2350m;
+        var session = new OhlcCandle(open: 2400m, high: 2420m, low: 2280m, close: 2300m);
 
         // Act
         var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+            TradingAnalysisCalculator.Calculate(session, prevClose: 2350m);
 
         // Assert
         Assert.Equal(-100m, ch);
@@ -64,7 +55,7 @@ public class TradingAnalysisCalculatorTests
 
         // Act
         var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(flatPrice, flatPrice, flatPrice, flatPrice, flatPrice);
+            TradingAnalysisCalculator.Calculate(OhlcCandle.FromSinglePrice(flatPrice), flatPrice);
 
         // Assert
         Assert.Equal(0m, ch);
@@ -75,27 +66,21 @@ public class TradingAnalysisCalculatorTests
         Assert.Equal(0m, volatilityPercent);
     }
 
-    // RIGHT-[B]ICEP: Verifies that zero open price or zero low price avoids division by zero
-    [Fact]
-    public void Calculate_ZeroOpenAndLowPrice_DoesNotThrowAndReturnsZeroPercentages()
+    // RIGHT-[B]ICEP: The status compares with the previous close, not with the open
+    [Theory]
+    [InlineData(2450, DomainConstants.Trading.BullishStatus)] // Below the open, above the previous close
+    [InlineData(2440, DomainConstants.Trading.BullishStatus)] // Exactly the previous close
+    [InlineData(2439, DomainConstants.Trading.BearishStatus)]
+    public void Calculate_StatusDependsOnPreviousClose(decimal currentPrice, string expectedStatus)
     {
         // Arrange
-        decimal currentPrice = 100m;
-        decimal openPrice = 0m;
-        decimal highPrice = 120m;
-        decimal lowPrice = 0m;
-        decimal prevClose = 90m;
+        var session = new OhlcCandle(open: 2500m, high: 2500m, low: 2400m, close: currentPrice);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var result = TradingAnalysisCalculator.Calculate(session, prevClose: 2440m);
 
         // Assert
-        Assert.Equal(100m, ch);
-        Assert.Equal(0m, chp); // Handled safely without DivideByZeroException
-        Assert.Equal(10m, diffPrevClose);
-        Assert.Equal(120m, volatilityRange);
-        Assert.Equal(0m, volatilityPercent); // Handled safely without DivideByZeroException
+        Assert.Equal(expectedStatus, result.Status);
     }
 
     // RIGHT-BI[C]EP: Verifies calculation against an independent reference formula
@@ -113,9 +98,10 @@ public class TradingAnalysisCalculatorTests
         string expectedStatus = expectedDiffPrevClose >= 0 ? DomainConstants.Trading.BullishStatus : DomainConstants.Trading.BearishStatus;
         decimal expectedVolatilityRange = highPrice - lowPrice;
         decimal expectedVolatilityPct = Math.Round((expectedVolatilityRange / lowPrice) * 100m, 2, MidpointRounding.AwayFromZero);
+        var session = new OhlcCandle(openPrice, highPrice, lowPrice, close: currentPrice);
 
         // Act
-        var result = TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var result = TradingAnalysisCalculator.Calculate(session, prevClose);
 
         // Assert
         Assert.Equal(expectedCh, result.Ch);

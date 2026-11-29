@@ -11,10 +11,17 @@ namespace Elementum.Application.Inbound.UseCases.Prices;
 
 /// <summary>
 /// Interactor: live quotes plus one server-side candle query; trading metrics come from the domain service.
+/// Everything refers to the UTC day of the quote, not to the server clock.
 /// </summary>
 public class LivePricesUseCase : ILivePricesUseCase
 {
     private const string DefaultExchangeName = "EDELMETALLE";
+
+    /// <summary>
+    /// How far back the previous close is searched. Covers holidays and outages of the Worker. An even older close
+    /// would be compared as if it were from the previous trading day.
+    /// </summary>
+    private const int PreviousCloseLookbackDays = 7;
 
     private readonly ILiveQuotesProvider _quotesProvider;
     private readonly IPriceHistoryReadRepository _repository;
@@ -48,16 +55,9 @@ public class LivePricesUseCase : ILivePricesUseCase
         if (!TryExtractMetalQuote(quote, normSymbol, normCurrency, out var metalName, out var livePrice))
             return null;
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var yesterday = today.AddDays(-1);
-        var summaries = await _repository.GetDailySummariesAsync(yesterday, today, cancellationToken);
-
-        var todayCandle = FindCandle(summaries, normSymbol, normCurrency, today);
-        var yesterdayCandle = FindCandle(summaries, normSymbol, normCurrency, yesterday);
-        var session = ResolveSession(todayCandle, yesterdayCandle, livePrice);
-
-        var analysis = TradingAnalysisCalculator.Calculate(
-            livePrice, session.Open, session.High, session.Low, session.PrevClose);
+        var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
+        var (session, prevClose) = ResolveSession(summaries, normSymbol, normCurrency, quote.TradingDay, livePrice);
+        var analysis = TradingAnalysisCalculator.Calculate(session, prevClose);
 
         return new TradingPriceDto
         {
@@ -65,13 +65,13 @@ public class LivePricesUseCase : ILivePricesUseCase
             MetalName = metalName,
             Exchange = DefaultExchangeName,
             Currency = normCurrency,
-            EntryDate = today,
+            EntryDate = quote.TradingDay,
             ReferenceTimestamp = quote.Timestamp,
             Price = livePrice,
             OpenPrice = session.Open,
             HighPrice = session.High,
             LowPrice = session.Low,
-            PrevClosePrice = session.PrevClose,
+            PrevClosePrice = prevClose,
             Ch = analysis.Ch,
             Chp = analysis.Chp,
             DifferencePrevClose = analysis.DiffPrevClose,
@@ -119,17 +119,17 @@ public class LivePricesUseCase : ILivePricesUseCase
     private async Task<LiveMarketOverviewDto> FetchLiveMarketOverviewCoreAsync(CancellationToken cancellationToken)
     {
         var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var yesterday = today.AddDays(-1);
-        var summaries = await _repository.GetDailySummariesAsync(yesterday, today, cancellationToken);
+        var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
 
-        return MapOverview(quote, today, yesterday, summaries);
+        return MapOverview(quote, summaries);
     }
+
+    /// <summary>Loads the candles of the day and of the days in which the previous close is searched.</summary>
+    private Task<IReadOnlyList<DailyPriceSummary>> GetRecentSummariesAsync(DateOnly day, CancellationToken cancellationToken) =>
+        _repository.GetDailySummariesAsync(day.AddDays(-PreviousCloseLookbackDays), day, cancellationToken);
 
     private static LiveMarketOverviewDto MapOverview(
         EdelmetalleApiResponse quote,
-        DateOnly today,
-        DateOnly yesterday,
         IReadOnlyList<DailyPriceSummary> summaries)
     {
         var metals = new (string Symbol, string Name, decimal Usd, decimal Eur)[]
@@ -140,18 +140,12 @@ public class LivePricesUseCase : ILivePricesUseCase
             (DomainConstants.Symbols.Palladium, DomainConstants.Names.Palladium, quote.PalladiumUsd, quote.PalladiumEur)
         };
 
-        var items = metals.Select(m => MapMetalItem(m.Symbol, m.Name, m.Usd, m.Eur, today, yesterday, summaries)).ToList();
-
-        DateTime localTime = quote.Timestamp > 0
-            ? DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
-            : DateTime.Now;
-
         return new LiveMarketOverviewDto
         {
-            Items = items,
+            Items = metals.Select(m => MapMetalItem(m.Symbol, m.Name, m.Usd, m.Eur, quote.TradingDay, summaries)).ToList(),
             ExchangeRateUsdEur = quote.WechselkursUsdEur,
             Timestamp = quote.Timestamp,
-            LastUpdatedAtLocal = localTime
+            LastUpdatedAtLocal = DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
         };
     }
 
@@ -160,21 +154,11 @@ public class LivePricesUseCase : ILivePricesUseCase
         string name,
         decimal liveUsd,
         decimal liveEur,
-        DateOnly today,
-        DateOnly yesterday,
+        DateOnly day,
         IReadOnlyList<DailyPriceSummary> summaries)
     {
-        var usd = ResolveSession(
-            FindCandle(summaries, symbol, DomainConstants.Currencies.Usd, today),
-            FindCandle(summaries, symbol, DomainConstants.Currencies.Usd, yesterday),
-            liveUsd);
-        var eur = ResolveSession(
-            FindCandle(summaries, symbol, DomainConstants.Currencies.Eur, today),
-            FindCandle(summaries, symbol, DomainConstants.Currencies.Eur, yesterday),
-            liveEur);
-
-        var usdAnalysis = TradingAnalysisCalculator.Calculate(liveUsd, usd.Open, usd.High, usd.Low, usd.PrevClose);
-        var eurAnalysis = TradingAnalysisCalculator.Calculate(liveEur, eur.Open, eur.High, eur.Low, eur.PrevClose);
+        var (usd, usdPrevClose) = ResolveSession(summaries, symbol, DomainConstants.Currencies.Usd, day, liveUsd);
+        var (eur, eurPrevClose) = ResolveSession(summaries, symbol, DomainConstants.Currencies.Eur, day, liveEur);
 
         return new LiveMetalPriceDto
         {
@@ -184,36 +168,37 @@ public class LivePricesUseCase : ILivePricesUseCase
             PriceEur = liveEur,
             OpenPriceUsd = usd.Open,
             OpenPriceEur = eur.Open,
-            ChpUsd = usdAnalysis.Chp,
-            ChpEur = eurAnalysis.Chp,
+            ChpUsd = TradingAnalysisCalculator.Calculate(usd, usdPrevClose).Chp,
+            ChpEur = TradingAnalysisCalculator.Calculate(eur, eurPrevClose).Chp,
             HighPriceUsd = usd.High,
             HighPriceEur = eur.High,
             LowPriceUsd = usd.Low,
             LowPriceEur = eur.Low,
-            PrevCloseUsd = usd.PrevClose,
-            PrevCloseEur = eur.PrevClose
+            PrevCloseUsd = usdPrevClose,
+            PrevCloseEur = eurPrevClose
         };
     }
 
-    private static DailyPriceSummary? FindCandle(
+    /// <summary>
+    /// Returns the candle of the day including the live price, and the close of the latest earlier day with a candle.
+    /// If there is no earlier candle, the open of the day is used as the previous close.
+    /// </summary>
+    private static (OhlcCandle Session, decimal PrevClose) ResolveSession(
         IReadOnlyList<DailyPriceSummary> summaries,
         string symbol,
         string currency,
-        DateOnly date) =>
-        summaries.FirstOrDefault(s =>
-            s.EntryDate == date &&
-            string.Equals(s.Currency, currency, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(s.Metal?.Symbol, symbol, StringComparison.OrdinalIgnoreCase));
-
-    private static (decimal Open, decimal High, decimal Low, decimal PrevClose) ResolveSession(
-        DailyPriceSummary? today,
-        DailyPriceSummary? yesterday,
+        DateOnly day,
         decimal livePrice)
     {
-        decimal open = today?.OpenPrice ?? livePrice;
-        decimal high = today != null ? Math.Max(today.HighPrice, livePrice) : livePrice;
-        decimal low = today != null ? Math.Min(today.LowPrice, livePrice) : livePrice;
-        decimal prevClose = yesterday?.ClosePrice ?? open;
-        return (open, high, low, prevClose);
+        var candles = summaries
+            .Where(s => string.Equals(s.Currency, currency, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(s.Metal?.Symbol, symbol, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var today = candles.FirstOrDefault(s => s.EntryDate == day);
+        var previous = candles.Where(s => s.EntryDate < day).MaxBy(s => s.EntryDate);
+
+        var session = today?.ToOhlcCandle().WithNextPrice(livePrice) ?? OhlcCandle.FromSinglePrice(livePrice);
+        return (session, previous?.ClosePrice ?? session.Open);
     }
 }
