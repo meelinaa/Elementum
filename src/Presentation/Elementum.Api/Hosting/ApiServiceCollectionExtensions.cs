@@ -3,6 +3,7 @@ using Elementum.Api.Exceptions;
 using Elementum.Api.OpenApi;
 using Elementum.Api.Options;
 using Elementum.Application;
+using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
@@ -37,7 +38,7 @@ public static class ApiServiceCollectionExtensions
 
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw Elementum.Application.Exceptions.ConfigurationException.MissingConnectionString("DefaultConnection");
+            throw ConfigurationException.MissingConnectionString("DefaultConnection");
         }
 
         // Fail-Fast Options Validation on Start
@@ -101,9 +102,8 @@ public static class ApiServiceCollectionExtensions
 
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
             {
-                var clientIp = httpContext.Connection.RemoteIpAddress?.ToString()
-                    ?? httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()
-                    ?? "anonymous";
+                // UseForwardedHeaders already replaced this with X-Forwarded-For if a trusted proxy sent the request.
+                var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
                 var rateLimitOptions = httpContext.RequestServices.GetService<IOptions<RateLimitingOptions>>()?.Value
                     ?? new RateLimitingOptions();
@@ -136,11 +136,14 @@ public static class ApiServiceCollectionExtensions
         });
 
         // Reverse proxy (Compose Caddy / cloud LB) terminates TLS and sets X-Forwarded-*.
+        // Only loopback (framework default) and ReverseProxy:TrustedNetworks are trusted. If every sender were trusted,
+        // clients could forge X-Forwarded-For and get a fresh rate limit with every request.
+        var trustedProxyNetworks = ReadTrustedProxyNetworks(configuration);
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
+            foreach (var network in trustedProxyNetworks)
+                options.KnownIPNetworks.Add(network);
         });
 
         // Kubernetes-style probes
@@ -154,6 +157,24 @@ public static class ApiServiceCollectionExtensions
             options.AddPolicy("DataCruncher", CreateTimeoutPolicy(DataCruncherTimeout));
             options.DefaultPolicy = CreateTimeoutPolicy(DefaultTimeout);
         });
+    }
+
+    private static List<System.Net.IPNetwork> ReadTrustedProxyNetworks(IConfiguration configuration)
+    {
+        var networks = new List<System.Net.IPNetwork>();
+        foreach (var entry in configuration.GetSection("ReverseProxy:TrustedNetworks").GetChildren())
+        {
+            // Compose passes an empty value when no trusted network is configured.
+            if (string.IsNullOrWhiteSpace(entry.Value))
+                continue;
+
+            if (!System.Net.IPNetwork.TryParse(entry.Value.Trim(), out var network))
+                throw ConfigurationException.InvalidValue(entry.Path, entry.Value, "a network in CIDR notation, e.g. 172.18.0.0/16");
+
+            networks.Add(network);
+        }
+
+        return networks;
     }
 
     private static RequestTimeoutPolicy CreateTimeoutPolicy(TimeSpan timeout) => new()
