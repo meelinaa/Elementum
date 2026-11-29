@@ -1,4 +1,9 @@
 using Elementum.Api.Inbound.Controllers;
+using Elementum.Application.Inbound.UseCases.Prices;
+using Elementum.Contracts;
+using Elementum.Domain.Entities;
+using Elementum.Infrastructure.Outbound.Data;
+using Elementum.Worker.Inbound.Jobs;
 using NetArchTest.Rules;
 
 namespace Elementum.UnitTests.Architecture;
@@ -9,19 +14,22 @@ namespace Elementum.UnitTests.Architecture;
 /// </summary>
 public class LayerDependencyTests
 {
-    private const string ContractsNamespace = "Elementum.Contracts";
-    private const string DomainNamespace = "Elementum.Domain";
-    private const string ApplicationNamespace = "Elementum.Application";
-    private const string InfrastructureNamespace = "Elementum.Infrastructure";
-    private const string ApiNamespace = "Elementum.Api";
-    private const string WorkerNamespace = "Elementum.Worker";
-    private const string CliNamespace = "Elementum.Cli";
+    // Taken from the assemblies, so the rules still work after a project was renamed
+    private static readonly string ContractsNamespace = NamespaceOf(typeof(MetalDto));
+    private static readonly string DomainNamespace = NamespaceOf(typeof(Metal));
+    private static readonly string ApplicationNamespace = NamespaceOf(typeof(LivePricesUseCase));
+    private static readonly string InfrastructureNamespace = NamespaceOf(typeof(ElementumDbContext));
+    private static readonly string ApiNamespace = NamespaceOf(typeof(LivePricesController));
+    private static readonly string WorkerNamespace = NamespaceOf(typeof(MetalsIngestionJob));
+    private static readonly string CliNamespace = NamespaceOf(typeof(Elementum.Cli.Program));
+
+    private static string NamespaceOf(Type type) => type.Assembly.GetName().Name!;
 
     [Fact]
     public void Domain_ShouldNot_HaveDependencyOn_OtherProjects()
     {
         // Domain is the pure core and must never reference any outer layer
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
+        var result = Types.InAssembly(typeof(Metal).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 ContractsNamespace,
@@ -39,7 +47,7 @@ public class LayerDependencyTests
     public void Domain_ShouldNot_HaveDependencyOn_EntityFrameworkCore()
     {
         // Domain core must stay pure and free from ORM frameworks
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
+        var result = Types.InAssembly(typeof(Metal).Assembly)
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();
@@ -86,7 +94,7 @@ public class LayerDependencyTests
     public void Contracts_ShouldNot_HaveDependencyOn_OtherProjects()
     {
         // The contracts of the REST API are shared with clients, so they must not bring anything else with them
-        var result = Types.InAssembly(typeof(Elementum.Contracts.MetalDto).Assembly)
+        var result = Types.InAssembly(typeof(MetalDto).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 DomainNamespace,
@@ -115,7 +123,7 @@ public class LayerDependencyTests
     public void Application_ShouldNot_HaveDependencyOn_InfrastructureOrPresentation()
     {
         // Application layer only depends on Domain, never on Infrastructure or Presentation (Api/Worker/Cli)
-        var result = Types.InAssembly(typeof(Elementum.Application.Inbound.UseCases.Prices.LivePricesUseCase).Assembly)
+        var result = Types.InAssembly(typeof(LivePricesUseCase).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 InfrastructureNamespace,
@@ -131,7 +139,7 @@ public class LayerDependencyTests
     public void Application_ShouldNot_HaveDependencyOn_EntityFrameworkCore()
     {
         // Application layer operates on Domain abstractions/Ports, not EF Core directly
-        var result = Types.InAssembly(typeof(Elementum.Application.Inbound.UseCases.Prices.LivePricesUseCase).Assembly)
+        var result = Types.InAssembly(typeof(LivePricesUseCase).Assembly)
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();
@@ -143,7 +151,7 @@ public class LayerDependencyTests
     public void Infrastructure_ShouldNot_HaveDependencyOn_PresentationLayers()
     {
         // Infrastructure implements Driven Ports for Domain/Application and must not depend on Api, Worker, or Cli
-        var result = Types.InAssembly(typeof(Elementum.Infrastructure.Outbound.Data.ElementumDbContext).Assembly)
+        var result = Types.InAssembly(typeof(ElementumDbContext).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 ApiNamespace,
@@ -154,33 +162,14 @@ public class LayerDependencyTests
         Assert.True(result.IsSuccessful, $"Infrastructure layer has illegal dependencies on Presentation: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
     }
 
-    [Fact]
-    public void ApiControllers_ShouldNot_HaveDirectDependencyOn_DbContext()
-    {
-        // Controllers in Elementum.Api must consume Application Use Cases, not DbContext directly
-        var result = Types.InAssembly(typeof(LivePricesController).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Api.Inbound.Controllers")
-            .ShouldNot()
-            .HaveDependencyOn("Elementum.Infrastructure.Outbound.Data.ElementumDbContext")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "API Controllers must not depend directly on ElementumDbContext (use Application Use Cases instead)");
-    }
-
-    [Fact]
-    public void WorkerJobs_ShouldNot_HaveDirectDependencyOn_DbContext()
-    {
-        // Jobs in Elementum.Worker must consume Application Use Cases, not DbContext directly
-        var result = Types.InAssembly(typeof(Elementum.Worker.Inbound.Jobs.MetalsIngestionJob).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Worker.Inbound.Jobs")
-            .ShouldNot()
-            .HaveDependencyOn("Elementum.Infrastructure.Outbound.Data.ElementumDbContext")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "Worker Jobs must not depend directly on ElementumDbContext (use Application Use Cases instead)");
-    }
+    [Theory]
+    [InlineData(typeof(LivePricesController))]
+    [InlineData(typeof(MetalsIngestionJob))]
+    public void InboundAdapters_ShouldNot_HaveDirectDependencyOn_DbContext(Type adapter) =>
+        ArchitectureAssert.Rule(
+            "Controllers and jobs must use the use cases and not ElementumDbContext",
+            Types.InAssembly(adapter.Assembly).That().ResideInNamespace(adapter.Namespace),
+            types => types.ShouldNot().HaveDependencyOn(typeof(ElementumDbContext).FullName));
 
     [Fact]
     public void PresentationLayers_ShouldNot_DependOn_EachOther()
@@ -193,7 +182,7 @@ public class LayerDependencyTests
 
         Assert.True(apiResult.IsSuccessful, "API project must not depend on Worker or Cli");
 
-        var workerResult = Types.InAssembly(typeof(Elementum.Worker.Inbound.Jobs.MetalsIngestionJob).Assembly)
+        var workerResult = Types.InAssembly(typeof(MetalsIngestionJob).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(ApiNamespace, CliNamespace)
             .GetResult();
