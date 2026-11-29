@@ -4,11 +4,13 @@ using Polly.Retry;
 namespace Elementum.Infrastructure.Outbound.Data.Resilience;
 
 /// <summary>
-/// Shared database resilience: defines which exceptions are transient and builds a Polly v8 resilience pipeline.
-/// Used by API and Worker when registering the DbContext with retry (see AddElementumDbContext overload with configureResilience).
+/// Shared database resilience: defines which exceptions are transient and how often an operation is repeated.
 /// </summary>
 public static class DatabaseResiliencePolicy
 {
+    /// <summary>Name of the pipeline in DI, log messages and metrics.</summary>
+    public const string PipelineName = "database";
+
     /// <summary>
     /// Returns true if the exception is considered transient and worth retrying (e.g. connection lost, deadlock).
     /// Uses MySqlConnector's <see cref="MySqlConnector.MySqlException.IsTransient"/>; does not retry on timeout or cancellation.
@@ -26,23 +28,19 @@ public static class DatabaseResiliencePolicy
         return false;
     }
 
-    /// <summary>
-    /// Builds a Polly v8 <see cref="ResiliencePipeline"/> from <paramref name="options"/>.
-    /// Used when registering <see cref="ResilientElementumDbContext"/> (API or Worker).
-    /// </summary>
-    public static ResiliencePipeline BuildRetryPipeline(ElementumDbContextResilienceOptions options)
+    /// <summary>Repeats an operation after a transient error.</summary>
+    public static RetryStrategyOptions CreateRetryOptions(ElementumDbContextResilienceOptions options) => new()
     {
-        return new ResiliencePipelineBuilder()
-            .AddRetry(new RetryStrategyOptions
-            {
-                ShouldHandle = new PredicateBuilder().Handle<Exception>(IsTransientException),
-                MaxRetryAttempts = options.MaxRetryCount,
-                BackoffType = options.UseExponentialBackoff
-                    ? DelayBackoffType.Exponential
-                    : DelayBackoffType.Constant,
-                Delay = options.InitialDelay,
-                UseJitter = options.UseExponentialBackoff
-            })
-            .Build();
-    }
+        ShouldHandle = new PredicateBuilder().Handle<Exception>(IsTransientException),
+        MaxRetryAttempts = options.MaxRetryCount,
+        BackoffType = options.UseExponentialBackoff
+            ? DelayBackoffType.Exponential
+            : DelayBackoffType.Constant,
+        Delay = options.InitialDelay,
+        UseJitter = options.UseExponentialBackoff
+    };
+
+    /// <summary>Builds a pipeline without DI, e.g. for tests.</summary>
+    public static ResiliencePipeline BuildRetryPipeline(ElementumDbContextResilienceOptions options) =>
+        new ResiliencePipelineBuilder().AddRetry(CreateRetryOptions(options)).Build();
 }

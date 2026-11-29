@@ -138,7 +138,7 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
     private static ServiceProvider CreateResilientProvider(string connectionString)
     {
         var services = new ServiceCollection();
-        services.AddElementumDbContext(connectionString, _ => { });
+        services.AddElementumDbContext(connectionString);
         return services.BuildServiceProvider();
     }
 

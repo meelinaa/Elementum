@@ -60,7 +60,7 @@ public static class ApiServiceCollectionExtensions
             ?? configuration["REDIS_CONNECTION_STRING"];
 
         // Infrastructure: EF Core + MySQL with Polly retry, secondary adapters, and HybridCache
-        services.AddElementumInfrastructure(connectionString, configureResilience: _ => { }, redisConnectionString);
+        services.AddElementumInfrastructure(connectionString, redisConnectionString);
 
         services.AddControllers(options =>
         {

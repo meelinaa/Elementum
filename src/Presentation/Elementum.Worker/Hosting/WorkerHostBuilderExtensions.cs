@@ -70,7 +70,7 @@ public static class WorkerHostBuilderExtensions
         var redisConnectionString = configuration.GetConnectionString("Redis")
             ?? configuration["REDIS_CONNECTION_STRING"];
 
-        services.AddElementumInfrastructure(connectionString, configureResilience: _ => { }, redisConnectionString);
+        services.AddElementumInfrastructure(connectionString, redisConnectionString);
 
         services.AddHealthChecks()
             .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: new[] { "ready" })
