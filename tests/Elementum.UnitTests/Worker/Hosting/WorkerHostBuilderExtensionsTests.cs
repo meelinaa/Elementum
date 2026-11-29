@@ -52,7 +52,6 @@ public class WorkerHostBuilderExtensionsTests
             ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=elementum;User=root;Password=x;",
             ["ConnectionStrings:Redis"] = "localhost:6379",
             ["MetalsApi:BaseUrl"] = "https://example.test/public.json",
-            ["MetalsApi:Currency"] = "USD",
             ["WorkerSchedule:IngestionIntervalMinutes"] = "60",
             ["WorkerSchedule:DailyRollupHour"] = "22",
             ["WorkerSchedule:RetentionDays"] = "7"
@@ -77,7 +76,6 @@ public class WorkerHostBuilderExtensionsTests
             ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=elementum;User=root;Password=x;",
             ["REDIS_CONNECTION_STRING"] = "redis:6379",
             ["MetalsApi:BaseUrl"] = "https://example.test/public.json",
-            ["MetalsApi:Currency"] = "USD",
             ["WorkerSchedule:IngestionIntervalMinutes"] = "60",
             ["WorkerSchedule:DailyRollupHour"] = "22",
             ["WorkerSchedule:RetentionDays"] = "7"

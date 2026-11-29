@@ -89,7 +89,6 @@ public class ApiServiceCollectionExtensionsTests
         {
             ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=test;User=root;Password=x;",
             ["MetalsApi:BaseUrl"] = "https://api.edelmetalle.de/public.json",
-            ["MetalsApi:Currency"] = "USD",
             ["RateLimiting:PermitLimit"] = "100",
             ["RateLimiting:WindowSeconds"] = "60",
             ["RateLimiting:QueueLimit"] = "0"

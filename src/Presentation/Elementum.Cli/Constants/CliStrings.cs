@@ -64,15 +64,6 @@ public static class CliStrings
     public const string HistoryPriceDevelopmentSectionTitle = "Price development ({0})";
     public const string HistoryEntriesSummary = "  Entries: {0} ({1})  ·  From {2:dd.MM.yyyy} to {3:dd.MM.yyyy}";
 
-    // --- Info view ---
-    public const string InfoHeader = "INFO — ELEMENTUM TERMINAL";
-    public const string InfoSectionTitle = "System Architecture & API Information";
-    public const string InfoAppLine = "  │  ELEMENTUM TERMINAL  v2.0 (Clean Architecture & Hexagonal)    │";
-    public const string InfoDescriptionLine = "  │  Precious metals spot prices & technical analysis daemon.    │";
-    public const string InfoBoxBottom = "  └──────────────────────────────────────────────────────────────┘";
-    public const string InfoGoldapiDailyLine = "  │  Live quotes (5 min cache) & hourly daemon from api.edelmetalle.de. │";
-    public const string InfoGoldapiQuotaLine = "  │  Daily candles rolled up at 22:00 UTC with 7-day retention.        │";
-
     // --- Dashboard ---
     public const string DashboardTitle = "CURRENT MARKET OVERVIEW";
 }
