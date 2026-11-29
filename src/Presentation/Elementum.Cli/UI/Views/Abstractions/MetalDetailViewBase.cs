@@ -9,7 +9,7 @@ namespace Elementum.Cli.UI.Views.Abstractions;
 /// </summary>
 public abstract class MetalDetailViewBase : IDetailView
 {
-    /// <summary>Title shown in the view header, e.g. "TRADING & DAILY ANALYSIS".</summary>
+    /// <summary>Title shown in the view header, e.g. "TRADING &amp; DAILY ANALYSIS".</summary>
     protected abstract string ViewTitle { get; }
 
     /// <summary>Message shown while data is loading, e.g. "Loading daily data…".</summary>
