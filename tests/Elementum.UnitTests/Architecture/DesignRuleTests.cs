@@ -3,6 +3,7 @@ using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Caching;
+using Elementum.UnitTests.Architecture.Probes;
 using Microsoft.AspNetCore.Mvc;
 using NetArchTest.Rules;
 
@@ -109,5 +110,31 @@ public class DesignRuleTests
             .GetResult();
 
         Assert.True(result.IsSuccessful, "IDistributedLock must not implement IDisposable; release only via DisposeAsync");
+    }
+
+    [Theory]
+    [InlineData(typeof(Elementum.Domain.Entities.Metals))]
+    [InlineData(typeof(IngestPricesUseCase))]
+    [InlineData(typeof(CachedGetPriceHistoryUseCase))]
+    [InlineData(typeof(LivePricesController))]
+    [InlineData(typeof(Elementum.Worker.Worker))]
+    public void Assembly_ShouldNot_AccessSystemClockDirectly(Type typeInAssembly)
+    {
+        var violations = ClockAccessRules.DirectClockAccesses(typeInAssembly.Assembly);
+
+        Assert.True(violations.Count == 0, $"Use TimeProvider instead of the system clock: {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void ClockAccessProbe_IsReported()
+    {
+        var violations = ClockAccessRules.DirectClockAccesses(typeof(ClockAccessProbe).Assembly)
+            .Where(name => name.Contains(nameof(ClockAccessProbe), StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(3, violations.Count);
+        Assert.Contains(violations, name => name.Contains("::ReadClock(", StringComparison.Ordinal));
+        Assert.Contains(violations, name => name.Contains("<ReadClockAsync>", StringComparison.Ordinal));
+        Assert.Contains(violations, name => name.Contains("::WaitWithoutTimeProvider(", StringComparison.Ordinal));
     }
 }
