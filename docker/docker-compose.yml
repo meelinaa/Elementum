@@ -15,13 +15,15 @@ services:
     restart: unless-stopped
 
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_USER: ${MYSQL_USER}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      # Ohne docker/.env bricht Compose hier mit einer klaren Meldung ab.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?copy docker/.env.example to docker/.env and set the values}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?copy docker/.env.example to docker/.env and set the values}
+      MYSQL_USER: ${MYSQL_USER:?copy docker/.env.example to docker/.env and set the values}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?copy docker/.env.example to docker/.env and set the values}
 
+    # Nur vom eigenen Rechner erreichbar, nicht aus dem Netzwerk.
     ports:
-      - "${MYSQL_PORT}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
 
     logging:
       driver: json-file
@@ -32,8 +34,10 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
 
+    # 127.0.0.1 erzwingt TCP. Über "localhost" (Socket) antwortet MySQL schon während der
+    # ersten Einrichtung, wenn API und Worker sich noch nicht verbinden können.
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -46,8 +50,9 @@ services:
     image: redis:7-alpine
     container_name: elementum-redis
     restart: unless-stopped
+    # Redis hat kein Passwort und darf deshalb nur vom eigenen Rechner erreichbar sein.
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -63,14 +68,18 @@ services:
       dockerfile: src/Presentation/Elementum.Api/Dockerfile
     container_name: elementum-api
     restart: unless-stopped
+    # Standard: nur vom eigenen Rechner erreichbar. API_BIND=0.0.0.0 gibt die API im Netzwerk frei.
     ports:
-      - "${API_PORT:-8080}:8080"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-5093}:8080"
     environment:
       ConnectionStrings__DefaultConnection: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE};User=${MYSQL_USER};Password=${MYSQL_PASSWORD};"
       ConnectionStrings__Redis: "redis:6379"
       ASPNETCORE_ENVIRONMENT: Production
       Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN:-http://localhost:3000}"
       ReverseProxy__TerminateHttps: "true"
+      # Nur diesem Netzwerk wird X-Forwarded-For geglaubt (siehe docker/README.md, Profil "edge").
+      ReverseProxy__TrustedNetworks__0: "${TRUSTED_PROXY_NETWORK:-}"
+      ApiDocs__Enabled: "${API_DOCS_ENABLED:-true}"
     depends_on:
       mysql:
         condition: service_healthy
@@ -93,7 +102,7 @@ services:
     container_name: elementum-worker
     restart: unless-stopped
     ports:
-      - "${WORKER_PORT:-5094}:5094"
+      - "127.0.0.1:${WORKER_PORT:-5094}:5094"
     environment:
       # Listen on the container port (host maps WORKER_PORT → 5094).
       Urls: "http://+:5094"
