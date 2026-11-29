@@ -204,6 +204,18 @@ jobs:
             echo "| Analyzer/style | ${{ steps.analyzers.outcome }} | no |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  smoke-test:
+    name: Smoke Test (blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Starts the full stack like a new user (Docker Compose, committed configuration) and checks it over HTTP.
+      - name: Start the stack and check it
+        run: bash scripts/smoke-test.sh
+
   docker-build:
     name: Docker Build & Vulnerability Scan
     runs-on: ubuntu-latest

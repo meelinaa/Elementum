@@ -1,0 +1,49 @@
+# =============================================================================
+# Override for scripts/smoke-test.sh: own project name, port and volumes, so the
+# test does not touch a running Elementum stack. A local fake upstream replaces
+# the real price API, so the test does not depend on it.
+# =============================================================================
+
+name: elementum-smoke
+
+services:
+  # Answers every request with a fixed price document and a current timestamp.
+  upstream:
+    image: caddy:2-alpine
+    restart: "no"
+    command:
+      - caddy
+      - respond
+      - --listen
+      - ":8080"
+      - --header
+      - "Content-Type: application/json"
+      - --body
+      - >-
+        {"gold_usd":3654.12,"gold_eur":3339.55,"silber_usd":43.7448,"silber_eur":39.935,"platin_usd":1331,"platin_eur":1216.7,"palladium_usd":903,"palladium_eur":825.453,"timestamp":${SMOKE_TIMESTAMP:?set by scripts/smoke-test.sh},"wechselkurs_usd_eur":1.0941953257175367}
+
+  mysql:
+    container_name: !reset null
+    restart: "no"
+    ports: !override []
+
+  redis:
+    container_name: !reset null
+    restart: "no"
+    ports: !override []
+
+  # restart: "no" makes a crash visible instead of hiding it behind a restart.
+  api:
+    container_name: !reset null
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${SMOKE_API_PORT:-15093}:8080"
+    environment:
+      MetalsApi__BaseUrl: http://upstream:8080/public.json
+
+  worker:
+    container_name: !reset null
+    restart: "no"
+    ports: !override []
+    environment:
+      MetalsApi__BaseUrl: http://upstream:8080/public.json
