@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Elementum.Contracts\Elementum.Contracts.csproj" />
     <ProjectReference Include="..\Elementum.Domain\Elementum.Domain.csproj" />
   </ItemGroup>
 

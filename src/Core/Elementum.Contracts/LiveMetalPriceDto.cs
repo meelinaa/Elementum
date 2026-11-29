@@ -1,4 +1,4 @@
-﻿namespace Elementum.Application.DTOs;
+﻿namespace Elementum.Contracts;
 
 public sealed record LiveMetalPriceDto
 {

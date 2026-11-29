@@ -1,4 +1,4 @@
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>
 /// DTO representing a historical price tick record.

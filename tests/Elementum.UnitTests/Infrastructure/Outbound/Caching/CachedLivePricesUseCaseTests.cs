@@ -1,6 +1,6 @@
-using Elementum.Application.DTOs;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Prices;
+using Elementum.Contracts;
 using Elementum.Infrastructure.Outbound.Caching;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;

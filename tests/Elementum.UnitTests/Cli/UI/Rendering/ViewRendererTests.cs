@@ -1,8 +1,8 @@
-using Elementum.Application.DTOs;
 using Elementum.Cli.Config;
 using Elementum.Cli.Models;
 using Elementum.Cli.UI.Output;
 using Elementum.Cli.UI.Rendering;
+using Elementum.Contracts;
 
 namespace Elementum.UnitTests.Cli.UI.Rendering;
 

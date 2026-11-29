@@ -1,8 +1,8 @@
 using System.Globalization;
 using Elementum.Api.Filters;
-using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
+using Elementum.Contracts;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
 

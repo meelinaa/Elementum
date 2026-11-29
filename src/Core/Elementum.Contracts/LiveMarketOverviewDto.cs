@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>
 /// Current prices of all metals.

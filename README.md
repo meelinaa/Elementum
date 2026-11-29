@@ -51,11 +51,12 @@
 | Component | Layer | Description |
 |-----------|-------|-------------|
 | **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
-| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, DTOs, mappers, and fail-fast options. |
+| **Elementum.Contracts** | Contracts | DTOs of the REST API, shared by the API and the CLI. Has no dependencies. |
+| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, mappers, and fail-fast options. |
 | **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2), the live prices, and the upstream quotes (L1 only), EF Core distributed lock. |
 | **Elementum.Api** | Presentation (Driving Adapter) | ASP.NET Core REST API exposing live prices, trading indicators, and historical data with IP-based Rate Limiting. |
 | **Elementum.Worker** | Presentation (Driving Adapter) | Background daemon for periodic price ingestion, candle consolidation, retention cleanup, and `System.Diagnostics.Metrics` instrumentation (`IngestionMetrics`). |
-| **Elementum.Cli** | Presentation (Driving Adapter) | Interactive console TUI client for the API: live dashboard, trading indicators, and price history charts. |
+| **Elementum.Cli** | Presentation (Driving Adapter) | Interactive console TUI client for the API. Only uses the contracts, not the server code: live dashboard, trading indicators, and price history charts. |
 | **docker** | Deployment | Docker Compose: MySQL, Redis, API, Worker, optional Caddy. |
 
 ---
@@ -173,8 +174,9 @@ Elementum/
 ├── scripts/                            # Local start/stop scripts (start-all, stop-all) and smoke-test.sh
 ├── src/                                # Production code, grouped by layer
 │   ├── Core/                           # Business core, independent of the outer layers
+│   │   ├── Elementum.Contracts/        # DTOs of the REST API, shared with the CLI
 │   │   ├── Elementum.Domain/           # Domain entities, value objects, constants & ports
-│   │   └── Elementum.Application/      # Use cases, DTOs, mappers & configuration options
+│   │   └── Elementum.Application/      # Use cases, mappers & configuration options
 │   ├── Infrastructure/                 # Driven adapters
 │   │   └── Elementum.Infrastructure/   # EF Core, HybridCache, external API client & Polly resilience
 │   └── Presentation/                   # Driving adapters (executable hosts)

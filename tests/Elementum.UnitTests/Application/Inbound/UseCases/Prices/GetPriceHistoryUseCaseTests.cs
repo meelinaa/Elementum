@@ -1,6 +1,6 @@
-using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
+using Elementum.Contracts;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;

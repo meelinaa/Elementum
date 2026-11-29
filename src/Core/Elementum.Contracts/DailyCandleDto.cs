@@ -1,4 +1,4 @@
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>Prices of one UTC day. The close of the current day is its latest saved price.</summary>
 public sealed record DailyCandleDto
