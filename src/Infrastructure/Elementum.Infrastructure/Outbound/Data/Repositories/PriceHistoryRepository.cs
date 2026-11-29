@@ -35,7 +35,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
     /// <inheritdoc />
     public async Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateUsdEur = null,
+        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default)
     {
         if (prices is not { Count: > 0 })
@@ -45,7 +45,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         await SaveWithConflictRetryAsync(async () =>
         {
             (newTicks, var changedDays) = await StageTicksAsync(prices, cancellationToken);
-            await _candleAggregator.StageCandlesAsync(_db, changedDays, exchangeRateUsdEur, cancellationToken);
+            await _candleAggregator.StageCandlesAsync(_db, changedDays, exchangeRateEurUsd, cancellationToken);
         }, cancellationToken);
 
         return newTicks;
@@ -54,7 +54,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
     /// <inheritdoc />
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         SaveWithConflictRetryAsync(
-            () => _candleAggregator.StageCandlesAsync(_db, [date], exchangeRateUsdEur: null, ct), ct);
+            () => _candleAggregator.StageCandlesAsync(_db, [date], exchangeRateEurUsd: null, ct), ct);
 
     /// <inheritdoc />
     public Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default) =>

@@ -74,7 +74,7 @@ public class MetalsApiClientTests
         Assert.Equal(1334m, result.PalladiumUsd);
         Assert.Equal(1150.53m, result.PalladiumEur);
         Assert.Equal(1786975085, result.Timestamp);
-        Assert.Equal(1.15952468584048m, result.WechselkursUsdEur);
+        Assert.Equal(1.15952468584048m, result.ExchangeRateEurUsd);
     }
 
     // RIGHT-BI[C]EP: Client and mapper fit together — the upstream JSON becomes all 8 ticks with the right prices

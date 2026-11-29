@@ -27,5 +27,7 @@ public sealed record TradingPriceDto
     public decimal? VolatilityRange { get; init; }
     public decimal? VolatilityPercent { get; init; }
     public string Status { get; init; } = "NEUTRAL";
-    public decimal? ExchangeRateUsdEur { get; init; }
+
+    /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
+    public decimal? ExchangeRateEurUsd { get; init; }
 }

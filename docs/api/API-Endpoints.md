@@ -75,13 +75,13 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
       "prevCloseEur": 2265.00
     }
   ],
-  "exchangeRateUsdEur": 1.1575,
+  "exchangeRateEurUsd": 1.1575,
   "timestamp": 1787056200,
   "lastUpdatedAtLocal": "2026-08-18T14:30:00"
 }
 ```
 
-The values are calculated as described for the trading endpoint below. `chpUsd` and `chpEur` are the change since the open of the day in percent.
+The values are calculated as described for the trading endpoint below. `chpUsd` and `chpEur` are the change since the open of the day in percent. `exchangeRateEurUsd` is the number of US dollars for one euro.
 
 ---
 
@@ -116,7 +116,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
   "volatilityRange": 30.00,
   "volatilityPercent": 1.33,
   "status": "BULLISH ▲",
-  "exchangeRateUsdEur": 1.1575
+  "exchangeRateEurUsd": 1.1575
 }
 ```
 
@@ -132,6 +132,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 | `differencePrevClose` | Change since `prevClosePrice` |
 | `status` | `BULLISH ▲` if `differencePrevClose` is 0 or more, otherwise `BEARISH ▼` |
 | `volatilityRange`, `volatilityPercent` | `highPrice` - `lowPrice`, absolute and in percent of `lowPrice` |
+| `exchangeRateEurUsd` | US dollars for one euro, from the same quote |
 
 ---
 

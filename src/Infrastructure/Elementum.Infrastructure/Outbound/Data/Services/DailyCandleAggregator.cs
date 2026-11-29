@@ -14,7 +14,7 @@ public class DailyCandleAggregator : IDailyCandleAggregator
     public async Task StageCandlesAsync(
         ElementumDbContext db,
         IReadOnlyCollection<DateOnly> days,
-        decimal? exchangeRateUsdEur,
+        decimal? exchangeRateEurUsd,
         CancellationToken ct = default)
     {
         // The candles with their concurrency tokens must be read before the ticks. If another process saves ticks in
@@ -36,12 +36,12 @@ public class DailyCandleAggregator : IDailyCandleAggregator
 
             if (summaries.TryGetValue(dayTicks.Key, out var summary))
             {
-                summary.UpdateCandle(candle, exchangeRateUsdEur);
+                summary.UpdateCandle(candle, exchangeRateEurUsd);
             }
             else
             {
                 var (metalId, currency, day) = dayTicks.Key;
-                db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, currency, day, candle, exchangeRateUsdEur));
+                db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, currency, day, candle, exchangeRateEurUsd));
             }
         }
     }

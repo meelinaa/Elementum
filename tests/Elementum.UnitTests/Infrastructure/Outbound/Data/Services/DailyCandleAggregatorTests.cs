@@ -43,7 +43,7 @@ public class DailyCandleAggregatorTests
         await db.SaveChangesAsync();
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateEurUsd: null);
         await db.SaveChangesAsync();
 
         // Assert
@@ -66,7 +66,7 @@ public class DailyCandleAggregatorTests
         await db.SaveChangesAsync();
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day, nextDay], exchangeRateUsdEur: null);
+        await _aggregator.StageCandlesAsync(db, [Day, nextDay], exchangeRateEurUsd: null);
         await db.SaveChangesAsync();
 
         // Assert
@@ -91,7 +91,7 @@ public class DailyCandleAggregatorTests
         db.PriceHistory.Add(Tick(2450m, timestamp: 200));
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateEurUsd: null);
         await db.SaveChangesAsync();
 
         // Assert
@@ -110,7 +110,7 @@ public class DailyCandleAggregatorTests
         await db.SaveChangesAsync();
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateEurUsd: null);
         await db.SaveChangesAsync();
 
         // Assert
@@ -128,12 +128,12 @@ public class DailyCandleAggregatorTests
         await db.SaveChangesAsync();
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day, Day.AddDays(1)], exchangeRateUsdEur: 1.2m);
+        await _aggregator.StageCandlesAsync(db, [Day, Day.AddDays(1)], exchangeRateEurUsd: 1.2m);
         await db.SaveChangesAsync();
 
         // Assert
         Assert.Equal(candle, await GetOnlyCandleAsync(db));
-        Assert.Null((await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
+        Assert.Null((await db.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
     }
 
     // [R]IGHT-BICEP: New quotes bring their exchange rate. A recalculation without one keeps the stored rate
@@ -146,12 +146,12 @@ public class DailyCandleAggregatorTests
         await db.SaveChangesAsync();
 
         // Act
-        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: 1.16m);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateEurUsd: 1.16m);
         await db.SaveChangesAsync();
-        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateUsdEur: null);
+        await _aggregator.StageCandlesAsync(db, [Day], exchangeRateEurUsd: null);
         await db.SaveChangesAsync();
 
         // Assert
-        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateUsdEur);
+        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
     }
 }

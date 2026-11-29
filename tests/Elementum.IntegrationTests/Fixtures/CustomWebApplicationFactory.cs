@@ -88,7 +88,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     PalladiumUsd = 1050m,
                     PalladiumEur = 960m,
                     Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-                    WechselkursUsdEur = 1.095m
+                    ExchangeRateEurUsd = 1.095m
                 });
 
             services.RemoveAll<IMetalsApiClient>();

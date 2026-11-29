@@ -122,7 +122,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
         if (prices.Count < ExpectedPriceCount)
             throw ExternalApiException.IncompleteMetalsCatalog(prices.Count, ExpectedPriceCount);
 
-        var newTicks = await _writeRepository.SavePricesAsync(prices, quote.WechselkursUsdEur, cancellationToken);
+        var newTicks = await _writeRepository.SavePricesAsync(prices, quote.ExchangeRateEurUsd, cancellationToken);
         IngestionLogMessages.QuoteSaved(_logger, quoteTime, newTicks);
         return newTicks;
     }

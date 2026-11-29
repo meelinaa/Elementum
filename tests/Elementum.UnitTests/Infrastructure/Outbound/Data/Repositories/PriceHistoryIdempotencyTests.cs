@@ -52,7 +52,7 @@ public class PriceHistoryIdempotencyTests
             PlatinEur = 910.00m,
             PalladiumUsd = 1050.00m,
             PalladiumEur = 960.00m,
-            WechselkursUsdEur = 1.095m,
+            ExchangeRateEurUsd = 1.095m,
             Timestamp = 1723900000
         };
 
@@ -91,7 +91,7 @@ public class PriceHistoryIdempotencyTests
             PlatinEur = 910.00m,
             PalladiumUsd = 1050.00m,
             PalladiumEur = 960.00m,
-            WechselkursUsdEur = 1.095m,
+            ExchangeRateEurUsd = 1.095m,
             Timestamp = 1723900000
         };
 

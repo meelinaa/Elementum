@@ -18,7 +18,10 @@ public class DailyPriceSummary
     public decimal HighPrice { get; private set; }
     public decimal LowPrice { get; private set; }
     public decimal ClosePrice { get; private set; }
-    public decimal? ExchangeRateUsdEur { get; private set; }
+
+    /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
+    public decimal? ExchangeRateEurUsd { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
 
     /// <summary>
@@ -38,7 +41,7 @@ public class DailyPriceSummary
         string currency,
         DateOnly entryDate,
         OhlcCandle candle,
-        decimal? exchangeRateUsdEur = null,
+        decimal? exchangeRateEurUsd = null,
         Metals? metal = null)
     {
         DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
@@ -51,20 +54,20 @@ public class DailyPriceSummary
             EntryDate = entryDate,
             Metal = metal
         };
-        summary.UpdateCandle(candle, exchangeRateUsdEur);
+        summary.UpdateCandle(candle, exchangeRateEurUsd);
         return summary;
     }
 
     /// <summary>
     /// Replaces the candle. The exchange rate stays unchanged if no new one is given.
     /// </summary>
-    public void UpdateCandle(OhlcCandle candle, decimal? exchangeRateUsdEur = null)
+    public void UpdateCandle(OhlcCandle candle, decimal? exchangeRateEurUsd = null)
     {
         OpenPrice = candle.Open;
         HighPrice = candle.High;
         LowPrice = candle.Low;
         ClosePrice = candle.Close;
-        ExchangeRateUsdEur = exchangeRateUsdEur ?? ExchangeRateUsdEur;
+        ExchangeRateEurUsd = exchangeRateEurUsd ?? ExchangeRateEurUsd;
     }
 
     /// <summary>

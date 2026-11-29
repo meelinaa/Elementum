@@ -22,7 +22,7 @@ public class EdelmetalleApiResponseValidatorTests
         { nameof(EdelmetalleApiResponse.PlatinEur), 50m, 10000m },
         { nameof(EdelmetalleApiResponse.PalladiumUsd), 50m, 10000m },
         { nameof(EdelmetalleApiResponse.PalladiumEur), 50m, 10000m },
-        { nameof(EdelmetalleApiResponse.WechselkursUsdEur), 0.4m, 2.5m }
+        { nameof(EdelmetalleApiResponse.ExchangeRateEurUsd), 0.4m, 2.5m }
     };
 
     private static EdelmetalleApiResponse CreateValidResponse() => new()
@@ -35,7 +35,7 @@ public class EdelmetalleApiResponseValidatorTests
         PlatinEur = 910.00m,
         PalladiumUsd = 1050.00m,
         PalladiumEur = 960.00m,
-        WechselkursUsdEur = 1.0950m,
+        ExchangeRateEurUsd = 1.0950m,
         Timestamp = Now.ToUnixTimeSeconds()
     };
 

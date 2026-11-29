@@ -89,7 +89,7 @@ public class IngestPricesUseCaseTests
                 PalladiumUsd = 1050m,
                 PalladiumEur = 960m,
                 Timestamp = quoteTime.ToUnixTimeSeconds(),
-                WechselkursUsdEur = 1.095m
+                ExchangeRateEurUsd = 1.095m
             });
 
     // [R]IGHT-BICEP: A valid quote is saved with its exchange rate. The result is the number of new ticks

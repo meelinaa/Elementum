@@ -49,10 +49,10 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("entry_date");
 
-                    b.Property<decimal?>("ExchangeRateUsdEur")
+                    b.Property<decimal?>("ExchangeRateEurUsd")
                         .HasPrecision(18, 8)
                         .HasColumnType("decimal(18,8)")
-                        .HasColumnName("exchange_rate_usd_eur");
+                        .HasColumnName("exchange_rate_eur_usd");
 
                     b.Property<decimal>("HighPrice")
                         .HasPrecision(18, 4)

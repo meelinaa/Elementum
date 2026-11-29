@@ -69,12 +69,12 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         await using var db = MySqlTestContext.Create(_connectionString, new BrokenConnectionInterceptor(afterCommit));
         var resilient = CreateResilientContext(db);
 
-        await resilient.SavePricesAsync([CreateTick()], exchangeRateUsdEur: 1.0942m);
+        await resilient.SavePricesAsync([CreateTick()], exchangeRateEurUsd: 1.0942m);
 
         await using var check = MySqlTestContext.Create(_connectionString);
         Assert.Equal(2500m, (await check.PriceHistory.SingleAsync()).Price);
         var candle = await check.DailyPriceSummaries.SingleAsync();
-        Assert.Equal((2500m, 1.0942m), (candle.ClosePrice, candle.ExchangeRateUsdEur));
+        Assert.Equal((2500m, 1.0942m), (candle.ClosePrice, candle.ExchangeRateEurUsd));
     }
 
     // RIGHT-BIC[E]P: a killed MySQL session is retried on a new connection and then succeeds

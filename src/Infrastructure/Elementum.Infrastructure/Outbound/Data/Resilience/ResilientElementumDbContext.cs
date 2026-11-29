@@ -62,9 +62,9 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     // Write Port Delegation
     public Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateUsdEur = null,
+        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default) =>
-        _writeRepo.SavePricesAsync(prices, exchangeRateUsdEur, cancellationToken);
+        _writeRepo.SavePricesAsync(prices, exchangeRateEurUsd, cancellationToken);
 
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         _writeRepo.AggregateDailySummaryAsync(date, ct);

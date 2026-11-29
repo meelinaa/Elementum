@@ -25,9 +25,9 @@ public sealed class ResilientPriceHistoryWriteRepository : IPriceHistoryWriteRep
 
     public Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateUsdEur = null,
+        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default) =>
-        ExecuteAsync(innerCt => _inner.SavePricesAsync(prices, exchangeRateUsdEur, innerCt), cancellationToken);
+        ExecuteAsync(innerCt => _inner.SavePricesAsync(prices, exchangeRateEurUsd, innerCt), cancellationToken);
 
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.AggregateDailySummaryAsync(date, innerCt), ct);

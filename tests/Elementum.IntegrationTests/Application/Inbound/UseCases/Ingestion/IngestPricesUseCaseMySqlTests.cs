@@ -65,7 +65,7 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
                 PlatinEur = 900m,
                 PalladiumUsd = 1100m,
                 PalladiumEur = 1050m,
-                WechselkursUsdEur = 1.0942m,
+                ExchangeRateEurUsd = 1.0942m,
                 Timestamp = Utc(quoteTime).ToUnixTimeSeconds()
             });
 
