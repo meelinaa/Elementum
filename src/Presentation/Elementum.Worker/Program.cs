@@ -7,22 +7,29 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using Serilog.Extensions.Logging;
+
+// Console logger for the startup phase, until the configured logger exists.
+// Without it, an early error (e.g. a missing connection string) would end the process without any output.
+using var startupLoggerFactory = new SerilogLoggerFactory(
+    new LoggerConfiguration().WriteTo.Console().CreateLogger(), dispose: true);
+Microsoft.Extensions.Logging.ILogger logger = startupLoggerFactory.CreateLogger<Program>();
 
 var isSingleRun = args.Any(a => a.Equals("--run-once", StringComparison.OrdinalIgnoreCase) ||
                                 a.Equals("--once", StringComparison.OrdinalIgnoreCase) ||
                                 a.Equals("-1", StringComparison.OrdinalIgnoreCase));
 
-var builder = WebApplication.CreateBuilder(args);
-
-builder.ConfigureWorkerListening();
-builder.ConfigureWorkerSerilog();
-builder.AddWorkerApplicationServices();
-
-var app = builder.Build();
-var logger = app.Services.GetRequiredService<ILogger<Program>>();
-
 try
 {
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.ConfigureWorkerListening();
+    builder.ConfigureWorkerSerilog();
+    builder.AddWorkerApplicationServices();
+
+    var app = builder.Build();
+    logger = app.Services.GetRequiredService<ILogger<Program>>();
+
     await app.Services.ApplyMigrationsAndSeedAsync();
 
     if (isSingleRun)

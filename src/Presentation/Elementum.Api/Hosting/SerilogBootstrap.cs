@@ -16,11 +16,17 @@ public static class SerilogBootstrap
 
     public static ConfigureHostBuilder UseElementumSerilog(this ConfigureHostBuilder host)
     {
-        host.UseSerilog((context, services, configuration) => configuration
-            .ReadFrom.Configuration(context.Configuration)
-            .ReadFrom.Services(services)
-            .Enrich.FromLogContext(),
-            preserveStaticLogger: true);
+        host.UseSerilog((context, services, configuration) =>
+        {
+            configuration
+                .ReadFrom.Configuration(context.Configuration)
+                .ReadFrom.Services(services)
+                .Enrich.FromLogContext();
+
+            // Without a configured sink, all log entries would be lost, including errors.
+            if (!context.Configuration.GetSection("Serilog:WriteTo").GetChildren().Any())
+                configuration.WriteTo.Console();
+        }, preserveStaticLogger: true);
         return host;
     }
 }

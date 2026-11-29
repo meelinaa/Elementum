@@ -4,6 +4,7 @@ using Elementum.Cli.UI.Rendering;
 
 namespace Elementum.UnitTests.Cli.UI.Rendering;
 
+[Collection(ConsoleCollection.Name)]
 public class CliOutputSnapshotTests
 {
     // [R]IGHT-BICEP: DashboardRenderer snapshot with populated items produces well-formed table

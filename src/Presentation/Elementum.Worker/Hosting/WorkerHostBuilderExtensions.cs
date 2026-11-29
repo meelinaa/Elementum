@@ -31,16 +31,25 @@ public static class WorkerHostBuilderExtensions
     }
 
     /// <summary>
-    /// Configures Serilog.
+    /// Configures Serilog from the configuration. Falls back to the console if no sink is configured.
     /// </summary>
     public static void ConfigureWorkerSerilog(this WebApplicationBuilder builder)
     {
-        builder.Logging.ClearProviders();
-        Log.Logger = new LoggerConfiguration()
+        var loggerConfiguration = new LoggerConfiguration()
             .ReadFrom.Configuration(builder.Configuration)
-            .Enrich.FromLogContext()
-            .CreateLogger();
-        builder.Logging.AddSerilog(Log.Logger, dispose: true);
+            .Enrich.FromLogContext();
+
+        // Without a configured sink, all log entries would be lost, including the reason for a failed start.
+        if (!builder.Configuration.GetSection("Serilog:WriteTo").GetChildren().Any())
+            loggerConfiguration.WriteTo.Console();
+
+        Log.Logger = loggerConfiguration.CreateLogger();
+
+        builder.Logging.ClearProviders();
+
+        // Program.cs closes the logger at the very end. The host must not dispose it: if the start fails,
+        // the host is disposed before Program.cs logs the error.
+        builder.Logging.AddSerilog(Log.Logger, dispose: false);
     }
 
     /// <summary>

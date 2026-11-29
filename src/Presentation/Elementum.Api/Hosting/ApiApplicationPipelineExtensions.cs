@@ -1,6 +1,7 @@
 using Elementum.Api.Middleware;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
+using Serilog.Events;
 using System.Text.Json;
 
 namespace Elementum.Api.Hosting;
@@ -27,6 +28,13 @@ public static class ApiApplicationPipelineExtensions
         // One-line HTTP request logs with optional CorrelationId enrichment.
         app.UseSerilogRequestLogging(options =>
         {
+            // The host logger has the configured levels and sinks; the static logger is only for startup.
+            options.Logger = app.Services.GetRequiredService<Serilog.ILogger>();
+            // Probes run every few seconds. Only log them if they fail.
+            options.GetLevel = (httpContext, _, exception) =>
+                exception is not null || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError
+                    ? LogEventLevel.Error
+                    : httpContext.Request.Path.StartsWithSegments("/health") ? LogEventLevel.Debug : LogEventLevel.Information;
             options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
             options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
             {
