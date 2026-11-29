@@ -17,12 +17,12 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DailyMaintenanceSchedule>();
 
-        // Infrastructure may already have registered caching decorators for these two services. TryAdd keeps them.
+        // Infrastructure may already have registered caching decorators for these services. TryAdd keeps them.
         services.TryAddScoped<ILiveQuotesProvider, LiveQuotesProvider>();
         services.TryAddScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>();
+        services.TryAddScoped<ILivePricesUseCase, LivePricesUseCase>();
 
         services.AddScoped<IIngestPricesUseCase, IngestPricesUseCase>();
-        services.AddScoped<ILivePricesUseCase, LivePricesUseCase>();
 
         services.AddValidatorsFromAssembly(typeof(ServiceCollectionExtensions).Assembly);
 

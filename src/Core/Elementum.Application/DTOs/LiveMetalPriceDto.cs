@@ -1,6 +1,6 @@
 ﻿namespace Elementum.Application.DTOs;
 
-public record LiveMetalPriceDto
+public sealed record LiveMetalPriceDto
 {
     public string Symbol { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
