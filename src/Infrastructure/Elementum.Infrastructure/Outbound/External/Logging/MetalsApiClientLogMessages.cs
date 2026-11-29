@@ -36,4 +36,10 @@ public static partial class MetalsApiClientLogMessages
         Level = LogLevel.Error,
         Message = "Failed to fetch precious metal prices from {Url}")]
     public static partial void FailedToFetchPrices(ILogger logger, string url, Exception ex);
+
+    [LoggerMessage(
+        EventId = 3005,
+        Level = LogLevel.Error,
+        Message = "Invalid payload received from {Url}")]
+    public static partial void InvalidPayloadReceived(ILogger logger, string url, Exception ex);
 }
