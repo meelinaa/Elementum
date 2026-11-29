@@ -91,30 +91,18 @@ jobs:
           path: "${{ runner.temp }}/test-results/**/coverage.cobertura.xml"
           if-no-files-found: ignore
 
-      # --- 3. Code Coverage Threshold Verification (Advisory >= 60%) ---
-      - name: Verify Code Coverage Threshold (Advisory >= 60%)
+      # --- 3. Code coverage (blocking) ---
+      - name: Check the Code Coverage
+        run: bash scripts/check-coverage.sh "${{ runner.temp }}/test-results"
+        # Blocking: the limits are in the script.
+
+      - name: Show the Code Coverage
         if: always()
         shell: bash
         run: |
-          dotnet tool install -g dotnet-reportgenerator-globaltool || true
-          reportgenerator \
-            -reports:"${{ runner.temp }}/test-results/**/coverage.cobertura.xml" \
-            -targetdir:"${{ runner.temp }}/coverage-report" \
-            -reporttypes:"MarkdownSummaryGithub;Cobertura" || true
-
-          if [ -f "${{ runner.temp }}/coverage-report/SummaryGithub.md" ]; then
-            cat "${{ runner.temp }}/coverage-report/SummaryGithub.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-          if [ -f "${{ runner.temp }}/coverage-report/Cobertura.xml" ]; then
-            line_rate=$(grep -oPm1 '(?<=line-rate=")[^"]+' "${{ runner.temp }}/coverage-report/Cobertura.xml" 2>/dev/null || echo "0")
-            coverage_pct=$(awk "BEGIN {printf \"%.1f\", $line_rate * 100}")
-            echo "Total line coverage: ${coverage_pct}%"
-            if (( $(echo "$coverage_pct < 60.0" | bc -l 2>/dev/null || echo "0") )); then
-              echo "::warning title=Coverage Advisory::Total line coverage (${coverage_pct}%) is below the 60% advisory threshold."
-            else
-              echo "::notice title=Coverage Threshold::Total line coverage (${coverage_pct}%) meets the advisory >= 60% threshold."
-            fi
+          summary="TestResults/coverage-report/SummaryGithub.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # --- 4. Security — vulnerable packages (blocking on High/Critical) ---
