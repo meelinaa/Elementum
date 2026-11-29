@@ -21,5 +21,14 @@ public class DomainExceptionMessageTests
         Assert.Equal(
             "MetalId must be greater than zero, but was -1.",
             InvalidMetalIdException.MustBePositive(-1).Message);
+        Assert.Equal(
+            "Currency 'GBP' is not supported. Supported currencies are USD and EUR.",
+            UnsupportedCurrencyException.ForCode("GBP").Message);
+        Assert.Equal(
+            "Parameter 'code' cannot be null, empty, or whitespace.",
+            DomainValidationException.NullOrWhitespace("code").Message);
+        Assert.Equal(
+            "Parameter 'prices' must contain at least one value.",
+            DomainValidationException.Empty("prices").Message);
     }
 }

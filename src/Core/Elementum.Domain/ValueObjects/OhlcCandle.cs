@@ -34,17 +34,17 @@ public sealed record OhlcCandle
 
     /// <summary>Calculates the candle of a period from all of its prices.</summary>
     /// <param name="pricesInTimeOrder">At least one price, ordered from the oldest to the newest.</param>
-    public static OhlcCandle FromPrices(IReadOnlyCollection<decimal> pricesInTimeOrder)
+    public static OhlcCandle FromPrices(IReadOnlyList<decimal> pricesInTimeOrder)
     {
         ArgumentNullException.ThrowIfNull(pricesInTimeOrder);
         if (pricesInTimeOrder.Count == 0)
             throw DomainValidationException.Empty(nameof(pricesInTimeOrder));
 
         return new OhlcCandle(
-            open: pricesInTimeOrder.First(),
+            open: pricesInTimeOrder[0],
             high: pricesInTimeOrder.Max(),
             low: pricesInTimeOrder.Min(),
-            close: pricesInTimeOrder.Last());
+            close: pricesInTimeOrder[^1]);
     }
 
     /// <summary>Returns the candle after one more price, which becomes the new close.</summary>

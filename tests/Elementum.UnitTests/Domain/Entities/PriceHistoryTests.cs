@@ -12,7 +12,7 @@ public class PriceHistoryTests
     public void Create_WithValidParameters_SetsAllValues()
     {
         // Arrange
-        var metal = new Metal { Id = 1, Symbol = "XAU" };
+        var metal = new Metal { Id = 1, Symbol = "XAU", Name = "Gold" };
 
         // Act
         var tick = PriceHistory.Create(

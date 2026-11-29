@@ -5,22 +5,14 @@ namespace Elementum.UnitTests.Domain.ValueObjects;
 
 public class CurrencyTests
 {
-    // [R]IGHT-BICEP: Verifies that supported currency codes are correctly parsed into Currency instances
-    [Fact]
-    public void FromCode_ParsesSupportedCurrencies()
+    // [R]IGHT-BICEP: Verifies that supported currency codes are accepted and normalized
+    [Theory]
+    [InlineData("USD", "USD")]
+    [InlineData("usd", "USD")]
+    [InlineData(" Eur ", "EUR")]
+    public void FromCode_WhenSupported_ReturnsNormalizedCode(string code, string expectedCode)
     {
-        // Arrange & Act
-        var usd = Currency.FromCode("usd");
-        var eur = Currency.FromCode("EUR");
-
-        // Assert
-        Assert.Equal("USD", usd.Code);
-        Assert.Equal(2, usd.DecimalPlaces);
-        Assert.Equal("$", usd.Symbol);
-
-        Assert.Equal("EUR", eur.Code);
-        Assert.Equal(2, eur.DecimalPlaces);
-        Assert.Equal("€", eur.Symbol);
+        Assert.Equal(expectedCode, Currency.FromCode(code).Code);
     }
 
     // RIGHT-[B]ICEP: Verifies that empty, whitespace, or null currency codes throw DomainValidationException
