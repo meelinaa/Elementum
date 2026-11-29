@@ -1,6 +1,8 @@
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -40,22 +42,27 @@ public sealed class MigrationMySqlTests
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
-    // RIGHT-BIC[E]P: API and Worker start at the same time and may both find the metals table empty
-    [Fact]
-    public async Task ApplyMigrationsAndSeedAsync_WhenHostsStartAtTheSameTime_SeedsOnceWithoutCrash()
+    // RIGHT-BIC[E]P: API and Worker start at the same time. Both may have to apply the same migrations and may find
+    // the metals table empty
+    [Theory]
+    [InlineData("0")] // First start with an empty database
+    [InlineData("20260821092731_ConstrainMetalsSymbol")] // Upgrade from an older version
+    [InlineData(null)] // All migrations are applied, only the metals are missing
+    public async Task ApplyMigrationsAndSeedAsync_WhenHostsStartAtTheSameTime_MigratesAndSeedsOnce(string? startMigration)
     {
         // Several rounds and hosts, because the race needs a matching moment.
         for (var round = 0; round < 3; round++)
         {
-            // Arrange: the schema exists, the catalog is still empty
+            // Arrange
             await MySqlTestContext.DropAllTablesAsync(_connectionString);
             await using var db = MySqlTestContext.Create(_connectionString);
-            await db.Database.MigrateAsync();
+            await db.GetService<IMigrator>().MigrateAsync(startMigration);
 
             // Act
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => StartHostAsync()));
 
             // Assert
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Equal(["XAU", "XAG", "XPT", "XPD"], await db.Metals.OrderBy(m => m.Id).Select(m => m.Symbol).ToListAsync());
         }
 

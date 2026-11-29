@@ -17,7 +17,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.0")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -79,6 +79,9 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                         .HasColumnName("updated_at_utc");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntryDate")
+                        .HasDatabaseName("IX_daily_price_summaries_entry_date");
 
                     b.HasIndex("MetalId", "Currency", "EntryDate")
                         .IsUnique();
@@ -183,6 +186,9 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntryDate")
+                        .HasDatabaseName("IX_price_history_entry_date");
 
                     b.HasIndex("MetalId", "Currency", "EntryDate")
                         .HasDatabaseName("IX_price_history_metal_id_currency_entry_date");
