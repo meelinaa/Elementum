@@ -35,7 +35,7 @@ public class CachedLiveQuotesProviderTests
             services.AddSingleton(distributedCache);
 
         services.AddHybridCache();
-        services.AddKeyedScoped(CachedLiveQuotesProvider.InnerServiceKey, (_, _) => createInner());
+        services.AddKeyedScoped(CachingDecorator.InnerServiceKey, (_, _) => createInner());
         var provider = services.BuildServiceProvider();
         return new CachedLiveQuotesProvider(
             provider.GetRequiredService<IServiceScopeFactory>(), provider.GetRequiredService<HybridCache>());

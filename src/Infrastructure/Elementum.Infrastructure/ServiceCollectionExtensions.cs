@@ -111,10 +111,10 @@ public static class ServiceCollectionExtensions
         // 2. Transparency: the decorator asks for the inner service by its key, without assembly scanning.
         // 3. Any order: AddElementumApplication only adds services that are not registered yet (TryAdd), so it never
         //    replaces the decorators, regardless of which method is called first.
-        services.AddKeyedScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>(CachedGetPriceHistoryUseCase.InnerServiceKey);
+        services.AddKeyedScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>(CachingDecorator.InnerServiceKey);
         services.Replace(ServiceDescriptor.Scoped<IGetPriceHistoryUseCase, CachedGetPriceHistoryUseCase>());
 
-        services.AddKeyedScoped<ILiveQuotesProvider, LiveQuotesProvider>(CachedLiveQuotesProvider.InnerServiceKey);
+        services.AddKeyedScoped<ILiveQuotesProvider, LiveQuotesProvider>(CachingDecorator.InnerServiceKey);
         services.Replace(ServiceDescriptor.Scoped<ILiveQuotesProvider, CachedLiveQuotesProvider>());
 
         return services;

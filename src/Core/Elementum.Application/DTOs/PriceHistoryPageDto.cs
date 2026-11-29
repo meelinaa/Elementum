@@ -1,9 +1,13 @@
+using System.ComponentModel;
+
 namespace Elementum.Application.DTOs;
 
 /// <summary>
 /// Bounded history page: items plus pagination metadata and HATEOAS navigation links.
+/// Marked as immutable, so HybridCache can hand out the same instance instead of copying it for every request.
 /// </summary>
-public record PriceHistoryPageDto
+[ImmutableObject(true)]
+public sealed record PriceHistoryPageDto
 {
     public IReadOnlyList<PriceHistoryDto> Items { get; init; } = [];
     public int Skip { get; init; }

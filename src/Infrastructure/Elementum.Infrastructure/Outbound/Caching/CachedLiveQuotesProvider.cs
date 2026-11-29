@@ -11,9 +11,6 @@ namespace Elementum.Infrastructure.Outbound.Caching;
 /// </summary>
 public class CachedLiveQuotesProvider : ILiveQuotesProvider
 {
-    /// <summary>Service key of the decorated provider.</summary>
-    public const string InnerServiceKey = "uncached";
-
     private const string CacheKey = "live-quotes";
 
     private static readonly HybridCacheEntryOptions CacheOptions = new()
@@ -39,15 +36,10 @@ public class CachedLiveQuotesProvider : ILiveQuotesProvider
 
     /// <inheritdoc />
     public async Task<EdelmetalleApiResponse> GetLiveQuoteAsync(CancellationToken cancellationToken = default) =>
-        await _cache.GetOrCreateAsync(
+        await _cache.GetOrCallAsync<ILiveQuotesProvider, EdelmetalleApiResponse>(
+            _scopeFactory,
             CacheKey,
-            async token =>
-            {
-                // Like in CachedGetPriceHistoryUseCase: the call can outlive the request that started it.
-                await using var scope = _scopeFactory.CreateAsyncScope();
-                var inner = scope.ServiceProvider.GetRequiredKeyedService<ILiveQuotesProvider>(InnerServiceKey);
-                return await inner.GetLiveQuoteAsync(token);
-            },
+            async (inner, token) => await inner.GetLiveQuoteAsync(token),
             CacheOptions,
-            cancellationToken: cancellationToken);
+            cancellationToken);
 }
