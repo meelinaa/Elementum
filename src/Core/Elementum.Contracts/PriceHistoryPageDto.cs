@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>
 /// Bounded history page: items plus pagination metadata and HATEOAS navigation links.

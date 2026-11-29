@@ -1,11 +1,11 @@
 using System.Net;
-using Elementum.Application.DTOs;
 using Elementum.Cli.Api;
 using Elementum.Cli.Config;
 using Elementum.Cli.Exceptions;
 using Elementum.Cli.Hosting;
 using Elementum.Cli.UI.Navigation;
 using Elementum.Cli.UI.Rendering;
+using Elementum.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Moq;

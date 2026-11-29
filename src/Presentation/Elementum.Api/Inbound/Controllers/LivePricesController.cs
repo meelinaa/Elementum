@@ -1,7 +1,7 @@
 using Elementum.Api.Filters;
-using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
+using Elementum.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Elementum.Api.Inbound.Controllers;

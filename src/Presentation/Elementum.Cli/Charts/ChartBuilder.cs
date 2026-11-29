@@ -1,4 +1,4 @@
-using Elementum.Application.DTOs;
+using Elementum.Contracts;
 
 namespace Elementum.Cli.Charts;
 

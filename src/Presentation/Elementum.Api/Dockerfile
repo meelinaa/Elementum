@@ -7,6 +7,7 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props nuget.config ./
 COPY src/Presentation/Elementum.Api/Elementum.Api.csproj Presentation/Elementum.Api/
 COPY src/Core/Elementum.Application/Elementum.Application.csproj Core/Elementum.Application/
+COPY src/Core/Elementum.Contracts/Elementum.Contracts.csproj Core/Elementum.Contracts/
 COPY src/Core/Elementum.Domain/Elementum.Domain.csproj Core/Elementum.Domain/
 COPY src/Infrastructure/Elementum.Infrastructure/Elementum.Infrastructure.csproj Infrastructure/Elementum.Infrastructure/
 RUN dotnet restore Presentation/Elementum.Api/Elementum.Api.csproj

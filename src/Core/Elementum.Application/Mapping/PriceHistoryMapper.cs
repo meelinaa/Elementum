@@ -1,5 +1,5 @@
-using Elementum.Application.DTOs;
 using Elementum.Application.Models;
+using Elementum.Contracts;
 using Elementum.Domain.Constants;
 using Elementum.Domain.Entities;
 

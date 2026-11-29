@@ -1,5 +1,5 @@
-using Elementum.Application.DTOs;
 using Elementum.Cli.Exceptions;
+using Elementum.Contracts;
 
 namespace Elementum.Cli.Api;
 

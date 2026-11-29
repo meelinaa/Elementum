@@ -1,7 +1,7 @@
-using Elementum.Application.DTOs;
 using Elementum.Cli.Constants;
 using Elementum.Cli.UI.Formatting;
 using Elementum.Cli.UI.Output;
+using Elementum.Contracts;
 
 namespace Elementum.Cli.UI.Rendering;
 

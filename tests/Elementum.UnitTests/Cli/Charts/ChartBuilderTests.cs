@@ -1,6 +1,6 @@
 using System.Globalization;
-using Elementum.Application.DTOs;
 using Elementum.Cli.Charts;
+using Elementum.Contracts;
 
 namespace Elementum.UnitTests.Cli.Charts;
 

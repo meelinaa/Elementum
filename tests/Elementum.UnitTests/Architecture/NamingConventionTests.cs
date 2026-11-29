@@ -52,11 +52,11 @@ public class NamingConventionTests
     }
 
     [Fact]
-    public void ApplicationDtos_Should_EndWithDto()
+    public void Contracts_Should_EndWithDto()
     {
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Contracts.MetalDto).Assembly)
             .That()
-            .ResideInNamespace("Elementum.Application.DTOs")
+            .ResideInNamespace("Elementum.Contracts")
             .Should()
             .HaveNameEndingWith("Dto")
             .GetResult();

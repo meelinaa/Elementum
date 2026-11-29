@@ -9,6 +9,7 @@ namespace Elementum.UnitTests.Architecture;
 /// </summary>
 public class LayerDependencyTests
 {
+    private const string ContractsNamespace = "Elementum.Contracts";
     private const string DomainNamespace = "Elementum.Domain";
     private const string ApplicationNamespace = "Elementum.Application";
     private const string InfrastructureNamespace = "Elementum.Infrastructure";
@@ -23,6 +24,7 @@ public class LayerDependencyTests
         var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
+                ContractsNamespace,
                 ApplicationNamespace,
                 InfrastructureNamespace,
                 ApiNamespace,
@@ -81,10 +83,39 @@ public class LayerDependencyTests
     }
 
     [Fact]
+    public void Contracts_ShouldNot_HaveDependencyOn_OtherProjects()
+    {
+        // The contracts of the REST API are shared with clients, so they must not bring anything else with them
+        var result = Types.InAssembly(typeof(Elementum.Contracts.MetalDto).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                DomainNamespace,
+                ApplicationNamespace,
+                InfrastructureNamespace,
+                ApiNamespace,
+                WorkerNamespace,
+                CliNamespace)
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, $"Contracts have illegal dependencies: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
+    }
+
+    [Fact]
+    public void Cli_Should_OnlyDependOn_Contracts()
+    {
+        // The CLI is a client of the REST API. It must not use the code of the server
+        var references = typeof(Elementum.Cli.Program).Assembly.GetReferencedAssemblies()
+            .Select(assembly => assembly.Name!)
+            .Where(name => name.StartsWith("Elementum.", StringComparison.Ordinal));
+
+        Assert.Equal([ContractsNamespace], references);
+    }
+
+    [Fact]
     public void Application_ShouldNot_HaveDependencyOn_InfrastructureOrPresentation()
     {
         // Application layer only depends on Domain, never on Infrastructure or Presentation (Api/Worker/Cli)
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Application.Inbound.UseCases.Prices.LivePricesUseCase).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 InfrastructureNamespace,
@@ -100,7 +131,7 @@ public class LayerDependencyTests
     public void Application_ShouldNot_HaveDependencyOn_EntityFrameworkCore()
     {
         // Application layer operates on Domain abstractions/Ports, not EF Core directly
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Application.Inbound.UseCases.Prices.LivePricesUseCase).Assembly)
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();

@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Elementum.Application.DTOs;
+using Elementum.Contracts;
 using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;

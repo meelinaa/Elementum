@@ -1,4 +1,4 @@
-using Elementum.Application.DTOs;
+using Elementum.Contracts;
 using Elementum.Domain.Exceptions;
 
 namespace Elementum.Application.Inbound.UseCases.Prices;

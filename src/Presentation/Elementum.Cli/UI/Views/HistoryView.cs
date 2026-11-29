@@ -1,4 +1,3 @@
-using Elementum.Application.DTOs;
 using Elementum.Cli.Api;
 using Elementum.Cli.Charts;
 using Elementum.Cli.Constants;
@@ -7,6 +6,7 @@ using Elementum.Cli.Models;
 using Elementum.Cli.UI.Input;
 using Elementum.Cli.UI.Rendering;
 using Elementum.Cli.UI.Views.Abstractions;
+using Elementum.Contracts;
 
 namespace Elementum.Cli.UI.Views;
 

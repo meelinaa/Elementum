@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Core\Elementum.Application\Elementum.Application.csproj" />
+    <ProjectReference Include="..\..\Core\Elementum.Contracts\Elementum.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

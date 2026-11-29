@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>
 /// DTO representing technical trading indicators and market analysis for a metal.

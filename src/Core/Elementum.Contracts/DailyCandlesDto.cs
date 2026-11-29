@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Elementum.Application.DTOs;
+namespace Elementum.Contracts;
 
 /// <summary>
 /// Daily candles of one metal in one currency, ordered by day. Days without data are missing.

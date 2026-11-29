@@ -1,6 +1,6 @@
-using Elementum.Application.DTOs;
 using Elementum.Application.Mapping;
 using Elementum.Application.Requests;
+using Elementum.Contracts;
 using Elementum.Domain.Constants;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Domain.ValueObjects;
