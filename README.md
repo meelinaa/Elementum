@@ -307,21 +307,30 @@ Every build also checks Microsoft's recommended analyzers and the code style rul
 
 ## Screenshots
 
+All screenshots show sample data. The CLI starts in EUR, and <kbd>C</kbd> switches between EUR and USD.
+
 ### Main Menu
-<img width="739" height="320" alt="Main Menu" src="https://github.com/user-attachments/assets/a9ea5dfd-c581-428c-9dba-4b6ef02084f8" />
+<img src="docs/screenshots/cli-main-menu.png" alt="Main menu of the CLI with the entries Dashboard, Trading, History, Info and Exit" width="680" />
 
 ### Dashboard
-<img width="659" height="361" alt="Dashboard" src="https://github.com/user-attachments/assets/e3ad751a-b890-4092-b6bb-621e39305fcf" />
+<img src="docs/screenshots/cli-dashboard.png" alt="Prices of all four metals in USD and EUR, and their change since the start of the day" width="640" />
 
 ### Trading View
-<img width="656" height="683" alt="Trading View" src="https://github.com/user-attachments/assets/36b3509f-7d97-4e68-9ba0-871b8b3702cf" />
+<img src="docs/screenshots/cli-trading.png" alt="Trading analysis of gold: high, low, open, change, previous close and volatility" width="640" />
 
 ### History View
-<img width="656" height="381" alt="History View" src="https://github.com/user-attachments/assets/a58f83b0-673a-4d6b-96e1-c3e71931f0c8" />
-<img width="658" height="607" alt="History View" src="https://github.com/user-attachments/assets/65937289-fe81-490f-a02c-6b15d545720f" />
+<img src="docs/screenshots/cli-history.png" alt="Price chart of gold for the last 30 days, with a sparkline" width="660" />
 
 ### Info
-<img width="654" height="380" alt="Info" src="https://github.com/user-attachments/assets/4a8131b1-0dec-4615-884c-ba5763e3dee0" />
+<img src="docs/screenshots/cli-info.png" alt="Information about Elementum, the address of the API and the folder of the log files" width="640" />
+
+### API Reference
+<img src="docs/screenshots/api-reference.png" alt="API reference of the endpoint for daily candles, with descriptions of all parameters and responses" width="860" />
+
+### Monitoring
+The test setup included a short outage of the metals API and more requests than the rate limit allows:
+
+<img src="docs/screenshots/grafana-dashboard.png" alt="Grafana dashboard with the price import, the REST API, the metals API, the database, memory and CPU" width="860" />
 
 ---
 
