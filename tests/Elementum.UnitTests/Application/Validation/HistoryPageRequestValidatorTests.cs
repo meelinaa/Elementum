@@ -1,7 +1,7 @@
 using Elementum.Application.Requests;
 using Elementum.Application.Validation;
 
-namespace Elementum.Application.Tests.Validation;
+namespace Elementum.UnitTests.Application.Validation;
 
 public class HistoryPageRequestValidatorTests
 {

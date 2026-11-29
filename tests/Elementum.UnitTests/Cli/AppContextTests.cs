@@ -1,6 +1,6 @@
 using Elementum.Cli.Constants;
 
-namespace Elementum.Cli.Tests;
+namespace Elementum.UnitTests.Cli;
 
 public class AppContextTests
 {

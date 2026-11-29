@@ -1,4 +1,5 @@
 using Elementum.Api.Hosting;
+using Elementum.Api.Options;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Microsoft.AspNetCore.Hosting;
