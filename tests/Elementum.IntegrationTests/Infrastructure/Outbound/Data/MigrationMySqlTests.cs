@@ -28,7 +28,7 @@ public sealed class MigrationMySqlTests
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
         services.AddDbContext<ElementumDbContext>(options =>
-            options.UseMySql(_connectionString, MySqlTestContext.ServerVersion));
+            options.UseMySql(_connectionString, ElementumDbContext.ServerVersion));
         await using var provider = services.BuildServiceProvider();
 
         await provider.ApplyMigrationsAndSeedAsync();
@@ -71,10 +71,26 @@ public sealed class MigrationMySqlTests
         {
             await using var provider = new ServiceCollection()
                 .AddLogging()
-                .AddDbContext<ElementumDbContext>(options => options.UseMySql(_connectionString, MySqlTestContext.ServerVersion))
+                .AddDbContext<ElementumDbContext>(options => options.UseMySql(_connectionString, ElementumDbContext.ServerVersion))
                 .BuildServiceProvider();
             await provider.ApplyMigrationsAndSeedAsync();
         }
+    }
+
+    // RIGHT-BI[C]EP: EF Core must create its SQL for the version of the real server
+    [Fact]
+    public async Task ServerVersion_MatchesRealServer()
+    {
+        // Arrange
+        await using var db = MySqlTestContext.Create(_connectionString);
+
+        // Act
+        await db.Database.OpenConnectionAsync();
+        var server = ServerVersion.Parse(db.Database.GetDbConnection().ServerVersion).Version;
+
+        // Assert
+        var configured = ElementumDbContext.ServerVersion.Version;
+        Assert.Equal((configured.Major, configured.Minor), (server.Major, server.Minor));
     }
 
     // [R]IGHT-BICEP: MigrateAsync creates the lock and price tables from the migrations assembly

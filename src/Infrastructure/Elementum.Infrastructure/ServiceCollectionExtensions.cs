@@ -147,7 +147,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddElementumDbContext(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<ElementumDbContext>(options =>
-            options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
+            options.UseMySql(connectionString, ElementumDbContext.ServerVersion));
 
         services.AddScoped<IDailyCandleAggregator, DailyCandleAggregator>();
         services.AddScoped<IPriceHistoryPruner, PriceHistoryPruner>();
