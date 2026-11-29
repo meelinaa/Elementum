@@ -8,6 +8,6 @@ namespace Elementum.Domain.Entities;
 public class Metal
 {
     public int Id { get; init; }
-    public string Symbol { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
+    public required string Symbol { get; init; }
+    public required string Name { get; init; }
 }

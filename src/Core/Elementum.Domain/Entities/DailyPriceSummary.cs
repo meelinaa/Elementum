@@ -12,7 +12,7 @@ public class DailyPriceSummary
 {
     public int Id { get; private set; }
     public int MetalId { get; private set; }
-    public string Currency { get; private set; } = "USD";
+    public string Currency { get; private set; } = null!;
     public DateOnly EntryDate { get; private set; }
     public decimal OpenPrice { get; private set; }
     public decimal HighPrice { get; private set; }
@@ -45,7 +45,6 @@ public class DailyPriceSummary
         Metal? metal = null)
     {
         DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
-        DomainThrowHelper.ThrowIfNullOrWhiteSpace(currency, nameof(currency));
 
         var summary = new DailyPriceSummary
         {

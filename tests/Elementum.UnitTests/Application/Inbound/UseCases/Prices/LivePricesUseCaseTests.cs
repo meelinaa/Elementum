@@ -49,7 +49,7 @@ public class LivePricesUseCaseTests
     private static DailyPriceSummary CreateCandle(
         DateOnly day, decimal open, decimal high, decimal low, decimal close, string symbol = "XAU", string currency = "EUR") =>
         DailyPriceSummary.Create(
-            1, currency, day, new OhlcCandle(open, high, low, close), metal: new Metal { Id = 1, Symbol = symbol });
+            1, currency, day, new OhlcCandle(open, high, low, close), metal: new Metal { Id = 1, Symbol = symbol, Name = symbol });
 
     private static DailyPriceSummary CreateCandle(DateOnly day, decimal price, string symbol = "XAU", string currency = "EUR") =>
         CreateCandle(day, price, price, price, price, symbol, currency);

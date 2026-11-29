@@ -10,8 +10,8 @@ public class PriceHistory
 {
     public int Id { get; private set; }
     public int MetalId { get; private set; }
-    public string Currency { get; private set; } = "USD";
-    public string Symbol { get; private set; } = string.Empty;
+    public string Currency { get; private set; } = null!;
+    public string Symbol { get; private set; } = null!;
     public long ReferenceTimestamp { get; private set; }
     public DateOnly EntryDate { get; private set; }
     public decimal Price { get; private set; }

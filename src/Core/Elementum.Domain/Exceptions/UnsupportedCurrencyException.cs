@@ -5,13 +5,8 @@ namespace Elementum.Domain.Exceptions;
 /// </summary>
 public sealed class UnsupportedCurrencyException : DomainException
 {
-    private UnsupportedCurrencyException(string code)
-        : base($"Currency '{code}' is not supported. Supported currencies are USD and EUR.")
-    {
-        Code = code;
-    }
+    private UnsupportedCurrencyException(string message) : base(message) { }
 
-    public string Code { get; }
-
-    public static UnsupportedCurrencyException ForCode(string code) => new(code);
+    public static UnsupportedCurrencyException ForCode(string code) =>
+        new($"Currency '{code}' is not supported. Supported currencies are USD and EUR.");
 }
