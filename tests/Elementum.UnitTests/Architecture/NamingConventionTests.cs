@@ -10,74 +10,37 @@ namespace Elementum.UnitTests.Architecture;
 /// </summary>
 public class NamingConventionTests
 {
-    [Fact]
-    public void DomainInterfaces_Should_StartWithI()
-    {
-        var result = Types.InAssembly(typeof(Elementum.Domain.Ports.Outbound.IPriceHistoryRepository).Assembly)
-            .That()
-            .AreInterfaces()
-            .Should()
-            .HaveNameStartingWith("I")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"Domain interfaces must start with 'I': {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    [Theory]
+    [InlineData(typeof(Elementum.Domain.Ports.Outbound.IPriceHistoryRepository))]
+    [InlineData(typeof(IIngestPricesUseCase))]
+    public void Interfaces_Should_StartWithI(Type typeInAssembly) =>
+        ArchitectureAssert.Rule(
+            "Interfaces must start with 'I'",
+            Types.InAssembly(typeInAssembly.Assembly).That().AreInterfaces(),
+            types => types.Should().HaveNameStartingWith("I"));
 
     [Fact]
-    public void ApplicationInterfaces_Should_StartWithI()
-    {
-        var result = Types.InAssembly(typeof(IIngestPricesUseCase).Assembly)
-            .That()
-            .AreInterfaces()
-            .Should()
-            .HaveNameStartingWith("I")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"Application interfaces must start with 'I': {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    public void ApiControllers_Should_EndWithController() =>
+        ArchitectureAssert.Rule(
+            "API controllers must end with 'Controller'",
+            Types.InAssembly(typeof(LivePricesController).Assembly)
+                .That().ResideInNamespace("Elementum.Api.Inbound.Controllers").And().AreClasses(),
+            types => types.Should().HaveNameEndingWith("Controller"));
 
     [Fact]
-    public void ApiControllers_Should_EndWithController()
-    {
-        var result = Types.InAssembly(typeof(LivePricesController).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Api.Inbound.Controllers")
-            .And()
-            .AreClasses()
-            .Should()
-            .HaveNameEndingWith("Controller")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"API controllers must end with 'Controller': {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    public void Contracts_Should_EndWithDto() =>
+        ArchitectureAssert.Rule(
+            "Contracts must end with 'Dto'",
+            Types.InAssembly(typeof(Elementum.Contracts.MetalDto).Assembly).That().ResideInNamespace("Elementum.Contracts"),
+            types => types.Should().HaveNameEndingWith("Dto"));
 
     [Fact]
-    public void Contracts_Should_EndWithDto()
-    {
-        var result = Types.InAssembly(typeof(Elementum.Contracts.MetalDto).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Contracts")
-            .Should()
-            .HaveNameEndingWith("Dto")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"DTOs must end with 'Dto': {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
-
-    [Fact]
-    public void UseCases_Should_EndWithUseCase()
-    {
-        var result = Types.InAssembly(typeof(IngestPricesUseCase).Assembly)
-            .That()
-            .ResideInNamespaceStartingWith("Elementum.Application.Inbound.UseCases")
-            .And()
-            .AreClasses()
-            .Should()
-            .HaveNameEndingWith("UseCase")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"Use cases must end with 'UseCase': {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    public void UseCases_Should_EndWithUseCase() =>
+        ArchitectureAssert.Rule(
+            "Use cases must end with 'UseCase'",
+            Types.InAssembly(typeof(IngestPricesUseCase).Assembly)
+                .That().ResideInNamespaceStartingWith("Elementum.Application.Inbound.UseCases").And().AreClasses(),
+            types => types.Should().HaveNameEndingWith("UseCase"));
 
     /// <summary>
     /// Production lock: every public *Controller in Elementum.Api must live in Inbound.Controllers.

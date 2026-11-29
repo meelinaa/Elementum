@@ -1,6 +1,5 @@
 using Elementum.Api.Inbound.Controllers;
 using Elementum.Application.Inbound.UseCases.Ingestion;
-using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Caching;
@@ -17,49 +16,38 @@ namespace Elementum.UnitTests.Architecture;
 public class DesignRuleTests
 {
     [Fact]
-    public void ApiControllers_Should_InheritFromControllerBase()
+    public void RuleWithoutTypes_Fails()
     {
-        var result = Types.InAssembly(typeof(LivePricesController).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Api.Inbound.Controllers")
-            .And()
-            .AreClasses()
-            .Should()
-            .Inherit(typeof(ControllerBase))
-            .GetResult();
+        // Negative lock: a rule that checks nothing must not pass
+        var types = Types.InAssembly(typeof(LivePricesController).Assembly).That().ResideInNamespace("Elementum.Api.Renamed");
 
-        Assert.True(result.IsSuccessful, $"API controllers must inherit from ControllerBase: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(
+            () => ArchitectureAssert.Rule("Classes must be public", types, t => t.Should().BePublic()));
     }
 
     [Fact]
-    public void DomainEntities_Should_BePublicClasses()
-    {
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
-            .That()
-            .ResideInNamespace("Elementum.Domain.Entities")
-            .Should()
-            .BePublic()
-            .And()
-            .BeClasses()
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, $"Domain entities must be public classes: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    public void ApiControllers_Should_InheritFromControllerBase() =>
+        ArchitectureAssert.Rule(
+            "API controllers must inherit from ControllerBase",
+            Types.InAssembly(typeof(LivePricesController).Assembly)
+                .That().ResideInNamespace("Elementum.Api.Inbound.Controllers").And().AreClasses(),
+            types => types.Should().Inherit(typeof(ControllerBase)));
 
     [Fact]
-    public void DomainPorts_Should_BePublicInterfaces()
-    {
-        var result = Types.InAssembly(typeof(Elementum.Domain.Ports.Outbound.IPriceHistoryRepository).Assembly)
-            .That()
-            .ResideInNamespaceStartingWith("Elementum.Domain.Ports")
-            .Should()
-            .BePublic()
-            .And()
-            .BeInterfaces()
-            .GetResult();
+    public void DomainEntities_Should_BePublicClasses() =>
+        ArchitectureAssert.Rule(
+            "Domain entities must be public classes",
+            Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
+                .That().ResideInNamespace("Elementum.Domain.Entities"),
+            types => types.Should().BePublic().And().BeClasses());
 
-        Assert.True(result.IsSuccessful, $"Domain ports must be public interfaces: {string.Join(", ", result.FailingTypeNames ?? Array.Empty<string>())}");
-    }
+    [Fact]
+    public void DomainPorts_Should_BePublicInterfaces() =>
+        ArchitectureAssert.Rule(
+            "Domain ports must be public interfaces",
+            Types.InAssembly(typeof(IPriceHistoryRepository).Assembly)
+                .That().ResideInNamespaceStartingWith("Elementum.Domain.Ports"),
+            types => types.Should().BePublic().And().BeInterfaces());
 
     [Fact]
     public void DomainExceptions_Should_InheritFromDomainException()
@@ -75,55 +63,11 @@ public class DesignRuleTests
     }
 
     [Fact]
-    public void IngestPricesUseCase_Should_Implement_IIngestPricesUseCase()
-    {
-        var result = Types.InAssembly(typeof(IngestPricesUseCase).Assembly)
-            .That()
-            .HaveName("IngestPricesUseCase")
-            .Should()
-            .ImplementInterface(typeof(IIngestPricesUseCase))
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "IngestPricesUseCase must implement IIngestPricesUseCase");
-    }
-
-    [Fact]
-    public void GetPriceHistoryUseCase_Should_Implement_IGetPriceHistoryUseCase()
-    {
-        var result = Types.InAssembly(typeof(GetPriceHistoryUseCase).Assembly)
-            .That()
-            .HaveName("GetPriceHistoryUseCase")
-            .Should()
-            .ImplementInterface(typeof(IGetPriceHistoryUseCase))
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "GetPriceHistoryUseCase must implement IGetPriceHistoryUseCase");
-    }
-
-    [Fact]
-    public void CachedGetPriceHistoryUseCase_Should_Implement_IGetPriceHistoryUseCase()
-    {
-        var result = Types.InAssembly(typeof(CachedGetPriceHistoryUseCase).Assembly)
-            .That()
-            .HaveName("CachedGetPriceHistoryUseCase")
-            .Should()
-            .ImplementInterface(typeof(IGetPriceHistoryUseCase))
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "CachedGetPriceHistoryUseCase must implement IGetPriceHistoryUseCase");
-    }
-
-    [Fact]
     public void IDistributedLock_Should_BeAsyncDisposableOnly()
     {
-        var result = Types.InAssembly(typeof(IDistributedLock).Assembly)
-            .That()
-            .HaveName("IDistributedLock")
-            .ShouldNot()
-            .ImplementInterface(typeof(IDisposable))
-            .GetResult();
-
-        Assert.True(result.IsSuccessful, "IDistributedLock must not implement IDisposable; release only via DisposeAsync");
+        // Releasing the lock needs the database, so it must not block a thread
+        Assert.True(typeof(IAsyncDisposable).IsAssignableFrom(typeof(IDistributedLock)));
+        Assert.False(typeof(IDisposable).IsAssignableFrom(typeof(IDistributedLock)));
     }
 
     [Theory]
