@@ -20,52 +20,28 @@ public static partial class WorkerLogMessages
     public static partial void InitialIngestionStarting(ILogger logger);
 
     [LoggerMessage(
-        EventId = 1003,
-        Level = LogLevel.Information,
-        Message = "Initial startup ingestion completed successfully.")]
-    public static partial void InitialIngestionCompleted(ILogger logger);
-
-    [LoggerMessage(
         EventId = 1004,
         Level = LogLevel.Information,
-        Message = "Worker daemon stopped during initial run.")]
+        Message = "Worker daemon stopped.")]
     public static partial void WorkerDaemonStopped(ILogger logger);
 
     [LoggerMessage(
         EventId = 1005,
-        Level = LogLevel.Error,
-        Message = "Error during initial ingestion on startup. Daemon will continue with scheduled loop.")]
-    public static partial void InitialIngestionFailed(ILogger logger, Exception ex);
+        Level = LogLevel.Warning,
+        Message = "Ingestion failed or was skipped {IncompleteRuns} time(s) in a row. Retrying before the next scheduled run.")]
+    public static partial void RetryScheduled(ILogger logger, int incompleteRuns);
 
     [LoggerMessage(
         EventId = 1006,
         Level = LogLevel.Information,
         Message = "Scheduled ingestion cycle: next run in {DelayMinutes:F1}m ({NextUtc:yyyy-MM-dd HH:mm:ss} UTC).")]
-    public static partial void ScheduledCycleWait(ILogger logger, double delayMinutes, DateTime nextUtc);
+    public static partial void ScheduledCycleWait(ILogger logger, double delayMinutes, DateTimeOffset nextUtc);
 
     [LoggerMessage(
         EventId = 1007,
         Level = LogLevel.Information,
         Message = "Starting scheduled ingestion at {Time:yyyy-MM-dd HH:mm:ss} UTC...")]
-    public static partial void ScheduledIngestionStarting(ILogger logger, DateTime time);
-
-    [LoggerMessage(
-        EventId = 1008,
-        Level = LogLevel.Information,
-        Message = "Worker daemon loop cancelled due to host shutdown.")]
-    public static partial void WorkerDaemonCancelled(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 1009,
-        Level = LogLevel.Error,
-        Message = "Unexpected error in worker execution loop. Retrying in {Minutes} minute...")]
-    public static partial void WorkerLoopError(ILogger logger, double minutes, Exception ex);
-
-    [LoggerMessage(
-        EventId = 1010,
-        Level = LogLevel.Information,
-        Message = "Metals ingestion job cancelled as host is shutting down.")]
-    public static partial void JobCancelledHostShutdown(ILogger logger);
+    public static partial void ScheduledIngestionStarting(ILogger logger, DateTimeOffset time);
 
     [LoggerMessage(
         EventId = 1011,
@@ -84,6 +60,12 @@ public static partial class WorkerLogMessages
         Level = LogLevel.Information,
         Message = "Single-Run ingestion completed successfully.")]
     public static partial void SingleRunCompleted(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 1016,
+        Level = LogLevel.Warning,
+        Message = "Single-Run ingestion skipped, because another instance is already running.")]
+    public static partial void SingleRunSkipped(ILogger logger);
 
     [LoggerMessage(
         EventId = 1014,

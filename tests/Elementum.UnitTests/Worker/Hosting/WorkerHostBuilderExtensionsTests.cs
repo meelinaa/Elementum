@@ -91,6 +91,6 @@ public class WorkerHostBuilderExtensionsTests
         var builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(settings);
         builder.AddWorkerApplicationServices();
-        return builder.Services.BuildServiceProvider();
+        return builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 }
