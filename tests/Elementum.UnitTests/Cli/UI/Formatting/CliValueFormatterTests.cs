@@ -33,16 +33,6 @@ public class CliValueFormatterTests
         Assert.Equal("-1.75 %", CliValueFormatter.FormatPercentWithSign(-1.75m));
     }
 
-    // RIGHT-[B]ICEP: missing values are shown as a dash, without a sign
-    [Fact]
-    public void Format_WhenValueIsMissing_ReturnsDash()
-    {
-        Assert.Equal("—", CliValueFormatter.FormatCurrency(null, "€"));
-        Assert.Equal("—", CliValueFormatter.FormatCurrencyWithSign(null, "€"));
-        Assert.Equal("—", CliValueFormatter.FormatPercent(null));
-        Assert.Equal("—", CliValueFormatter.FormatPercentWithSign(null));
-    }
-
     // [R]IGHT-BICEP: timestamps are shown in the time zone of the computer
     [Fact]
     public void ToLocalTime_UsesTimeZoneOfComputer()

@@ -11,22 +11,22 @@ public sealed record TradingPriceDto
 {
     public string Symbol { get; init; } = string.Empty;
     public string MetalName { get; init; } = string.Empty;
-    public string Exchange { get; init; } = "EDELMETALLE";
-    public string Currency { get; init; } = "EUR";
+    public string Exchange { get; init; } = string.Empty;
+    public string Currency { get; init; } = string.Empty;
     public DateOnly EntryDate { get; init; }
-    public long? ReferenceTimestamp { get; init; }
+    public long ReferenceTimestamp { get; init; }
     public decimal Price { get; init; }
-    public decimal? PrevClosePrice { get; init; }
-    public decimal? OpenPrice { get; init; }
-    public decimal? LowPrice { get; init; }
-    public decimal? HighPrice { get; init; }
-    public decimal? Change { get; init; }
-    public decimal? ChangePercent { get; init; }
-    public decimal? DifferencePrevClose { get; init; }
-    public decimal? VolatilityRange { get; init; }
-    public decimal? VolatilityPercent { get; init; }
-    public string Status { get; init; } = "NEUTRAL";
+    public decimal PrevClosePrice { get; init; }
+    public decimal OpenPrice { get; init; }
+    public decimal LowPrice { get; init; }
+    public decimal HighPrice { get; init; }
+    public decimal Change { get; init; }
+    public decimal ChangePercent { get; init; }
+    public decimal DifferencePrevClose { get; init; }
+    public decimal VolatilityRange { get; init; }
+    public decimal VolatilityPercent { get; init; }
+    public string Status { get; init; } = string.Empty;
 
     /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
-    public decimal? ExchangeRateEurUsd { get; init; }
+    public decimal ExchangeRateEurUsd { get; init; }
 }

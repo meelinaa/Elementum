@@ -40,10 +40,6 @@ public sealed class TradingView : MetalViewBase
             TradingRenderer.GetTitle(metal),
             CliStrings.TradingLoading,
             cancellationToken => _api.GetTradingAnalysisAsync(metal.Symbol, currency, cancellationToken),
-            item => TradingRenderer.Render(
-                item,
-                metal,
-                symbol,
-                item.ReferenceTimestamp is { } timestamp ? _timeProvider.ToLocalTime(timestamp) : null));
+            item => TradingRenderer.Render(item, metal, symbol, _timeProvider.ToLocalTime(item.ReferenceTimestamp)));
     }
 }
