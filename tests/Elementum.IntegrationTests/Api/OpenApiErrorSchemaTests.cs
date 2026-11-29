@@ -48,6 +48,18 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         });
     }
 
+    // [R]IGHT-BICEP: the document has a real title instead of the project name
+    [Fact]
+    public async Task OpenApiDocument_HasTitleVersionAndDescription()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+        var info = document.RootElement.GetProperty("info");
+
+        Assert.Equal("Elementum Precious Metals API", info.GetProperty("title").GetString());
+        Assert.Equal("v1", info.GetProperty("version").GetString());
+        Assert.StartsWith("Live prices, trading indicators and price history", info.GetProperty("description").GetString());
+    }
+
     private static JsonElement Operation(JsonElement paths, string path, string method)
     {
         Assert.True(paths.TryGetProperty(path, out var item), $"OpenAPI paths missing '{path}'.");
