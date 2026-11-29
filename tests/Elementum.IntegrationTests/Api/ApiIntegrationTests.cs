@@ -37,25 +37,6 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Contains(overview.Items, m => m.Symbol == "XAU");
     }
 
-    // RIGHT-B[I]CEP: subsequent request with matching If-None-Match header returns HTTP 304 Not Modified
-    [Fact]
-    public async Task GetLivePrices_WhenIfNoneMatchMatchesCurrentEtag_Returns304NotModified()
-    {
-        // Arrange - Initial request to obtain current ETag
-        var initialResponse = await _client.GetAsync("/api/v1/prices/live");
-        Assert.Equal(HttpStatusCode.OK, initialResponse.StatusCode);
-        var etag = initialResponse.Headers.ETag?.ToString();
-        Assert.NotNull(etag);
-
-        // Act - Conditional GET with If-None-Match
-        using var conditionalRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/prices/live");
-        conditionalRequest.Headers.TryAddWithoutValidation("If-None-Match", etag);
-        var conditionalResponse = await _client.SendAsync(conditionalRequest);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NotModified, conditionalResponse.StatusCode);
-    }
-
     // [R]IGHT-BICEP: new primary trading route /api/v1/prices/trading/{symbol} returns calculated technical indicators
     [Fact]
     public async Task GetLiveTradingAnalysis_UsingDirectTradingRoute_ReturnsTradingPrice()

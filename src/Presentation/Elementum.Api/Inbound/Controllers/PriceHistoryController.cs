@@ -1,4 +1,5 @@
 using System.Globalization;
+using Elementum.Api.Filters;
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
@@ -79,6 +80,7 @@ public class PriceHistoryController : ControllerBase
     /// <param name="query">Currency (EUR if omitted) and date range (last 30 days if omitted, at most 366 days).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     [HttpGet("{symbol}/daily")]
+    [ETag]
     public async Task<ActionResult<DailyCandlesDto>> GetDailyCandles(
         [FromRoute] SymbolRequest symbolRequest,
         [FromQuery] DailyCandlesQueryRequest query,
