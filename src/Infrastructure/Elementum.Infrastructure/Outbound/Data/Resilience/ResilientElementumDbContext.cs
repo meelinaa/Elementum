@@ -48,8 +48,8 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default) =>
         _readRepo.GetDailySummariesAsync(fromDate, toDate, ct);
 
-    public Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default) =>
-        _readRepo.IsDataAlreadyIngestedToday(ct);
+    public Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default) =>
+        _readRepo.GetDaysWithTicksAsync(ct);
 
     // Write Port Delegation
     public Task<int> SavePricesAsync(

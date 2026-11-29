@@ -43,7 +43,7 @@ public class Worker : BackgroundService
     /// <summary>Runs the daemon: executes initial run immediately, then loops according to schedule.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        WorkerLogMessages.DaemonInitialized(_logger, _options.IngestionIntervalMinutes, _options.DailyRollupHour, _options.RetentionDays);
+        WorkerLogMessages.DaemonInitialized(_logger, _options.IngestionIntervalMinutes, _options.DailyRollupHour ?? 0, _options.RetentionDays);
 
         // 1. Initial run immediately on startup
         try

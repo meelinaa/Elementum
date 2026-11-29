@@ -57,7 +57,7 @@ public class PriceHistoryIdempotencyTests
         };
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
-        var entities = payload.ToPriceHistoryEntities(metalsMap, DateOnly.FromDateTime(DateTime.UtcNow));
+        var entities = payload.ToPriceHistoryEntities(metalsMap);
 
         // Act - 1st execution
         await repository.SavePricesAsync(entities);
@@ -80,7 +80,6 @@ public class PriceHistoryIdempotencyTests
         var db = CreateInMemoryDbContext("IdempotencyBoundary_" + Guid.NewGuid());
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
-        var entryDate = DateOnly.FromDateTime(DateTime.UtcNow);
 
         var firstPayload = new EdelmetalleApiResponse
         {
@@ -98,8 +97,8 @@ public class PriceHistoryIdempotencyTests
 
         var secondPayload = firstPayload with { Timestamp = 1723903600 };
 
-        var firstEntities = firstPayload.ToPriceHistoryEntities(metalsMap, entryDate);
-        var secondEntities = secondPayload.ToPriceHistoryEntities(metalsMap, entryDate);
+        var firstEntities = firstPayload.ToPriceHistoryEntities(metalsMap);
+        var secondEntities = secondPayload.ToPriceHistoryEntities(metalsMap);
 
         // Act
         await repository.SavePricesAsync(firstEntities);

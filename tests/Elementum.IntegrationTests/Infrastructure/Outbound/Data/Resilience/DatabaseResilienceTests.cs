@@ -45,6 +45,20 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         Assert.Contains(metals, m => m.Symbol == "XAU");
     }
 
+    // [R]IGHT-BICEP: a query through the Polly decorator hits the real table
+    [Fact]
+    public async Task GetDaysWithTicksAsync_ThroughDecorator_ReturnsPersistedDay()
+    {
+        await using var seed = MySqlTestContext.Create(_connectionString);
+        seed.PriceHistory.Add(CreateTick());
+        await seed.SaveChangesAsync();
+
+        await using var db = MySqlTestContext.Create(_connectionString);
+        var resilient = CreateResilientContext(db);
+
+        Assert.Equal([Day], await resilient.GetDaysWithTicksAsync());
+    }
+
     // RIGHT-BIC[E]P: if the connection breaks while saving, the retry saves everything exactly once. After a commit,
     // only the answer was lost, so the data is already there
     [Theory]

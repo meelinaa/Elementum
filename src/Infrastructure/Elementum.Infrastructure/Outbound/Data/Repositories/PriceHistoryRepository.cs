@@ -80,21 +80,12 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             .ToListAsync(ct);
 
     /// <inheritdoc />
-    public async Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default)
-    {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var totalMetalsCount = await _db.Metals.CountAsync(ct);
-        if (totalMetalsCount == 0)
-            return false;
-
-        var ingestedMetalsCountToday = await _db.PriceHistory
-            .Where(x => x.EntryDate == today)
-            .Select(x => x.MetalId)
+    public async Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default) =>
+        await _db.PriceHistory
+            .Select(p => p.EntryDate)
             .Distinct()
-            .CountAsync(ct);
-
-        return ingestedMetalsCountToday >= totalMetalsCount;
-    }
+            .OrderBy(day => day)
+            .ToListAsync(ct);
 
     /// <inheritdoc />
     public async Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(

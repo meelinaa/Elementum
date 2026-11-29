@@ -9,12 +9,6 @@ namespace Elementum.Domain.Ports.Outbound;
 /// </summary>
 public interface IPriceHistoryReadRepository
 {
-    /// <summary>
-    /// Returns whether every metal in the catalog has at least one <c>price_history</c> row for today (UTC).
-    /// Used by ingestion to skip a redundant fallback fetch when the daily catalog is already complete.
-    /// </summary>
-    Task<bool> IsDataAlreadyIngestedToday(CancellationToken ct = default);
-
     /// <summary>Returns the full metals catalog.</summary>
     Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default);
 
@@ -36,4 +30,7 @@ public interface IPriceHistoryReadRepository
     /// Used by live-price orchestration so Application issues one filtered query instead of per-metal roundtrips.
     /// </summary>
     Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(DateOnly fromDate, DateOnly toDate, CancellationToken ct = default);
+
+    /// <summary>Returns all days that still have ticks, in ascending order.</summary>
+    Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default);
 }

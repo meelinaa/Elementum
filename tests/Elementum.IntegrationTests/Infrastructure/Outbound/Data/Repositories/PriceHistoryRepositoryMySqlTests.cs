@@ -164,6 +164,20 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         }
     }
 
+    // [R]IGHT-BICEP: every day with ticks appears once, in ascending order
+    [Fact]
+    public async Task GetDaysWithTicksAsync_ReturnsDistinctDaysInOrder()
+    {
+        await using var db = MySqlTestContext.Create(_connectionString);
+        db.PriceHistory.AddRange(
+            Tick(2500m, timestamp: 3L),
+            Tick(2400m, timestamp: 1L, day: Day.AddDays(-2)),
+            Tick(2300m, timestamp: 3L, currency: "EUR"));
+        await db.SaveChangesAsync();
+
+        Assert.Equal([Day.AddDays(-2), Day], await CreateRepository(db).GetDaysWithTicksAsync());
+    }
+
     // RIGHT-[B]ICEP: ExecuteDeleteAsync removes only ticks strictly older than the cutoff date
     [Fact]
     public async Task PruneHourlyDataOlderThanAsync_DeletesRowsOlderThanCutoffViaExecuteDelete()
@@ -220,7 +234,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         };
 
         var metalIds = new Dictionary<string, int> { ["XAU"] = 1, ["XAG"] = 2, ["XPT"] = 3, ["XPD"] = 4 };
-        return payload.ToPriceHistoryEntities(metalIds, Day);
+        return payload.ToPriceHistoryEntities(metalIds);
     }
 
     private sealed class QueryCounter : DbCommandInterceptor

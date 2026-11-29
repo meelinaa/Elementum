@@ -69,16 +69,19 @@ public class OptionsValidationTests
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(MetalsApiOptions.BaseUrl)));
     }
 
-    // [R]IGHT-BICEP: Verifies that valid WorkerScheduleOptions passes validation
-    [Fact]
-    public void WorkerScheduleOptions_ValidConfiguration_PassesValidation()
+    // [R]IGHT-BICEP: Verifies that valid WorkerScheduleOptions passes validation, including the limits
+    [Theory]
+    [InlineData(60, 22, 7)]
+    [InlineData(1, 0, 1)]
+    [InlineData(1440, 23, 365)]
+    public void WorkerScheduleOptions_ValidConfiguration_PassesValidation(int interval, int rollupHour, int retentionDays)
     {
         // Arrange
         var options = new WorkerScheduleOptions
         {
-            IngestionIntervalMinutes = 60,
-            DailyRollupHour = 22,
-            RetentionDays = 7
+            IngestionIntervalMinutes = interval,
+            DailyRollupHour = rollupHour,
+            RetentionDays = retentionDays
         };
 
         // Act
@@ -111,11 +114,12 @@ public class OptionsValidationTests
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(WorkerScheduleOptions.IngestionIntervalMinutes)));
     }
 
-    // RIGHT-[B]ICEP: Verifies that out-of-range rollup hour values (outside [0, 23]) fail validation
+    // RIGHT-[B]ICEP: Verifies that a missing rollup hour and values outside [0, 23] fail validation
     [Theory]
+    [InlineData(null)]
     [InlineData(-1)]
     [InlineData(24)]
-    public void WorkerScheduleOptions_InvalidRollupHour_FailsValidation(int invalidHour)
+    public void WorkerScheduleOptions_InvalidRollupHour_FailsValidation(int? invalidHour)
     {
         // Arrange
         var options = new WorkerScheduleOptions

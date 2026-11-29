@@ -22,48 +22,24 @@ public static partial class IngestionLogMessages
     [LoggerMessage(
         EventId = 2003,
         Level = LogLevel.Information,
-        Message = "Saving hourly precious metal quotes (Gold, Silber, Platin, Palladium in USD & EUR)...")]
-    public static partial void SavingHourlyQuotes(ILogger logger);
+        Message = "Saved the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC ({NewTicks} new ticks).")]
+    public static partial void QuoteSaved(ILogger logger, DateTimeOffset quoteTime, int newTicks);
 
     [LoggerMessage(
         EventId = 2004,
-        Level = LogLevel.Information,
-        Message = "Hourly price ingestion completed successfully.")]
-    public static partial void HourlyIngestionSuccess(ILogger logger);
+        Level = LogLevel.Warning,
+        Message = "The upstream quote is from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC. The upstream feed may be frozen.")]
+    public static partial void StaleQuote(ILogger logger, DateTimeOffset quoteTime);
 
     [LoggerMessage(
         EventId = 2005,
-        Level = LogLevel.Information,
-        Message = "Saving {Count} price records from fallback API...")]
-    public static partial void SavingFallbackPrices(ILogger logger, int count);
+        Level = LogLevel.Warning,
+        Message = "Skipped the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC, because the ticks of this day are already deleted.")]
+    public static partial void OutdatedQuoteSkipped(ILogger logger, DateTimeOffset quoteTime);
 
     [LoggerMessage(
         EventId = 2006,
-        Level = LogLevel.Warning,
-        Message = "No price data returned from external metals API.")]
-    public static partial void NoPriceDataReturned(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 2010,
         Level = LogLevel.Information,
-        Message = "Primary upstream payload was empty, but today's metals catalog is already complete. Skipping fallback fetch.")]
-    public static partial void SkippingFallbackCatalogComplete(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 2007,
-        Level = LogLevel.Information,
-        Message = "Aggregating daily {RollupHour}:00 candle summary for {Today}...")]
-    public static partial void AggregatingDailyCandle(ILogger logger, int rollupHour, DateOnly today);
-
-    [LoggerMessage(
-        EventId = 2008,
-        Level = LogLevel.Information,
-        Message = "Pruning hourly raw ticks older than {Threshold} ({RetentionDays}-day retention policy)...")]
-    public static partial void PruningHourlyTicks(ILogger logger, DateTime threshold, int retentionDays);
-
-    [LoggerMessage(
-        EventId = 2009,
-        Level = LogLevel.Information,
-        Message = "Retention cleanup completed: {Count} old hourly records purged.")]
-    public static partial void RetentionCleanupCompleted(ILogger logger, int count);
+        Message = "Daily maintenance completed: recalculated the candles of {DayCount} days and deleted {DeletedTicks} ticks from before {OldestKeptDay:yyyy-MM-dd}.")]
+    public static partial void DailyMaintenanceCompleted(ILogger logger, int dayCount, int deletedTicks, DateOnly oldestKeptDay);
 }
