@@ -1,6 +1,6 @@
 # Elementum — Docker Compose Deployment
 
-Docker Compose stack for **MySQL 8**, **Redis 7**, **Elementum.Api**, and **Elementum.Worker** (background ingestion daemon), with an optional Caddy reverse proxy.
+Docker Compose stack for **MySQL 8.4**, **Redis 7**, **Elementum.Api**, and **Elementum.Worker** (background ingestion daemon), with an optional Caddy reverse proxy.
 
 ---
 
@@ -114,7 +114,7 @@ Any other system that supports OTLP works the same way.
 | **API** | Compose `healthcheck` | `GET /health/live` (process-up; `/health/ready` still checks MySQL) |
 | **Worker** | Compose `healthcheck` | `GET /health/live` (process-up; `GET /health` still runs DB + upstream checks) |
 
-Most images use floating tags (`mysql:8`, `redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:10.0`). Pin by digest when a release must be bit-reproducible.
+MySQL, Prometheus, and Grafana have a fixed version. The integration tests use the same MySQL image. The other images use floating tags (`redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:10.0`). Pin by digest when a release must be bit-reproducible.
 
 ---
 
@@ -143,6 +143,8 @@ docker compose down
 # Stop and delete all data, e.g. to change the database credentials
 docker compose down -v
 ```
+
+The database is in the volume `docker_mysql_data`. Its name starts with the project name in `docker-compose.yml`, so it stays the same even if this folder is renamed.
 
 ### Rebuild After Code Changes
 ```bash

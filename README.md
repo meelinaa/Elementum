@@ -8,7 +8,7 @@
   [![CI/CD Pipeline](https://github.com/meelinaa/Elementum/actions/workflows/ci.yml/badge.svg)](https://github.com/meelinaa/Elementum/actions/workflows/ci.yml)
   ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
   ![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-10.0-512BD4?logo=dotnet)
-  ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
+  ![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
   ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
   [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 </div>
@@ -39,7 +39,7 @@
 >
 > **Solution:** **Elementum** automates periodic background price ingestion, consolidates daily candle data, and exposes real-time market overviews and technical trading indicators through a high-performance REST API and an interactive Terminal UI (CLI) — powered by a shared MySQL database with Polly v8 resilience, HybridCache L1/L2 caching, distributed locking, and IP-based rate limiting.
 
-- **Stack:** .NET 10 (C# 14), ASP.NET Core, MySQL 8, Entity Framework Core, Docker & Docker Compose.
+- **Stack:** .NET 10 (C# 14), ASP.NET Core, MySQL 8.4, Entity Framework Core, Docker & Docker Compose.
 - **Key Capabilities:** Versioned endpoints (`/api/v1`), live market overviews (USD & EUR), real-time technical trading metrics (OHLC, spread, volatility %, bullish/bearish indicators), historical tick queries with `from`/`to` and `skip`/`take`, daily candles for charts, fail-fast configuration validation, Kubernetes-style health probes (`/health/live`, `/health/ready`), and 1-command Docker Compose deployment.
 
 ---
@@ -67,7 +67,7 @@
 - **Architecture:** Hexagonal / Clean Architecture (Ports & Adapters)
 - **API & Security:** ASP.NET Core (REST), OpenAPI, IP-based Rate Limiting (`Microsoft.AspNetCore.RateLimiting`), `ProblemDetails` errors (RFC 9457, formerly RFC 7807), per-request timeouts
 - **Configuration:** Fail-Fast Options Pattern with DataAnnotations validation (`ValidateDataAnnotations().ValidateOnStart()`)
-- **Data & Persistence:** MySQL 8, Entity Framework Core, structured initialization & migrations
+- **Data & Persistence:** MySQL 8.4, Entity Framework Core, structured initialization & migrations
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid` 10.9.0): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
 - **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
 - **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`), and metrics with OpenTelemetry (OTLP). Optional: Prometheus with tested alert rules, and a ready-made Grafana dashboard
@@ -96,7 +96,7 @@ flowchart TB
     end
 
     subgraph Domain["Domain"]
-        ENTITIES["Entities & Aggregates<br/>(Metals, PriceHistory, DailyPriceSummary)"]
+        ENTITIES["Entities & Aggregates<br/>(Metal, PriceHistory, DailyPriceSummary)"]
         VO["Value Objects<br/>(Currency, OhlcCandle)"]
         DS["Domain Services<br/>(TradingAnalysisCalculator)"]
         DOMAIN_PORTS["Outbound Ports<br/>(IPriceHistoryReadRepository,<br/>IPriceHistoryWriteRepository, IDistributedLockProvider)"]
@@ -113,9 +113,10 @@ flowchart TB
     end
 
     subgraph External["External Systems"]
-        MYSQL[("MySQL 8.0 Database<br/>[Normalized Relational Schema]")]
+        MYSQL[("MySQL 8.4 Database<br/>[Normalized Relational Schema]")]
         REDIS[("Redis 7 (Optional)<br/>[Distributed L2 Cache]")]
         EDELMETALLE["External Metals API<br/>(api.edelmetalle.de)"]
+        MONITORING["Prometheus & Grafana (Optional)<br/>[Metrics, Alerts, Dashboard]"]
     end
 
     CLI -->|HTTP GET /api/v1| API
@@ -141,6 +142,8 @@ flowchart TB
     REPO_WRITE --> MYSQL
     LOCK_PROV --> MYSQL
     API_CLIENT --> EDELMETALLE
+    API -.->|Metrics via OTLP| MONITORING
+    WORKER -.->|Metrics via OTLP| MONITORING
 ```
 
 - **Fail-Fast Configuration:** Missing connection strings, invalid URLs, and out-of-range intervals stop the host at startup. The error message names the setting and appears on the console even if no logging is configured.
@@ -162,7 +165,7 @@ flowchart TB
 ```
 Elementum/
 ├── .config/dotnet-tools.json           # Fixed versions of the test tools (Stryker, ReportGenerator)
-├── .github/workflows/                  # CI (build, tests, mutation tests, smoke test, security, Docker) and release pipelines
+├── .github/                            # CI (build, tests, mutation tests, smoke test, security, Docker), releases, Dependabot
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
 │   ├── docker-compose.monitoring.yml   # Optional: Prometheus and Grafana
@@ -192,11 +195,15 @@ Elementum/
 │   └── Elementum.IntegrationTests/     # HTTP (InMemory), MySQL (Testcontainers), and Worker + MySQL + API
 ├── .editorconfig                       # Code style and analyzer rules, checked in every build
 ├── .gitleaks.toml                      # Extra rules for the secret scan in CI
+├── CHANGELOG.md                        # Changes, including breaking changes
+├── CONTRIBUTING.md                     # Setup, guidelines, and checks for contributions
 ├── Directory.Build.props               # Analyzers, warnings as errors (Release), Central Package Management
 ├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs net10 skew documented)
 ├── Elementum.slnx                      # Central .NET solution (solution folders mirror src/ and tests/)
+├── global.json                         # Minimum version of the .NET SDK
 ├── LICENSE                             # MIT
 ├── nuget.config
+├── SECURITY.md                         # Security measures, and how to report a vulnerability
 └── README.md                           # This file
 ```
 
@@ -204,7 +211,7 @@ Elementum/
 
 ## Prerequisites
 
-- **Docker** with Docker Compose (runs MySQL 8 and Redis, optionally also the API and Worker)
+- **Docker** with Docker Compose (runs MySQL 8.4 and Redis, optionally also the API and Worker)
 - **.NET 10 SDK** for options 1 and 3, the CLI, and the tests
 
 ---
@@ -320,6 +327,9 @@ Every build also checks Microsoft's recommended analyzers and the code style rul
 
 ## Related Documentation
 
+- [Changelog](CHANGELOG.md) — All important changes, including breaking changes
+- [Contributing](CONTRIBUTING.md) — Setup, guidelines, and checks for contributions
+- [Security policy](SECURITY.md) — Security measures, and how to report a vulnerability
 - [Architecture Decision Records](docs/adr/README.md) — Why Elementum is built this way, and which alternatives were considered
 - [API-Endpoints.md](docs/api/API-Endpoints.md) — Complete REST API route documentation & DTOs
 - [Elementum.Api README](src/Presentation/Elementum.Api/README.md) — API architecture, rate limiting & hosting
