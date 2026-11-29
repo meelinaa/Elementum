@@ -1,33 +1,25 @@
-using Elementum.Cli.Api;
 using Elementum.Cli.UI.Navigation;
-using Elementum.Cli.UI.Rendering;
-using Elementum.Cli.UI.Views;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elementum.Cli.Hosting;
 
 /// <summary>
-/// Runs the interactive menu loop: initializes <see cref="AppContext"/>, draws the main menu, and delegates keys to <see cref="CliNavigation"/>.
+/// Runs the interactive menu loop: draws the main menu and passes every key to <see cref="CliNavigation"/>.
 /// </summary>
 public static class CliApplicationHost
 {
-    /// <summary>Builds application state from DI and blocks until the user exits.</summary>
-    public static void Run(IServiceProvider services)
+    /// <summary>Blocks until the user exits.</summary>
+    public static void Run(IServiceProvider services) => Run(services, () => Console.ReadKey(intercept: true));
+
+    internal static void Run(IServiceProvider services, Func<ConsoleKeyInfo> readKey)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        var app = new AppContext
-        {
-            Api = services.GetRequiredService<IHttpCall>(),
-            Views = services.GetRequiredService<ViewRegistry>()
-        };
-        app.InitializeMenuItems();
-        AppContext.Current = app;
+        var navigation = services.GetRequiredService<CliNavigation>();
+        navigation.ShowMenu();
 
-        CliNavigation.EnsureValidStartIndex();
-        MenuRenderer.RenderMenu();
-
-        while (app.Running)
-            CliNavigation.HandleInput();
+        // Views load their data in the background, so the user can go back or exit at any time.
+        while (navigation.Running)
+            _ = navigation.HandleKeyAsync(readKey());
     }
 }

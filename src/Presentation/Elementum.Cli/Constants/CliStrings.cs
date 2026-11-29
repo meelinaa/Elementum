@@ -1,26 +1,17 @@
-using Elementum.Cli.Enums;
-
 namespace Elementum.Cli.Constants;
 
 /// <summary>Central place for CLI UI strings.</summary>
 public static class CliStrings
 {
-    private static string MenuLine(string title, string description) =>
-        title.PadRight(CliConstants.MenuMainTitleColumnWidth) + " - " + description;
-
-    /// <summary>Left segment of main menu lines; same labels as <see cref="MenuLine"/> titles.</summary>
-    private static string MenuTitlePrefix(DetailView view) => view switch
-    {
-        DetailView.Dashboard => "DASHBOARD",
-        DetailView.TradingView => "TRADING",
-        DetailView.History => "HISTORY",
-        DetailView.Info => "INFO",
-        _ => ""
-    };
+    // --- Start ---
+    public const string KeyboardRequired =
+        "The Elementum CLI needs a terminal with a keyboard, but its input is redirected. "
+        + "In Git Bash, put 'winpty' in front of the command.";
 
     // --- Footer & navigation ---
     public const string LastUpdateFromPrefix = "Last update from:";
     public const string FooterBackToMenu = "[ESC/←] Back to menu";
+    public const string FooterToggleCurrency = "[C] Toggle Currency (EUR/USD)";
     public const string FooterReloadHint = "[R] Reload data";
     public const string PressToSelectEscBack = "Press 1–4 to select. [ESC/←] Back to menu.";
     public const string PressToSelectHistoryEscBack = "Press 1–4 to select. [ESC] Back to metal selection.";
@@ -28,42 +19,43 @@ public static class CliStrings
     // --- Main menu ---
     public const string MenuTitle = "ELEMENTUM - METALS DASHBOARD";
     public const string MenuNavigateHint = "[↑/↓] Navigate | [Enter/→] Select | [ESC] Exit";
-    public const string MenuFooterHint = "Arrow keys + Enter to navigate";
-    public static string MenuItemDashboard => MenuLine(MenuTitlePrefix(DetailView.Dashboard), "Market overview: all metals, price & % change");
-    public static string MenuItemTrading => MenuLine(MenuTitlePrefix(DetailView.TradingView), "High/low, open, change, comparison & volatility");
-    public static string MenuItemHistory => MenuLine(MenuTitlePrefix(DetailView.History), "Sparkline (Chp) & price bars by period");
-    public static string MenuItemInfo => MenuLine(MenuTitlePrefix(DetailView.Info), "API info, daemon schedule & live quotes");
-    public static string MenuItemExit => MenuLine("EXIT", "Close the application");
+    public const string MenuFooterHint = "Arrow keys + Enter, or the key in brackets";
+    public const string MenuDashboardDescription = "Market overview: all metals, price & % change";
+    public const string MenuTradingDescription = "High/low, open, change, comparison & volatility";
+    public const string MenuHistoryDescription = "Price charts by day, week, month & year";
+    public const string MenuInfoDescription = "About Elementum, API address & log files";
+    public const string MenuExitDescription = "Close the application";
+
+    // --- Errors ---
+    public const string UnexpectedErrorMessage = "An unexpected error occurred. Please try again.";
+    public const string ErrorDetailsPrefix = "Details are in the log files:";
 
     // --- Metal selection ---
     public const string MetalSelectionHeader = "SELECT METAL";
-
-    /// <summary>Header for the metal picker: <c>SELECT METAL - TRADING</c>.</summary>
-    public static string GetMetalSelectionHeaderTitle(DetailView? detailView)
-    {
-        if (detailView is null)
-            return MetalSelectionHeader;
-        if (detailView is not (DetailView.TradingView or DetailView.History))
-            return MetalSelectionHeader;
-        return MetalSelectionHeader + " - " + MenuTitlePrefix(detailView.Value);
-    }
     public const string MetalSelectionQuestion = "Which metal should data be displayed for?";
-    public const string MetalSelectionOptions = "    [1] Gold      [2] Silver    [3] Platinum  [4] Palladium";
-
-    // --- History view ---
-    public const string HistoryHeaderPrefix = "HISTORY — ";
-    public const string HistorySelectViewTitle = "Select view";
-    public const string HistoryOptionDaily = "  │  [1] Daily       — 1 day (hourly progression)                    │";
-    public const string HistoryOptionWeekly = "  │  [2] Weekly      — 7 days (morning, midday, evening per day)     │";
-    public const string HistoryOptionMonthly = "  │  [3] Monthly     — 30 days (daily close values)                  │";
-    public const string HistoryOptionYearly = "  │  [4] Yearly      — 12 months (monthly average)                   │";
-    public const string HistoryPeriodBoxBottom = "  └──────────────────────────────────────────────────────────────────┘";
-    public const string HistoryNoDataMessage = "No history data available for this metal.";
-    public const string HistoryNoDataTip = "Tip: Start the daemon worker to collect hourly prices and daily candles.";
-    public const string HistorySparklineSectionTitle = "Sparkline — {0} (Chp)";
-    public const string HistoryPriceDevelopmentSectionTitle = "Price development ({0})";
-    public const string HistoryEntriesSummary = "  Entries: {0} ({1})  ·  From {2:dd.MM.yyyy} to {3:dd.MM.yyyy}";
 
     // --- Dashboard ---
     public const string DashboardTitle = "CURRENT MARKET OVERVIEW";
+    public const string DashboardLoading = "Loading live market data…";
+    public const string NoMetalsFound = "No metals found.";
+
+    // --- Trading ---
+    public const string TradingTitle = "TRADING & DAILY ANALYSIS";
+    public const string TradingLoading = "Loading daily trading data…";
+
+    // --- History view ---
+    public const string HistoryTitle = "HISTORY";
+    public const string HistoryLoading = "Loading prices…";
+    public const string HistorySelectViewTitle = "Select view";
+    public const string HistoryDailyDescription = "24 hours (last price of every hour)";
+    public const string HistoryWeeklyDescription = "7 days (morning, midday, evening per day)";
+    public const string HistoryMonthlyDescription = "30 days (daily close)";
+    public const string HistoryYearlyDescription = "12 months (average daily close)";
+    public const string HistoryNoDataMessage = "There are no saved prices for this period.";
+    public const string HistoryNoDataTip = "Tip: Start the Worker. It saves prices and creates daily candles.";
+    public const string HistorySparklineSectionTitle = "Sparkline";
+    public const string HistoryPriceDevelopmentSectionTitle = "Price development";
+
+    // --- Info view ---
+    public const string InfoTitle = "INFO — SYSTEM ARCHITECTURE & FEATURES";
 }

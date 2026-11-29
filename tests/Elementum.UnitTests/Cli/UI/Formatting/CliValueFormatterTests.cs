@@ -1,92 +1,60 @@
-using System.Globalization;
 using Elementum.Cli.UI.Formatting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Cli.UI.Formatting;
 
 public class CliValueFormatterTests
 {
-    // RIGHT-[B]ICEP: Verifies that null currency inputs return standard placeholder dash
-    [Fact]
-    public void FormatCurrency_WithNull_ReturnsDash()
+    // [R]IGHT-BICEP: all values use the number format of the computer
+    [Theory]
+    [InlineData("en-US", "1,234.50", "1,234.50 €", "+1,234.50 €", "1,234.50 %", "+1,234.50 %")]
+    [InlineData("de-DE", "1.234,50", "1.234,50 €", "+1.234,50 €", "1.234,50 %", "+1.234,50 %")]
+    public void Format_UsesNumberFormatOfCulture(
+        string culture, string price, string currency, string signedCurrency, string percent, string signedPercent)
     {
-        // Arrange & Act & Assert
-        Assert.Equal("—", CliValueFormatter.FormatCurrency(null));
+        using var _ = new CultureScope(culture);
+
+        Assert.Equal(price, CliValueFormatter.FormatPrice(1234.5m));
+        Assert.Equal(currency, CliValueFormatter.FormatCurrency(1234.5m, "€"));
+        Assert.Equal(signedCurrency, CliValueFormatter.FormatCurrencyWithSign(1234.5m, "€"));
+        Assert.Equal(percent, CliValueFormatter.FormatPercent(1234.5m));
+        Assert.Equal(signedPercent, CliValueFormatter.FormatPercentWithSign(1234.5m));
+    }
+
+    // RIGHT-[B]ICEP: 0 counts as positive. Negative values have their own sign
+    [Fact]
+    public void FormatWithSign_HandlesZeroAndNegativeValues()
+    {
+        using var _ = new CultureScope("en-US");
+
+        Assert.Equal("+0.00 $", CliValueFormatter.FormatCurrencyWithSign(0m, "$"));
+        Assert.Equal("-50.25 $", CliValueFormatter.FormatCurrencyWithSign(-50.25m, "$"));
+        Assert.Equal("+0.00 %", CliValueFormatter.FormatPercentWithSign(0m));
+        Assert.Equal("-1.75 %", CliValueFormatter.FormatPercentWithSign(-1.75m));
+    }
+
+    // RIGHT-[B]ICEP: missing values are shown as a dash, without a sign
+    [Fact]
+    public void Format_WhenValueIsMissing_ReturnsDash()
+    {
         Assert.Equal("—", CliValueFormatter.FormatCurrency(null, "€"));
-    }
-
-    // [R]IGHT-BICEP: Verifies that decimal numbers are formatted with accurate decimals and currency symbols
-    [Fact]
-    public void FormatCurrency_WithValue_ReturnsFormattedString()
-    {
-        // Arrange
-        decimal val = 2500.50m;
-        var expectedUsd = val.ToString("N2") + " $";
-        var expectedEur = val.ToString("N2") + " €";
-
-        // Act & Assert
-        Assert.Equal(expectedUsd, CliValueFormatter.FormatCurrency(val));
-        Assert.Equal(expectedEur, CliValueFormatter.FormatCurrency(val, "€"));
-    }
-
-    // RIGHT-[B]ICEP: Verifies that null percentage inputs return standard placeholder dash
-    [Fact]
-    public void FormatPercent_WithNull_ReturnsDash()
-    {
-        // Arrange & Act & Assert
+        Assert.Equal("—", CliValueFormatter.FormatCurrencyWithSign(null, "€"));
         Assert.Equal("—", CliValueFormatter.FormatPercent(null));
+        Assert.Equal("—", CliValueFormatter.FormatPercentWithSign(null));
     }
 
-    // [R]IGHT-BICEP: Verifies that positive percentage inputs include explicit '+' prefix
+    // [R]IGHT-BICEP: timestamps are shown in the time zone of the computer
     [Fact]
-    public void FormatPercent_WithPositiveValue_IncludesPlusSign()
+    public void ToLocalTime_UsesTimeZoneOfComputer()
     {
         // Arrange
-        decimal pos = 2.45m;
-        decimal zero = 0m;
+        var clock = new FakeTimeProvider();
+        clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"));
 
-        // Act & Assert
-        Assert.Equal("+" + pos.ToString("0.##") + " %", CliValueFormatter.FormatPercent(pos));
-        Assert.Equal("+" + zero.ToString("0.##") + " %", CliValueFormatter.FormatPercent(zero));
-    }
+        // Act
+        var local = clock.ToLocalTime(new DateTimeOffset(2026, 8, 17, 23, 30, 0, TimeSpan.Zero).ToUnixTimeSeconds());
 
-    // [R]IGHT-BICEP: Verifies that negative percentage inputs include '-' prefix
-    [Fact]
-    public void FormatPercent_WithNegativeValue_IncludesMinusSign()
-    {
-        // Arrange
-        decimal neg = -1.75m;
-
-        // Act & Assert
-        Assert.Equal(neg.ToString("0.##") + " %", CliValueFormatter.FormatPercent(neg));
-    }
-
-    // RIGHT-[B]ICEP: Verifies that null values for signed currency format return standard placeholder dash
-    [Fact]
-    public void FormatCurrencyWithSign_WithNull_ReturnsDash()
-    {
-        // Arrange & Act & Assert
-        Assert.Equal("—", CliValueFormatter.FormatCurrencyWithSign(null));
-    }
-
-    // [R]IGHT-BICEP: Verifies that positive amounts formatted with sign include '+' prefix
-    [Fact]
-    public void FormatCurrencyWithSign_WithPositiveValue_IncludesPlusSign()
-    {
-        // Arrange
-        decimal pos = 150.00m;
-
-        // Act & Assert
-        Assert.Equal("+" + pos.ToString("N2") + " $", CliValueFormatter.FormatCurrencyWithSign(pos));
-    }
-
-    // [R]IGHT-BICEP: Verifies that negative amounts formatted with sign include '-' prefix
-    [Fact]
-    public void FormatCurrencyWithSign_WithNegativeValue_IncludesMinusSign()
-    {
-        // Arrange
-        decimal neg = -50.25m;
-
-        // Act & Assert
-        Assert.Equal(neg.ToString("N2") + " $", CliValueFormatter.FormatCurrencyWithSign(neg));
+        // Assert
+        Assert.Equal(new DateTime(2026, 8, 18, 1, 30, 0), local);
     }
 }

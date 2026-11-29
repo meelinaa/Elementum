@@ -1,30 +1,30 @@
-using Elementum.Cli.UI.Input;
+using Elementum.Cli.Config;
 using Elementum.Cli.UI.Rendering;
 using Elementum.Cli.UI.Views.Abstractions;
 
 namespace Elementum.Cli.UI.Views;
 
 /// <summary>
-/// Detail view displaying static system architecture, functionality guide, and project composition.
+/// Displays what Elementum is, and which API and log files this CLI uses.
 /// </summary>
-public class InfoView : IDetailView
+public sealed class InfoView : IDetailView
 {
-    /// <summary>
-    /// Renders the informational overview screen containing architecture, features, and project layers.
-    /// </summary>
-    /// <returns>A completed task representing the asynchronous render operation.</returns>
-    public Task RenderAsync()
+    private readonly CliSettings _settings;
+    private readonly Screen _screen;
+
+    public InfoView(CliSettings settings, Screen screen)
     {
-        InfoRenderer.RenderInfo();
-        return Task.CompletedTask;
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(screen);
+
+        _settings = settings;
+        _screen = screen;
     }
 
-    /// <summary>
-    /// Processes keyboard input when viewing the Info screen (e.g. Escape/Arrow navigation).
-    /// </summary>
-    /// <param name="key">The key pressed by the user.</param>
-    public void HandleInput(ConsoleKeyInfo key)
+    /// <inheritdoc />
+    public Task ShowAsync()
     {
-        HandleInputHelper.HandleInput(key);
+        _screen.Show(() => InfoRenderer.Render(_settings));
+        return Task.CompletedTask;
     }
 }

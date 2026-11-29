@@ -1,73 +1,90 @@
 using Elementum.Cli.Constants;
+using Elementum.Cli.Models;
+using Elementum.Cli.UI.Navigation;
+using Elementum.Cli.UI.Output;
 
 namespace Elementum.Cli.UI.Rendering;
 
 /// <summary>
-/// Handles rendering and updating the main CLI navigation menu.
+/// Draws the main menu. When the selection changes, it usually only redraws two lines, so the menu does not flicker.
 /// </summary>
 public static class MenuRenderer
 {
-    /// <summary>Clears the console and draws the main menu (title, hint, all menu items with selection).</summary>
-    public static void RenderMenu()
+    /// <summary>Number of lines below the last entry.</summary>
+    private const int FooterLines = 4;
+
+    /// <summary>Draws the whole menu (title, hint, all entries with the selection). The cursor stays below it.</summary>
+    public static void Render(MainMenu menu)
     {
-        var app = AppContext.Current!;
-        Console.Clear();
-        app.RowMap.Clear();
-
-        Console.WriteLine("=================================================================================");
-        int titlePadding = Math.Max(0, (81 - CliStrings.MenuTitle.Length) / 2);
-        Console.WriteLine(new string(' ', titlePadding) + CliStrings.MenuTitle);
-        Console.WriteLine("=================================================================================");
+        Console.WriteLine(new string('=', CliConstants.MenuWidth));
+        Console.WriteLine(Center(CliStrings.MenuTitle));
+        Console.WriteLine(new string('=', CliConstants.MenuWidth));
         Console.WriteLine();
-        int hintPadding = Math.Max(0, (81 - CliStrings.MenuNavigateHint.Length) / 2);
-        Console.WriteLine(new string(' ', hintPadding) + CliStrings.MenuNavigateHint);
+        Console.WriteLine(Center(CliStrings.MenuNavigateHint));
         Console.WriteLine();
 
-        for (int i = 0; i < app.MenuItems.Count; i++)
+        for (var index = 0; index < menu.Items.Count; index++)
         {
-            if (!app.MenuItems[i].Selectable && string.IsNullOrWhiteSpace(app.MenuItems[i].Text))
-            {
+            if (menu.Items[index].StartsGroup)
                 Console.WriteLine();
-                continue;
-            }
 
-            app.RowMap[i] = Console.CursorTop;
-            DrawMenuItem(i, i == app.SelectedIndex);
+            DrawItem(menu.Items[index], index == menu.SelectedIndex);
             Console.WriteLine();
         }
 
+        // FooterLines
         Console.WriteLine();
-        Console.WriteLine("---------------------------------------------------------------------------------");
-        Console.WriteLine("                        " + CliStrings.MenuFooterHint + "                             ");
-        Console.WriteLine("=================================================================================");
+        Console.WriteLine(new string('-', CliConstants.MenuWidth));
+        Console.WriteLine(Center(CliStrings.MenuFooterHint));
+        Console.WriteLine(new string('=', CliConstants.MenuWidth));
     }
 
-    /// <summary>Redraws a single menu item at the stored row; highlights with arrow when selected.</summary>
-    public static void DrawMenuItem(int index, bool selected)
+    /// <summary>Draws the previous and the new selection.</summary>
+    public static void UpdateSelection(MainMenu menu, int previousIndex)
     {
-        var app = AppContext.Current!;
-        if (!app.RowMap.ContainsKey(index))
+        // Without a real console, there is no cursor.
+        if (Console.IsOutputRedirected)
             return;
 
-        Console.SetCursorPosition(0, app.RowMap[index]);
-        Console.Write(new string(' ', Console.WindowWidth));
-        Console.SetCursorPosition(0, app.RowMap[index]);
-
-        if (!app.MenuItems[index].Selectable)
+        var cursorRow = Console.CursorTop;
+        if (Console.WindowWidth < CliConstants.MenuWidth || cursorRow < GetLinesAboveCursor(menu, 0))
         {
-            Console.Write("   " + app.MenuItems[index].Text);
+            // The window is too small: the lines are wrapped, or the first entries are no longer visible.
+            CliOutputHelper.SafeClear();
+            Render(menu);
             return;
         }
 
+        foreach (var index in (int[])[previousIndex, menu.SelectedIndex])
+        {
+            Console.SetCursorPosition(0, cursorRow - GetLinesAboveCursor(menu, index));
+            DrawItem(menu.Items[index], index == menu.SelectedIndex);
+        }
+
+        Console.SetCursorPosition(0, cursorRow);
+    }
+
+    /// <summary>
+    /// Returns the distance between an entry and the cursor below the menu. Unlike a fixed row, it stays the same when
+    /// a smaller window moves the menu up.
+    /// </summary>
+    internal static int GetLinesAboveCursor(MainMenu menu, int index) =>
+        FooterLines + 1 + menu.Items.Skip(index + 1).Sum(item => item.StartsGroup ? 2 : 1);
+
+    private static void DrawItem(MenuItem item, bool selected)
+    {
+        var text = $"[{item.Key}] {item.Title.PadRight(CliConstants.MenuMainTitleColumnWidth)} - {item.Description}";
         if (selected)
         {
             Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.Write(" ▶ " + app.MenuItems[index].Text);
+            Console.Write($" ▶ {text}");
             Console.ResetColor();
         }
         else
         {
-            Console.Write("   " + app.MenuItems[index].Text);
+            Console.Write($"   {text}");
         }
     }
+
+    private static string Center(string text) => new string(' ', (CliConstants.MenuWidth - text.Length) / 2) + text;
 }

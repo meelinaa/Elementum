@@ -1,21 +1,24 @@
 using Elementum.Cli.Exceptions;
-using Elementum.Cli.Logging;
 using Microsoft.Extensions.Configuration;
 
 namespace Elementum.Cli.Config;
 
 /// <summary>
-/// CLI configuration. Base URL: env ELEMENTUM_API_BASEURL overrides appsettings.json.
+/// Reads the API base URL. The environment variable ELEMENTUM_API_BASEURL overrides appsettings.json.
 /// Fail-fast: Throws <see cref="CliConfigurationException"/> if the URL is missing or invalid.
 /// </summary>
 public static class CliConfig
 {
     private const string EnvApiBaseUrl = "ELEMENTUM_API_BASEURL";
 
-    private static readonly Lazy<string> _baseUrl = new(LoadBaseUrl);
-
-    /// <summary>API base URL for HTTP calls. Set ELEMENTUM_API_BASEURL to override.</summary>
-    public static string ApiBaseUrl => _baseUrl.Value;
+    /// <summary>Reads the API base URL from the environment or from the settings files in this folder.</summary>
+    /// <exception cref="CliConfigurationException">The URL is missing or invalid, or a settings file is damaged.</exception>
+    public static Uri LoadApiBaseUrl(string settingsFolder)
+    {
+        var fromEnv = Environment.GetEnvironmentVariable(EnvApiBaseUrl);
+        var fromFile = string.IsNullOrWhiteSpace(fromEnv) ? ReadSettingsFiles(settingsFolder) : null;
+        return new Uri(ResolveApiBaseUrl(fromEnv, fromFile));
+    }
 
     /// <summary>Trims the URL and ensures it ends with a single trailing slash.</summary>
     public static string NormalizeBaseUrl(string baseUrl)
@@ -35,32 +38,20 @@ public static class CliConfig
         return baseUrl;
     }
 
-    private static string LoadBaseUrl()
+    internal static string? ReadSettingsFiles(string folder)
     {
-        var fromEnv = Environment.GetEnvironmentVariable(EnvApiBaseUrl);
-        if (!string.IsNullOrWhiteSpace(fromEnv))
-        {
-            return ResolveApiBaseUrl(fromEnv, fromFile: null);
-        }
-
-        string? fromFile = null;
         try
         {
-            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            var config = new ConfigurationBuilder()
-                .SetBasePath(baseDir)
+            return new ConfigurationBuilder()
+                .SetBasePath(folder)
                 .AddJsonFile("appsettings.json", optional: true)
                 .AddJsonFile("appsettings.Development.json", optional: true)
                 .AddEnvironmentVariables()
-                .Build();
-            fromFile = config["ApiBaseUrl"];
+                .Build()["ApiBaseUrl"];
         }
-        catch (Exception ex)
+        catch (InvalidDataException ex)
         {
-            CliLogMessages.ConfigLoadFailed(CliLogging.GetLogger(nameof(CliConfig)), ex);
-            throw;
+            throw CliConfigurationException.InvalidSettingsFile(ex);
         }
-
-        return ResolveApiBaseUrl(fromEnv, fromFile);
     }
 }

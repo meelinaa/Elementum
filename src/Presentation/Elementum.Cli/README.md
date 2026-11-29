@@ -32,7 +32,7 @@ No configuration is needed if the API runs on this computer on port 5093.
 
 The default uses `127.0.0.1` because Docker Compose publishes the API only on this address. On Windows, every new connection via `localhost` would take about 2 seconds.
 
-If the URL is missing or is not an `http(s)` URL, the CLI shows a short message (`CliConfigurationException`) and exits with code 1.
+If the URL is missing or is not an `http(s)` URL, or if a settings file is damaged, the CLI shows a short message (`CliConfigurationException`) and exits with code 1. It also exits with code 1 if there is no keyboard because its input is redirected. In Git Bash, start it with `winpty dotnet run …`.
 
 ---
 
@@ -40,11 +40,38 @@ If the URL is missing or is not an `http(s)` URL, the CLI shows a short message 
 
 | Menu Item | Description |
 |-----------|-------------|
-| **Dashboard** | Current prices in USD and EUR and the change in percent for all four metals. |
+| **Dashboard** | Current prices of all four metals in USD and EUR, and the change in percent in the selected currency. |
 | **Trading** | Open, high, low, previous close, change, daily range in percent, and a bullish/bearish status for one metal. |
-| **History** | Sparkline and price bars for one metal: daily, weekly, monthly, or yearly. The Worker keeps price ticks for 7 days by default, so the longer views only show these days. |
-| **Info** | Short description of the project and the supported metals. |
+| **History** | Sparkline, change in percent, and price bars for one metal (see below). |
+| **Info** | Short description of the project, and the API address and log folder of this CLI. |
 | **Exit** | Closes the application. |
+
+**History:**
+
+| Period | Shows | Source |
+|--------|-------|--------|
+| **Daily** | Last price of each of the last 24 hours | Ticks |
+| **Weekly** | Last price in the morning (until 11:00), at midday (until 17:00), and in the evening of 7 days, in local time | Ticks |
+| **Monthly** | Close of each of the last 30 days | Daily candles |
+| **Yearly** | Average close of each of the last 12 months | Daily candles |
+
+The short periods end with the newest saved tick. The Worker deletes ticks after 7 days by default. It keeps the daily candles, so the long periods are complete.
+
+---
+
+## Errors & Log Files
+
+If a request fails, the view says why, for example that the API is not running. `R` tries again. Data is loaded in the background: if you leave a view while it is loading, the request is cancelled.
+
+Details are written to a log file, because messages on the console would end up in the middle of a view. The **Info** view shows the folder:
+
+| System | Folder |
+|--------|--------|
+| Windows | `%LOCALAPPDATA%\Elementum\logs` |
+| Linux | `~/.local/share/Elementum/logs` |
+| macOS | `~/Library/Application Support/Elementum/logs` |
+
+There is one file per day. Files are deleted after 7 days.
 
 ---
 
@@ -54,6 +81,7 @@ If the URL is missing or is not an `http(s)` URL, the CLI shows a short message 
 |-----|--------|
 | `↑` / `↓` | Move the selection in the main menu |
 | `Enter` / `→` | Open the selected view |
+| `D` `T` `H` `I` `X` | Open the view with this key in the main menu, or exit |
 | `1`–`4` | Select a metal (Trading, History) or a period (History) |
 | `C` | Switch the currency between EUR and USD in a view |
 | `R` | Reload the current view from the API |

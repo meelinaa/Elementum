@@ -1,124 +1,126 @@
-using Elementum.Cli.Constants;
-using Elementum.Cli.Enums;
+using Elementum.Cli.Api;
+using Elementum.Cli.Models;
+using Elementum.Cli.UI.Input;
 using Elementum.Cli.UI.Rendering;
-using Elementum.Cli.UI.Views;
+using Elementum.Cli.UI.Views.Abstractions;
 
 namespace Elementum.Cli.UI.Navigation;
 
 /// <summary>
-/// Handles keyboard input and view navigation for the CLI: menu navigation (↑/↓/Enter/ESC)
-/// and delegation to the active detail view.
+/// Handles all keys: selection in the main menu, keys that every view supports, and the keys of the open view.
 /// </summary>
-public static class CliNavigation
+public sealed class CliNavigation
 {
-    /// <summary>Reads one key and either updates menu selection, opens a page, exits, or forwards to the current view.</summary>
-    public static void HandleInput()
+    private readonly MainMenu _menu;
+    private readonly Screen _screen;
+    private readonly IElementumApiClient _api;
+    private readonly CurrencySelection _currency;
+
+    /// <summary>The open view, or null if the main menu is visible.</summary>
+    private IDetailView? _view;
+
+    public CliNavigation(
+        MainMenu menu,
+        Screen screen,
+        IElementumApiClient api,
+        CurrencySelection currency)
     {
-        var app = AppContext.Current!;
-        var key = Console.ReadKey(true);
+        ArgumentNullException.ThrowIfNull(menu);
+        ArgumentNullException.ThrowIfNull(screen);
+        ArgumentNullException.ThrowIfNull(api);
+        ArgumentNullException.ThrowIfNull(currency);
 
-        if (app.State == AppState.Menu)
+        _menu = menu;
+        _screen = screen;
+        _api = api;
+        _currency = currency;
+    }
+
+    /// <summary>False after the user has chosen to exit.</summary>
+    public bool Running { get; private set; } = true;
+
+    /// <summary>Closes the open view and shows the main menu.</summary>
+    public void ShowMenu()
+    {
+        _view = null;
+        _screen.Show(() => MenuRenderer.Render(_menu));
+    }
+
+    /// <summary>
+    /// Handles one key. If the key opens or reloads a view, the returned task ends when its data is visible.
+    /// The task never fails.
+    /// </summary>
+    public Task HandleKeyAsync(ConsoleKeyInfo key) =>
+        _view is null ? HandleMenuKeyAsync(key) : HandleViewKeyAsync(_view, key);
+
+    private Task HandleMenuKeyAsync(ConsoleKeyInfo key)
+    {
+        switch (key.Key)
         {
-            int previousIndex = app.SelectedIndex;
+            case ConsoleKey.UpArrow:
+                MoveSelection(-1);
+                return Task.CompletedTask;
 
-            switch (key.Key)
-            {
-                case ConsoleKey.UpArrow:
-                    MoveUp();
-                    break;
+            case ConsoleKey.DownArrow:
+                MoveSelection(1);
+                return Task.CompletedTask;
 
-                case ConsoleKey.DownArrow:
-                    MoveDown();
-                    break;
+            case ConsoleKey.Enter:
+            case ConsoleKey.RightArrow:
+                return OpenSelectedItemAsync();
 
-                case ConsoleKey.Enter:
-                case ConsoleKey.RightArrow:
-                    OpenSelectedPage();
-                    return;
+            case ConsoleKey.Escape:
+                Running = false;
+                return Task.CompletedTask;
 
-                case ConsoleKey.Escape:
-                    app.Running = false;
-                    return;
-            }
-
-            if (previousIndex != app.SelectedIndex)
-            {
-                MenuRenderer.DrawMenuItem(previousIndex, false);
-                MenuRenderer.DrawMenuItem(app.SelectedIndex, true);
-            }
-        }
-        else if (app.State == AppState.Detail && app.CurrentDetailView.HasValue)
-        {
-            var view = app.Views.Get(app.CurrentDetailView.Value);
-            if (key.Key == ConsoleKey.R)
-            {
-                app.Api.ClearCache();
-                _ = view.RenderAsync();
-                return;
-            }
-            if (key.Key == ConsoleKey.C)
-            {
-                app.ToggleCurrency();
-                app.Api.ClearCache();
-                _ = view.RenderAsync();
-                return;
-            }
-            view.HandleInput(key);
+            default:
+                return _menu.TrySelect(key.KeyChar) ? OpenSelectedItemAsync() : Task.CompletedTask;
         }
     }
 
-    /// <summary>Opens the currently selected menu item (updates app state and triggers async render).</summary>
-    public static void OpenSelectedPage()
+    private Task HandleViewKeyAsync(IDetailView view, ConsoleKeyInfo key)
     {
-        var app = AppContext.Current!;
-        var item = app.MenuItems[app.SelectedIndex];
-        if (item.View == null || item.Text == CliStrings.MenuItemExit)
+        if (KeyInput.IsBack(key))
         {
-            app.Running = false;
-            return;
+            if (view.GoBack())
+                return view.ShowAsync();
+
+            ShowMenu();
+            return Task.CompletedTask;
         }
 
-        app.State = AppState.Detail;
-        app.CurrentDetailView = item.View;
-        if (ViewRegistry.RequiresMetalSelection(item.View!.Value))
-            app.CurrentSelectedMetal = null;
-        var view = app.Views.Get(item.View.Value);
-        _ = view.RenderAsync();
+        switch (key.Key)
+        {
+            case ConsoleKey.R:
+                _api.ClearCache();
+                return view.ShowAsync();
+
+            case ConsoleKey.C:
+                _currency.Toggle();
+                return view.ShowAsync();
+
+            default:
+                return view.HandleKey(key) ? view.ShowAsync() : Task.CompletedTask;
+        }
     }
 
-    /// <summary>Moves the menu selection up (wraps to bottom if at top); skips non-selectable items.</summary>
-    public static void MoveUp()
+    private void MoveSelection(int step)
     {
-        var app = AppContext.Current!;
-        do
-        {
-            app.SelectedIndex--;
-            if (app.SelectedIndex < 0)
-                app.SelectedIndex = app.MenuItems.Count - 1;
-        }
-        while (!app.MenuItems[app.SelectedIndex].Selectable);
+        var previousIndex = _menu.SelectedIndex;
+        _menu.Move(step);
+        _screen.Update(() => MenuRenderer.UpdateSelection(_menu, previousIndex));
     }
 
-    /// <summary>Moves the menu selection down (wraps to top if at bottom); skips non-selectable items.</summary>
-    public static void MoveDown()
+    private Task OpenSelectedItemAsync()
     {
-        var app = AppContext.Current!;
-        do
+        if (_menu.SelectedItem.View is not { } view)
         {
-            app.SelectedIndex++;
-            if (app.SelectedIndex >= app.MenuItems.Count)
-                app.SelectedIndex = 0;
+            Running = false;
+            return Task.CompletedTask;
         }
-        while (!app.MenuItems[app.SelectedIndex].Selectable);
-    }
 
-    /// <summary>Ensures SelectedIndex points to a selectable menu item (e.g. after startup).</summary>
-    public static void EnsureValidStartIndex()
-    {
-        var app = AppContext.Current!;
-        while (!app.MenuItems[app.SelectedIndex].Selectable)
-        {
-            app.SelectedIndex++;
-        }
+        _view = view;
+        view.Reset();
+        return view.ShowAsync();
     }
 }

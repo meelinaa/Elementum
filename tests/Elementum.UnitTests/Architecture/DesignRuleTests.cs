@@ -132,6 +132,7 @@ public class DesignRuleTests
     [InlineData(typeof(CachedGetPriceHistoryUseCase))]
     [InlineData(typeof(LivePricesController))]
     [InlineData(typeof(Elementum.Worker.Worker))]
+    [InlineData(typeof(Elementum.Cli.Program))]
     public void Assembly_ShouldNot_AccessSystemClockDirectly(Type typeInAssembly)
     {
         var violations = ClockAccessRules.DirectClockAccesses(typeInAssembly.Assembly);

@@ -1,13 +1,10 @@
 namespace Elementum.Cli.Enums;
 
-/// <summary>
-/// Aggregation for the history view. Passed to the API (aggregation + count).
-/// API may implement e.g. GET history/{symbol}/aggregated?aggregation=weekly&amp;count=12.
-/// </summary>
+/// <summary>Period of the price charts. The values are the keys to select them.</summary>
 public enum HistoryPeriod
 {
-    Daily,
-    Weekly,
-    Monthly,
-    Yearly
+    Daily = 1,
+    Weekly = 2,
+    Monthly = 3,
+    Yearly = 4
 }
