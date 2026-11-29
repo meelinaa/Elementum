@@ -2,7 +2,6 @@ using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Infrastructure.Outbound.Caching;
 using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -10,6 +9,9 @@ namespace Elementum.UnitTests.Infrastructure.Outbound.Caching;
 
 public class CachedGetPriceHistoryUseCaseTests
 {
+    /// <summary>A request that does not finish must fail the test instead of blocking it.</summary>
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
+
     private readonly Mock<IGetPriceHistoryUseCase> _innerMock = new();
 
     public CachedGetPriceHistoryUseCaseTests()
@@ -20,15 +22,18 @@ public class CachedGetPriceHistoryUseCaseTests
             .ReturnsAsync(() => new PriceHistoryPageDto { TotalCount = 42 });
     }
 
-    private CachedGetPriceHistoryUseCase CreateDecorator(IDistributedCache? distributedCache = null)
+    private static ServiceProvider CreateProvider(
+        Func<IGetPriceHistoryUseCase> createInner,
+        IDistributedCache? distributedCache = null)
     {
         var services = new ServiceCollection();
         if (distributedCache is not null)
             services.AddSingleton(distributedCache);
 
         services.AddHybridCache();
-        return new CachedGetPriceHistoryUseCase(
-            _innerMock.Object, services.BuildServiceProvider().GetRequiredService<HybridCache>());
+        services.AddKeyedScoped(CachedGetPriceHistoryUseCase.InnerServiceKey, (_, _) => createInner());
+        services.AddScoped<CachedGetPriceHistoryUseCase>();
+        return services.BuildServiceProvider();
     }
 
     private void VerifyInnerCalls(Times times) =>
@@ -36,20 +41,46 @@ public class CachedGetPriceHistoryUseCaseTests
             It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
             It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), times);
 
-    // [R]IGHT-BICEP: Only the first of two equal queries reaches the inner use case
+    // [R]IGHT-BICEP: Only the first of two equal queries reaches the inner use case, also across requests
     [Fact]
     public async Task GetBySymbolAsync_SecondCallUsesCache()
     {
         // Arrange
-        var useCase = CreateDecorator();
+        await using var provider = CreateProvider(() => _innerMock.Object);
+        await using var firstRequest = provider.CreateAsyncScope();
+        await using var secondRequest = provider.CreateAsyncScope();
 
         // Act - the second query only differs in the spelling
-        var first = await useCase.GetBySymbolAsync("XAU", "EUR");
-        var second = await useCase.GetBySymbolAsync(" xau", "eur ");
+        var first = await firstRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+            .GetBySymbolAsync("XAU", "EUR");
+        var second = await secondRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+            .GetBySymbolAsync(" xau", "eur ");
 
         // Assert
         Assert.Equal((42, 42), (first.TotalCount, second.TotalCount));
         VerifyInnerCalls(Times.Once());
+    }
+
+    // RIGHT-[B]ICEP: Every parameter changes the result, so it must be part of the cache key
+    [Fact]
+    public async Task GetBySymbolAsync_WhenAnyParameterDiffers_QueriesAgain()
+    {
+        // Arrange
+        await using var provider = CreateProvider(() => _innerMock.Object);
+        await using var request = provider.CreateAsyncScope();
+        var useCase = request.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>();
+
+        // Act
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-08-01", "2026-08-02", skip: 0, take: 10);
+        await useCase.GetBySymbolAsync("XAG", "EUR", "2026-08-01", "2026-08-02", skip: 0, take: 10);
+        await useCase.GetBySymbolAsync("XAU", "USD", "2026-08-01", "2026-08-02", skip: 0, take: 10);
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-07-31", "2026-08-02", skip: 0, take: 10);
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-08-01", "2026-08-03", skip: 0, take: 10);
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-08-01", "2026-08-02", skip: 10, take: 10);
+        await useCase.GetBySymbolAsync("XAU", "EUR", "2026-08-01", "2026-08-02", skip: 0, take: 20);
+
+        // Assert
+        VerifyInnerCalls(Times.Exactly(7));
     }
 
     // RIGHT-BIC[E]P: when distributed L2 cache fails, HybridCache gracefully falls back to inner factory without throwing
@@ -60,12 +91,62 @@ public class CachedGetPriceHistoryUseCaseTests
         var faultyDistributedCache = new Mock<IDistributedCache>();
         faultyDistributedCache.Setup(d => d.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Redis unavailable"));
+        await using var provider = CreateProvider(() => _innerMock.Object, faultyDistributedCache.Object);
+        await using var request = provider.CreateAsyncScope();
 
         // Act
-        var result = await CreateDecorator(faultyDistributedCache.Object).GetBySymbolAsync("XAU");
+        var result = await request.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>().GetBySymbolAsync("XAU");
 
         // Assert
         Assert.Equal(42, result.TotalCount);
         VerifyInnerCalls(Times.Once());
+    }
+
+    // RIGHT-BIC[E]P: If the client that started the query disconnects, the other waiting clients still get the result
+    [Fact]
+    public async Task GetBySymbolAsync_WhenFirstClientDisconnects_OtherClientStillGetsResult()
+    {
+        // Arrange
+        var queryStarted = new TaskCompletionSource();
+        var finishQuery = new TaskCompletionSource();
+        await using var provider = CreateProvider(() => new BlockingUseCase(queryStarted, finishQuery.Task));
+        await using var secondRequest = provider.CreateAsyncScope();
+        using var firstClient = new CancellationTokenSource();
+
+        // Act - both clients wait for the same query, then the first one disconnects and its request ends
+        Task<PriceHistoryPageDto> second;
+        await using (var firstRequest = provider.CreateAsyncScope())
+        {
+            var first = firstRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+                .GetBySymbolAsync("XAU", ct: firstClient.Token).AsTask();
+            await queryStarted.Task.WaitAsync(MaxWait);
+            second = secondRequest.ServiceProvider.GetRequiredService<CachedGetPriceHistoryUseCase>()
+                .GetBySymbolAsync("XAU").AsTask();
+
+            await firstClient.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(MaxWait));
+        }
+
+        finishQuery.SetResult();
+
+        // Assert
+        Assert.Equal(42, (await second.WaitAsync(MaxWait)).TotalCount);
+    }
+
+    /// <summary>Stands for the real use case with its DbContext: does not work after its scope was disposed.</summary>
+    private sealed class BlockingUseCase(TaskCompletionSource started, Task finish) : IGetPriceHistoryUseCase, IDisposable
+    {
+        private bool _disposed;
+
+        public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
+            string symbol, string? currency, string? from, string? to, int skip, int? take, CancellationToken ct)
+        {
+            started.SetResult();
+            await finish;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return new PriceHistoryPageDto { TotalCount = 42 };
+        }
+
+        public void Dispose() => _disposed = true;
     }
 }

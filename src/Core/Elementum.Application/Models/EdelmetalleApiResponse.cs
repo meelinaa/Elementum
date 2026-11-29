@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 namespace Elementum.Application.Models;
@@ -5,8 +6,10 @@ namespace Elementum.Application.Models;
 /// <summary>
 /// Response model for https://api.edelmetalle.de/public.json
 /// Contains current price quotes for Gold, Silver, Platinum, and Palladium in USD and EUR, plus exchange rate.
+/// Marked as immutable, so HybridCache can hand out the same instance instead of copying it for every request.
 /// </summary>
-public record EdelmetalleApiResponse
+[ImmutableObject(true)]
+public sealed record EdelmetalleApiResponse
 {
     [JsonPropertyName("gold_usd")]
     public decimal GoldUsd { get; init; }
