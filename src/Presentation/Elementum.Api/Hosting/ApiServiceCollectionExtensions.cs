@@ -80,6 +80,7 @@ public static class ApiServiceCollectionExtensions
                 };
                 return Task.CompletedTask;
             });
+            options.AddOperationTransformer<CamelCaseParameterTransformer>();
             options.AddOperationTransformer<ErrorResponsesOperationTransformer>();
         });
 
