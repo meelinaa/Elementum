@@ -75,7 +75,7 @@ public sealed class CachedLivePricesUseCaseTests : IDisposable
     {
         // Arrange
         _innerMock.SetupSequence(x => x.GetLiveMarketOverviewAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ExternalApiException.EmptyLiveQuoteResponse())
+            .ThrowsAsync(ExternalApiException.InvalidPayload())
             .ReturnsAsync(new LiveMarketOverviewDto { Timestamp = 42 });
 
         // Act & Assert

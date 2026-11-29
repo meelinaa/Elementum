@@ -20,7 +20,7 @@ public class GlobalExceptionHandlerTests
         // Arrange
         var handler = CreateHandler(environmentName: Environments.Production);
         var context = CreateHttpContext("GET", "/api/v1/prices/live");
-        var exception = ExternalApiException.EmptyLiveQuoteResponse();
+        var exception = ExternalApiException.InvalidPayload();
 
         // Act
         var handled = await handler.TryHandleAsync(context, exception, CancellationToken.None);
@@ -76,7 +76,7 @@ public class GlobalExceptionHandlerTests
         (Exception Exception, int Status, LogLevel Level)[] cases =
         [
             (new InvalidOperationException(), 500, LogLevel.Error),
-            (ExternalApiException.EmptyLiveQuoteResponse(), 502, LogLevel.Error),
+            (ExternalApiException.InvalidPayload(), 502, LogLevel.Error),
             (new TimeoutException(), 504, LogLevel.Error),
             (new ArgumentException(), 400, LogLevel.Information),
             (UnknownMetalException.ForSymbol("ABC"), 404, LogLevel.Information),
@@ -106,14 +106,13 @@ public class GlobalExceptionHandlerTests
         // Arrange
         var handler = CreateHandler(environmentName: Environments.Development);
         var context = CreateHttpContext("GET", "/api/v1/prices/live");
-        const string message = "External metals API returned an empty live quote response.";
-        var exception = ExternalApiException.EmptyLiveQuoteResponse();
+        var exception = ExternalApiException.InvalidPayload();
 
         // Act
         await handler.TryHandleAsync(context, exception, CancellationToken.None);
 
         // Assert
-        Assert.Equal(message, _capturedContext!.ProblemDetails.Detail);
+        Assert.Equal(exception.Message, _capturedContext!.ProblemDetails.Detail);
     }
 
     // [R]IGHT-BICEP: 503 Service Unavailable sets Retry-After header for transient backoff

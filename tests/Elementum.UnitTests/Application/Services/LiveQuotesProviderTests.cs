@@ -3,7 +3,6 @@ using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
 using Elementum.Application.Validation;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 
@@ -18,8 +17,7 @@ public class LiveQuotesProviderTests
     {
         _provider = new LiveQuotesProvider(
             _apiClientMock.Object,
-            new EdelmetalleApiResponseValidator(new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(1786975085))),
-            NullLogger<LiveQuotesProvider>.Instance);
+            new EdelmetalleApiResponseValidator(new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(1786975085))));
     }
 
     // [R]IGHT-BICEP: Verifies that fresh quotes are fetched directly from API and returned
@@ -55,30 +53,22 @@ public class LiveQuotesProviderTests
         Assert.Contains("Gold (USD)", exception.Message);
     }
 
-    // RIGHT-[B]ICEP: a single implausible value rejects the whole quote
+    // RIGHT-BIC[E]P: the exception names all implausible values, because this message is the only log entry for them
     [Fact]
-    public async Task GetLiveQuoteAsync_WhenOnePriceIsImplausible_ThrowsUpstreamValidationException()
+    public async Task GetLiveQuoteAsync_WhenPricesAreImplausible_NamesAllOfThem()
     {
         // Arrange
         _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ValidQuote() with { PalladiumEur = 0m });
+            .ReturnsAsync(ValidQuote() with { SilverUsd = 0m, PalladiumEur = 0m });
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<UpstreamValidationException>(
             () => _provider.GetLiveQuoteAsync(CancellationToken.None));
-        Assert.Contains("Palladium (EUR)", exception.Message);
-    }
-
-    // RIGHT-BIC[E]P: null API response throws ExternalApiException for upstream empty-data path
-    [Fact]
-    public async Task GetLiveQuoteAsync_WhenApiReturnsNull_ThrowsExternalApiException()
-    {
-        // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EdelmetalleApiResponse?)null);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<ExternalApiException>(() => _provider.GetLiveQuoteAsync(CancellationToken.None));
+        Assert.Equal(
+            "Upstream Edelmetalle API data validation failed: "
+            + "Silver (USD) price is outside plausible market boundaries (1 - 1,000 USD). "
+            + "Palladium (EUR) price is outside plausible market boundaries (50 - 10,000 EUR).",
+            exception.Message);
     }
 
     // RIGHT-BIC[E]P: underlying network or API exceptions are propagated unchanged to the caller

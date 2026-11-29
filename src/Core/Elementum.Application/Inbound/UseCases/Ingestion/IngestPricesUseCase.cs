@@ -3,10 +3,8 @@ using Elementum.Application.Logging;
 using Elementum.Application.Mapping;
 using Elementum.Application.Models;
 using Elementum.Application.Options;
-using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
 using Elementum.Domain.Ports.Outbound;
-using FluentValidation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -14,7 +12,7 @@ namespace Elementum.Application.Inbound.UseCases.Ingestion;
 
 /// <summary>
 /// Interactor / Implementation for ingesting precious metal prices.
-/// Defensively validates upstream schemas with FluentValidation, maps to domain entities, and persists.
+/// Loads a validated quote, maps it to domain entities, and persists them.
 /// Also runs the daily maintenance when <see cref="DailyMaintenanceSchedule"/> says it is due.
 /// Uses zero-allocation, source-generated <see cref="IngestionLogMessages"/>.
 /// </summary>
@@ -25,38 +23,38 @@ public class IngestPricesUseCase : IIngestPricesUseCase
     /// <summary>Quotes are normally about 15 minutes old. Much older ones point to a frozen upstream feed.</summary>
     private static readonly TimeSpan StaleQuoteThreshold = TimeSpan.FromHours(2);
 
-    private readonly IMetalsApiClient _apiClient;
+    private readonly LiveQuotesProvider _quotesProvider;
     private readonly IPriceHistoryWriteRepository _writeRepository;
     private readonly IPriceHistoryReadRepository _readRepository;
-    private readonly IValidator<EdelmetalleApiResponse> _validator;
     private readonly DailyMaintenanceSchedule _maintenanceSchedule;
     private readonly WorkerScheduleOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<IngestPricesUseCase> _logger;
 
+    /// <remarks>
+    /// <paramref name="quotesProvider"/> is the class and not its interface, because the interface can return a cached
+    /// quote. The import always needs a new one.
+    /// </remarks>
     public IngestPricesUseCase(
-        IMetalsApiClient apiClient,
+        LiveQuotesProvider quotesProvider,
         IPriceHistoryWriteRepository writeRepository,
         IPriceHistoryReadRepository readRepository,
-        IValidator<EdelmetalleApiResponse> validator,
         DailyMaintenanceSchedule maintenanceSchedule,
         IOptions<WorkerScheduleOptions> options,
         TimeProvider timeProvider,
         ILogger<IngestPricesUseCase> logger)
     {
-        ArgumentNullException.ThrowIfNull(apiClient);
+        ArgumentNullException.ThrowIfNull(quotesProvider);
         ArgumentNullException.ThrowIfNull(writeRepository);
         ArgumentNullException.ThrowIfNull(readRepository);
-        ArgumentNullException.ThrowIfNull(validator);
         ArgumentNullException.ThrowIfNull(maintenanceSchedule);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
-        _apiClient = apiClient;
+        _quotesProvider = quotesProvider;
         _writeRepository = writeRepository;
         _readRepository = readRepository;
-        _validator = validator;
         _maintenanceSchedule = maintenanceSchedule;
         _options = options.Value;
         _timeProvider = timeProvider;
@@ -69,7 +67,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
         var now = _timeProvider.GetUtcNow();
         var oldestKeptDay = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-_options.RetentionDays);
 
-        var quote = await FetchValidQuoteAsync(cancellationToken);
+        var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
         var savedCount = await SaveQuoteAsync(quote, now, oldestKeptDay, cancellationToken);
 
         if (_maintenanceSchedule.IsDue(now))
@@ -79,23 +77,6 @@ public class IngestPricesUseCase : IIngestPricesUseCase
         }
 
         return savedCount;
-    }
-
-    private async Task<EdelmetalleApiResponse> FetchValidQuoteAsync(CancellationToken cancellationToken)
-    {
-        IngestionLogMessages.FetchingPrices(_logger);
-        var quote = await _apiClient.GetEdelmetallePricesAsync(cancellationToken)
-            ?? throw ExternalApiException.EmptyLiveQuoteResponse();
-
-        var validationResult = await _validator.ValidateAsync(quote, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            var errors = string.Join("; ", validationResult.Errors.Select(e => e.ErrorMessage));
-            IngestionLogMessages.UpstreamValidationFailed(_logger, errors);
-            throw UpstreamValidationException.FromErrors(errors);
-        }
-
-        return quote;
     }
 
     private async Task<int> SaveQuoteAsync(

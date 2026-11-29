@@ -223,7 +223,7 @@ public class LivePricesUseCaseTests
     {
         // Arrange
         _quotesProviderMock.Setup(q => q.GetLiveQuoteAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ExternalApiException.EmptyLiveQuoteResponse());
+            .ThrowsAsync(ExternalApiException.InvalidPayload());
 
         // Act & Assert
         await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.GetLiveMarketOverviewAsync(CancellationToken.None));

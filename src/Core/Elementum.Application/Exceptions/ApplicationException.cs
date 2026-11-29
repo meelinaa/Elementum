@@ -5,6 +5,5 @@ namespace Elementum.Application.Exceptions;
 /// </summary>
 public abstract class ApplicationException : Exception
 {
-    protected ApplicationException(string message) : base(message) { }
-    protected ApplicationException(string message, Exception innerException) : base(message, innerException) { }
+    protected ApplicationException(string message, Exception? innerException = null) : base(message, innerException) { }
 }

@@ -72,10 +72,9 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
         await using var db = MySqlTestContext.Create(_connectionString);
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
         var useCase = new IngestPricesUseCase(
-            apiClient.Object,
+            new LiveQuotesProvider(apiClient.Object, new EdelmetalleApiResponseValidator(_clock)),
             repository,
             repository,
-            new EdelmetalleApiResponseValidator(_clock),
             _maintenanceSchedule,
             _options,
             _clock,

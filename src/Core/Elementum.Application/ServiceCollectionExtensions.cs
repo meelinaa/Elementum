@@ -22,6 +22,8 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>();
         services.TryAddScoped<ILivePricesUseCase, LivePricesUseCase>();
 
+        // The import must not use cached quotes, so it gets this class instead of the interface.
+        services.AddScoped<LiveQuotesProvider>();
         services.AddScoped<IIngestPricesUseCase, IngestPricesUseCase>();
 
         services.AddValidatorsFromAssembly(typeof(ServiceCollectionExtensions).Assembly);

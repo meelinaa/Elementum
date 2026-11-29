@@ -16,6 +16,7 @@ namespace Elementum.UnitTests.Application.Inbound.UseCases.Ingestion;
 public class IngestPricesUseCaseTests
 {
     private const int StaleQuoteEventId = 2004;
+    private const int OutdatedQuoteSkippedEventId = 2005;
 
     private static readonly DateTimeOffset Now = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Today = new(2026, 11, 29);
@@ -66,10 +67,9 @@ public class IngestPricesUseCaseTests
             RetentionDays = 7
         });
         _useCase = new IngestPricesUseCase(
-            _apiClientMock.Object,
+            new LiveQuotesProvider(_apiClientMock.Object, new EdelmetalleApiResponseValidator(_clock)),
             _writeRepositoryMock.Object,
             _readRepositoryMock.Object,
-            new EdelmetalleApiResponseValidator(_clock),
             new DailyMaintenanceSchedule(options),
             options,
             _clock,
@@ -124,13 +124,34 @@ public class IngestPricesUseCaseTests
         Assert.All(_savedPrices, price => Assert.Equal(Today, price.EntryDate));
     }
 
+    // [R]IGHT-BICEP: The log shows what a run has done
+    [Fact]
+    public async Task ExecuteAsync_WhenSuccessful_LogsSavedQuoteAndMaintenance()
+    {
+        // Arrange
+        SetupQuote(Now.AddMinutes(-15));
+        _writeRepositoryMock.Setup(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(3);
+
+        // Act
+        await _useCase.ExecuteAsync();
+
+        // Assert
+        Assert.Equal(
+            [
+                "Saved the quote from 2026-11-29 14:45:00 UTC (8 new ticks).",
+                "Daily maintenance completed: recalculated the candles of 2 days and deleted 3 ticks from before 2026-11-22."
+            ],
+            _logger.Collector.GetSnapshot().Select(record => record.Message));
+    }
+
     // RIGHT-BIC[E]P: No quote is an error, not a successful run without data
     [Fact]
     public async Task ExecuteAsync_WhenUpstreamReturnsNoQuote_ThrowsWithoutWriting()
     {
         // Arrange
         _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((EdelmetalleApiResponse?)null);
+            .ThrowsAsync(ExternalApiException.InvalidPayload());
 
         // Act & Assert
         await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());
@@ -198,6 +219,9 @@ public class IngestPricesUseCaseTests
         // Assert - the maintenance does not depend on the quote
         Assert.Equal(expectedNewTicks, newTicks);
         Assert.Equal(expectedNewTicks, _savedPrices.Count);
+        Assert.Equal(
+            expectedNewTicks == 0,
+            _logger.Collector.GetSnapshot().Any(record => record.Id.Id == OutdatedQuoteSkippedEventId));
         Assert.Contains("prune before 2026-11-22 00:00", _writes);
     }
 

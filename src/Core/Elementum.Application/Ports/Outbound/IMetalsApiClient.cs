@@ -1,3 +1,4 @@
+using Elementum.Application.Exceptions;
 using Elementum.Application.Models;
 
 namespace Elementum.Application.Ports.Outbound;
@@ -8,5 +9,6 @@ namespace Elementum.Application.Ports.Outbound;
 public interface IMetalsApiClient
 {
     /// <summary>Fetches current market quotes for Gold, Silver, Platinum, and Palladium in USD and EUR from Edelmetalle API.</summary>
-    Task<EdelmetalleApiResponse?> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default);
+    /// <exception cref="ExternalApiException">The response is empty or is not valid JSON.</exception>
+    Task<EdelmetalleApiResponse> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default);
 }

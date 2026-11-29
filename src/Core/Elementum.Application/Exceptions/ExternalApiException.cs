@@ -5,13 +5,9 @@ namespace Elementum.Application.Exceptions;
 /// </summary>
 public sealed class ExternalApiException : ApplicationException
 {
-    private ExternalApiException(string message) : base(message) { }
-    private ExternalApiException(string message, Exception innerException) : base(message, innerException) { }
+    private ExternalApiException(string message, Exception? innerException = null) : base(message, innerException) { }
 
-    public static ExternalApiException EmptyLiveQuoteResponse() =>
-        new("External metals API returned an empty live quote response.");
-
-    public static ExternalApiException InvalidPayload(Exception innerException) =>
+    public static ExternalApiException InvalidPayload(Exception? innerException = null) =>
         new("External metals API returned an empty or invalid response body.", innerException);
 
     public static ExternalApiException IncompleteMetalsCatalog(int actual, int expected) =>

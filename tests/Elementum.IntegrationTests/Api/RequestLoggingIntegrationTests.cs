@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Elementum.Api.Middleware;
+using Elementum.Application.Exceptions;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,26 @@ public class RequestLoggingIntegrationTests
             .ToList();
         Assert.Contains(events, e => e.Level == LogEventLevel.Error && e.Exception is InvalidOperationException);
         Assert.Contains(events, e => e.RenderMessage().StartsWith("HTTP \"GET\" \"/api/v1/prices/live\" responded 500", StringComparison.Ordinal));
+    }
+
+    // RIGHT-BI[C]EP: An error passes through several classes, but it must appear in the log only once
+    [Fact]
+    public async Task FailedRequest_LogsTheExceptionOnlyOnce()
+    {
+        // Arrange - the real client receives a maintenance page instead of JSON
+        var sink = new CollectingSink();
+        await using var baseFactory = new StubUpstreamWebApplicationFactory(
+            (_, _) => StubUpstreamWebApplicationFactory.Ok("<html>Maintenance</html>"));
+        await using var factory = baseFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(sink)));
+
+        // Act
+        await factory.CreateClient().GetAsync("/api/v1/prices/live");
+
+        // Assert
+        var logEvent = Assert.Single(sink.Events, e => e.Exception is not null);
+        Assert.Equal(LogEventLevel.Error, logEvent.Level);
+        Assert.IsType<ExternalApiException>(logEvent.Exception);
     }
 
     // RIGHT-[B]ICEP: successful probes run every few seconds and must not flood the log, normal requests still appear
