@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Elementum.Application.DTOs;
@@ -198,15 +199,47 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var page1Ids = page1.Items.Select(x => x.Id).ToHashSet();
         var page2Ids = page2.Items.Select(x => x.Id).ToHashSet();
         Assert.Empty(page1Ids.Intersect(page2Ids));
+    }
 
-        // HATEOAS Paging Links
-        Assert.NotNull(page1.NextPageUrl);
-        Assert.Contains("skip=2", page1.NextPageUrl);
-        Assert.Null(page1.PrevPageUrl);
+    // RIGHT-B[I]CEP: the links lead through all pages and back
+    [Fact]
+    public async Task GetPriceHistory_Links_LeadThroughAllPagesAndBack()
+    {
+        // Act
+        var first = await GetPageAsync("/api/v1/history/XAU?currency=USD&take=2");
+        var second = await GetPageAsync(first.NextPageUrl);
+        var firstAgain = await GetPageAsync(second.PrevPageUrl);
 
-        Assert.Null(page2.NextPageUrl);
-        Assert.NotNull(page2.PrevPageUrl);
-        Assert.Contains("skip=0", page2.PrevPageUrl);
+        // Assert
+        Assert.Equal(first.TotalCount, first.Items.Concat(second.Items).Select(tick => tick.Id).Distinct().Count());
+        Assert.Equal(first.Items.Select(tick => tick.Id), firstAgain.Items.Select(tick => tick.Id));
+        Assert.Null(first.PrevPageUrl);
+        Assert.Null(second.NextPageUrl);
+    }
+
+    // RIGHT-[B]ICEP: the links keep every filter, also the default dates. The previous page never starts below 0
+    [Theory]
+    [InlineData("?currency=usd&skip=1&take=1", "&skip=2&take=1&currency=USD", "&skip=0&take=1&currency=USD")]
+    [InlineData("?skip=1&take=2", null, "&skip=0&take=2")]
+    [InlineData("?take=2", "&skip=2&take=2", null)]
+    [InlineData("", null, null)]
+    public async Task GetPriceHistory_Links_KeepEveryFilter(string query, string? expectedNext, string? expectedPrevious)
+    {
+        // Act
+        var page = await GetPageAsync($"/api/v1/history/xau{query}");
+
+        // Assert
+        var range = string.Create(CultureInfo.InvariantCulture, $"?from={page.From:yyyy-MM-dd}&to={page.To:yyyy-MM-dd}");
+        Assert.Equal(expectedNext is null ? null : $"/api/v1/history/xau{range}{expectedNext}", page.NextPageUrl);
+        Assert.Equal(expectedPrevious is null ? null : $"/api/v1/history/xau{range}{expectedPrevious}", page.PrevPageUrl);
+    }
+
+    private async Task<PriceHistoryPageDto> GetPageAsync(string? url)
+    {
+        Assert.NotNull(url);
+        var page = await _client.GetFromJsonAsync<PriceHistoryPageDto>(url);
+        Assert.NotNull(page);
+        return page;
     }
 
     // RIGHT-BIC[E]P: invalid values are rejected. Before, they were ignored or caused an unhandled exception

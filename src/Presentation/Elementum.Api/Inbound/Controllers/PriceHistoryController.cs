@@ -1,3 +1,4 @@
+using System.Globalization;
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
@@ -13,6 +14,8 @@ namespace Elementum.Api.Inbound.Controllers;
 [Route("api/v1/history")]
 public class PriceHistoryController : ControllerBase
 {
+    private const string CacheControl = "public, max-age=60";
+
     private readonly IGetPriceHistoryUseCase _priceHistoryUseCase;
 
     public PriceHistoryController(IGetPriceHistoryUseCase priceHistoryUseCase)
@@ -39,8 +42,8 @@ public class PriceHistoryController : ControllerBase
         [FromQuery] HistoryQueryRequest query,
         CancellationToken cancellationToken)
     {
-        var historyData = await _priceHistoryUseCase.GetBySymbolAsync(
-            symbolRequest.Symbol.Trim(),
+        var page = await _priceHistoryUseCase.GetBySymbolAsync(
+            symbolRequest.Symbol,
             query.NormalizedCurrency,
             query.From,
             query.To,
@@ -48,7 +51,22 @@ public class PriceHistoryController : ControllerBase
             query.Take,
             cancellationToken);
 
-        Response.Headers.CacheControl = "public, max-age=60";
-        return Ok(historyData);
+        Response.Headers.CacheControl = CacheControl;
+        return Ok(page with
+        {
+            NextPageUrl = page.HasMore ? CreatePageUrl(page.Skip + page.Take) : null,
+            PrevPageUrl = page.Skip > 0 ? CreatePageUrl(Math.Max(0, page.Skip - page.Take)) : null
+        });
+
+        // The links contain all filters, also the default dates. So all pages refer to the same range.
+        string? CreatePageUrl(int skip) => Url.Action(nameof(GetPriceHistoryByMetalSymbol), new
+        {
+            symbol = symbolRequest.Symbol,
+            from = page.From.ToString(HistoryQueryLimits.DateFormat, CultureInfo.InvariantCulture),
+            to = page.To.ToString(HistoryQueryLimits.DateFormat, CultureInfo.InvariantCulture),
+            skip,
+            take = page.Take,
+            currency = query.NormalizedCurrency
+        });
     }
 }

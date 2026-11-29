@@ -96,7 +96,7 @@ public class ApiControllerTests
 
         // Assert
         var ok = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Same(history, ok.Value);
+        Assert.Equal(history, ok.Value);
     }
 
     // [R]IGHT-BICEP: Verifies that explicit currency filters are correctly passed to the interactor
@@ -126,6 +126,6 @@ public class ApiControllerTests
 
         // Assert
         var ok = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Same(history, ok.Value);
+        Assert.Equal(history, ok.Value);
     }
 }
