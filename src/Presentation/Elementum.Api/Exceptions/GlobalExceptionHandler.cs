@@ -12,6 +12,9 @@ public sealed class GlobalExceptionHandler(
     IHostEnvironment environment,
     ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
+    /// <summary>Retry-After value for 503 and 504 responses.</summary>
+    internal const string TransientErrorRetryAfterSeconds = "5";
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -30,7 +33,7 @@ public sealed class GlobalExceptionHandler(
         // Provide dynamic Retry-After header for transient upstream errors and rate limits
         if (mapping.StatusCode is StatusCodes.Status503ServiceUnavailable or StatusCodes.Status504GatewayTimeout)
         {
-            httpContext.Response.Headers.RetryAfter = "5";
+            httpContext.Response.Headers.RetryAfter = TransientErrorRetryAfterSeconds;
         }
         else if (mapping.StatusCode == StatusCodes.Status429TooManyRequests)
         {
@@ -41,7 +44,7 @@ public sealed class GlobalExceptionHandler(
             detail: environment.IsDevelopment() ? exception.Message : null,
             instance: $"{httpContext.Request.Method} {httpContext.Request.Path}");
 
-        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        await problemDetailsService.WriteForAnyAcceptHeaderAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problemDetails,

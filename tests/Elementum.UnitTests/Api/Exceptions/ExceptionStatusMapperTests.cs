@@ -71,6 +71,26 @@ public class ExceptionStatusMapperTests
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", mapping.TypeUri);
     }
 
+    // RIGHT-BIC[E]P: the timeouts that the HTTP pipeline really throws (Polly, HttpClient) are 504, not 500 or 499
+    [Fact]
+    public void Map_WhenPollyOrHttpClientTimesOut_Returns504()
+    {
+        // Arrange
+        Exception[] timeouts =
+        [
+            new Polly.Timeout.TimeoutRejectedException(),
+            new TaskCanceledException("HttpClient.Timeout elapsed", new TimeoutException())
+        ];
+
+        // Act & Assert
+        Assert.All(timeouts, exception =>
+        {
+            var mapping = ExceptionStatusMapper.Map(exception);
+            Assert.Equal(StatusCodes.Status504GatewayTimeout, mapping.StatusCode);
+            Assert.Equal("Gateway timeout", mapping.Title);
+        });
+    }
+
     // RIGHT-BI[C]EP: controller 404s reuse the KeyNotFoundException mapping, including type URI
     [Fact]
     public void ForNotFound_MatchesKeyNotFoundExceptionMapping()

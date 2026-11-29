@@ -150,14 +150,32 @@ public static class ApiServiceCollectionExtensions
         // Per-request timeouts
         services.AddRequestTimeouts(options =>
         {
-            options.AddPolicy("Strict", StrictTimeout);
-            options.AddPolicy("DataCruncher", DataCruncherTimeout);
+            options.AddPolicy("Strict", CreateTimeoutPolicy(StrictTimeout));
+            options.AddPolicy("DataCruncher", CreateTimeoutPolicy(DataCruncherTimeout));
+            options.DefaultPolicy = CreateTimeoutPolicy(DefaultTimeout);
+        });
+    }
 
-            options.DefaultPolicy = new RequestTimeoutPolicy
-            {
-                Timeout = DefaultTimeout,
-                TimeoutStatusCode = StatusCodes.Status504GatewayTimeout
-            };
+    private static RequestTimeoutPolicy CreateTimeoutPolicy(TimeSpan timeout) => new()
+    {
+        Timeout = timeout,
+        TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
+        WriteTimeoutResponse = WriteTimeoutProblemAsync
+    };
+
+    /// <summary>Answers a request timeout with the same ProblemDetails document as <see cref="GlobalExceptionHandler"/>.</summary>
+    private static async Task WriteTimeoutProblemAsync(HttpContext context)
+    {
+        // The timeout has cancelled RequestAborted. With this token, the JSON writer would stop and send an empty body.
+        context.RequestAborted = CancellationToken.None;
+
+        var mapping = ExceptionStatusMapper.Map(new TimeoutException());
+        context.Response.Headers.RetryAfter = GlobalExceptionHandler.TransientErrorRetryAfterSeconds;
+
+        await context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteForAnyAcceptHeaderAsync(new ProblemDetailsContext
+        {
+            HttpContext = context,
+            ProblemDetails = mapping.ToProblemDetails(instance: $"{context.Request.Method} {context.Request.Path}")
         });
     }
 }

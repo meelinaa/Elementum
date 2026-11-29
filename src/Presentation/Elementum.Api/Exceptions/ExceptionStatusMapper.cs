@@ -31,6 +31,8 @@ public static class ExceptionStatusMapper
     public static ExceptionMappingResult Map(Exception exception) =>
         exception switch
         {
+            Polly.Timeout.TimeoutRejectedException => Map504(TitleGatewayTimeout),
+            TaskCanceledException { InnerException: TimeoutException } => Map504(TitleGatewayTimeout), // HttpClient.Timeout
             TaskCanceledException => Map499(TitleRequestCancelled),
             OperationCanceledException => Map499(TitleRequestCancelled),
             TimeoutException => Map504(TitleGatewayTimeout),
@@ -65,7 +67,7 @@ public static class ExceptionStatusMapper
 
     /// <summary>
     /// Maps client-initiated request aborts (via <see cref="OperationCanceledException"/> or <see cref="TaskCanceledException"/>)
-    /// to non-standard HTTP 499 (Client Closed Request).
+    /// to non-standard HTTP 499 (Client Closed Request). Server-side timeouts are mapped to 504 instead.
     /// <para>
     /// <b>Rationale:</b> When a caller terminates the connection prior to response completion, mapping to HTTP 500 (Internal Server Error)
     /// or 504 (Gateway Timeout) would corrupt service SLOs/metrics by reporting client cancellations as server failures.
