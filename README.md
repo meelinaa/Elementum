@@ -146,29 +146,34 @@ flowchart TB
 
 ```
 Elementum/
+├── .github/workflows/                  # CI (build, test, security, Docker) and release pipelines
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
 │   ├── Caddyfile                       # TLS termination (profile: edge)
 │   ├── .env.example
 │   └── README.md
+├── docs/                               # Project documentation
+│   ├── api/API-Endpoints.md            # REST routes & DTO contracts
+│   └── screenshots/
+├── scripts/                            # Local start/stop scripts (start-all, stop-all)
+├── src/                                # Production code, grouped by layer
+│   ├── Core/                           # Business core, independent of the outer layers
+│   │   ├── Elementum.Domain/           # Domain entities, value objects, constants & ports
+│   │   └── Elementum.Application/      # Use cases, DTOs, mappers & configuration options
+│   ├── Infrastructure/                 # Driven adapters
+│   │   └── Elementum.Infrastructure/   # EF Core, HybridCache, external API client & Polly resilience
+│   └── Presentation/                   # Driving adapters (executable hosts)
+│       ├── Elementum.Api/              # ASP.NET Core REST API & Rate Limiting
+│       ├── Elementum.Worker/           # Background ingestion daemon & metrics
+│       └── Elementum.Cli/              # Interactive Console CLI (TUI)
+├── tests/                              # Test code only; folders mirror the projects in src/
+│   ├── Elementum.UnitTests/            # Unit tests per project + Architecture/ (NetArchTest rules)
+│   └── Elementum.IntegrationTests/     # HTTP (InMemory) + MySQL Testcontainers
 ├── Directory.Build.props               # TreatWarningsAsErrors (Release), Central Package Management
 ├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs net10 skew documented)
+├── Elementum.slnx                      # Central .NET solution (solution folders mirror src/ and tests/)
 ├── nuget.config
-├── src/                                # Source projects
-│   ├── Elementum.Domain/               # Domain entities, value objects, constants & ports
-│   ├── Elementum.Application/          # Use cases, DTOs, mappers & configuration options
-│   ├── Elementum.Infrastructure/       # EF Core, HybridCache, external API client & Polly resilience
-│   ├── Elementum.Api/                  # ASP.NET Core REST API & Rate Limiting
-│   │   ├── README.md
-│   │   └── API-Endpoints.md
-│   ├── Elementum.Worker/               # Background ingestion daemon & metrics
-│   │   └── README.md
-│   └── Elementum.Cli/                  # Interactive Console CLI (TUI)
-│       └── README.md
-├── tests/                              # Test suites
-│   ├── Elementum.UnitTests/            # Domain, Application, and API unit tests
-│   └── Elementum.IntegrationTests/     # HTTP (InMemory) + MySQL Testcontainers
-├── Elementum.slnx                      # Central .NET solution
+├── stryker-config.json                 # Mutation testing (Stryker.NET)
 └── README.md                           # This file
 ```
 
@@ -190,15 +195,15 @@ Start the entire full-stack environment (Docker MySQL & Redis, API, Worker, and 
 
 ```powershell
 # Using PowerShell
-.\start-all.ps1
+.\scripts\start-all.ps1
 
 # Or double-click / run the Batch script
-start-all.bat
+scripts\start-all.bat
 ```
 
 To stop all services cleanly, simply close the CLI window, press `Q` in the PowerShell runner, or execute:
 ```powershell
-.\stop-all.ps1
+.\scripts\stop-all.ps1
 ```
 
 ---
@@ -219,7 +224,7 @@ To stop all services cleanly, simply close the CLI window, press `Q` in the Powe
    - Readiness Probe: `GET /health/ready`
 3. Run the CLI:
    ```bash
-   dotnet run --project src/Elementum.Cli
+   dotnet run --project src/Presentation/Elementum.Cli
    ```
 
 ---
@@ -230,15 +235,15 @@ To stop all services cleanly, simply close the CLI window, press `Q` in the Powe
 2. Copy `appsettings.Development.json.example` to `appsettings.Development.json` under Api and Worker, then set `<MYSQL_USER>` / `<MYSQL_PASSWORD>`.
 3. Run the API:
    ```bash
-   dotnet run --project src/Elementum.Api
+   dotnet run --project src/Presentation/Elementum.Api
    ```
 4. Run the Worker:
    ```bash
-   dotnet run --project src/Elementum.Worker
+   dotnet run --project src/Presentation/Elementum.Worker
    ```
 5. Run the CLI:
    ```bash
-   dotnet run --project src/Elementum.Cli
+   dotnet run --project src/Presentation/Elementum.Cli
    ```
 
 ---
@@ -277,8 +282,8 @@ dotnet test Elementum.slnx --configuration Release
 
 ## Related Documentation
 
-- [API-Endpoints.md](src/Elementum.Api/API-Endpoints.md) — Complete REST API route documentation & DTOs
-- [Elementum.Api README](src/Elementum.Api/README.md) — API architecture, rate limiting & hosting
-- [Elementum.Worker README](src/Elementum.Worker/README.md) — Worker scheduling, daemon mode & metrics
-- [Elementum.Cli README](src/Elementum.Cli/README.md) — Console client navigation & keyboard shortcuts
+- [API-Endpoints.md](docs/api/API-Endpoints.md) — Complete REST API route documentation & DTOs
+- [Elementum.Api README](src/Presentation/Elementum.Api/README.md) — API architecture, rate limiting & hosting
+- [Elementum.Worker README](src/Presentation/Elementum.Worker/README.md) — Worker scheduling, daemon mode & metrics
+- [Elementum.Cli README](src/Presentation/Elementum.Cli/README.md) — Console client navigation & keyboard shortcuts
 - [Docker README](docker/README.md) — Docker Compose configuration & deployment

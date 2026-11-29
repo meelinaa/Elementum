@@ -17,9 +17,9 @@
       "break": 0
     },
     "mutate": [
-      "src/Elementum.Domain/**/*.cs",
-      "src/Elementum.Application/**/*.cs",
-      "!src/Elementum.Application/Logging/**/*.cs"
+      "src/Core/Elementum.Domain/**/*.cs",
+      "src/Core/Elementum.Application/**/*.cs",
+      "!src/Core/Elementum.Application/Logging/**/*.cs"
     ]
   }
 }

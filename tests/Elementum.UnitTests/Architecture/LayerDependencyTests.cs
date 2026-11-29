@@ -141,9 +141,9 @@ public class LayerDependencyTests
     public void WorkerJobs_ShouldNot_HaveDirectDependencyOn_DbContext()
     {
         // Jobs in Elementum.Worker must consume Application Use Cases, not DbContext directly
-        var result = Types.InAssembly(typeof(Elementum.Worker.Jobs.MetalsIngestionJob).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Worker.Inbound.Jobs.MetalsIngestionJob).Assembly)
             .That()
-            .ResideInNamespace("Elementum.Worker.Jobs")
+            .ResideInNamespace("Elementum.Worker.Inbound.Jobs")
             .ShouldNot()
             .HaveDependencyOn("Elementum.Infrastructure.Outbound.Data.ElementumDbContext")
             .GetResult();
@@ -162,7 +162,7 @@ public class LayerDependencyTests
 
         Assert.True(apiResult.IsSuccessful, "API project must not depend on Worker or Cli");
 
-        var workerResult = Types.InAssembly(typeof(Elementum.Worker.Jobs.MetalsIngestionJob).Assembly)
+        var workerResult = Types.InAssembly(typeof(Elementum.Worker.Inbound.Jobs.MetalsIngestionJob).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(ApiNamespace, CliNamespace)
             .GetResult();

@@ -99,4 +99,4 @@ docker compose up -d --build
 ## Related Documentation
 
 - [Root README](../README.md) — Overall project architecture and getting started guide
-- [Elementum.Api Endpoints](../src/Elementum.Api/API-Endpoints.md) — API route reference
+- [Elementum.Api Endpoints](../docs/api/API-Endpoints.md) — API route reference

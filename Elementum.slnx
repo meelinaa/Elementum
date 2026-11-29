@@ -1,11 +1,16 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Elementum.Domain/Elementum.Domain.csproj" />
-    <Project Path="src/Elementum.Application/Elementum.Application.csproj" />
-    <Project Path="src/Elementum.Infrastructure/Elementum.Infrastructure.csproj" />
-    <Project Path="src/Elementum.Api/Elementum.Api.csproj" />
-    <Project Path="src/Elementum.Worker/Elementum.Worker.csproj" />
-    <Project Path="src/Elementum.Cli/Elementum.Cli.csproj" />
+  <Folder Name="/src/" />
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/Elementum.Domain/Elementum.Domain.csproj" />
+    <Project Path="src/Core/Elementum.Application/Elementum.Application.csproj" />
+  </Folder>
+  <Folder Name="/src/Infrastructure/">
+    <Project Path="src/Infrastructure/Elementum.Infrastructure/Elementum.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="src/Presentation/Elementum.Api/Elementum.Api.csproj" />
+    <Project Path="src/Presentation/Elementum.Worker/Elementum.Worker.csproj" />
+    <Project Path="src/Presentation/Elementum.Cli/Elementum.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Elementum.UnitTests/Elementum.UnitTests.csproj" />

@@ -60,7 +60,7 @@ services:
   api:
     build:
       context: ..
-      dockerfile: src/Elementum.Api/Dockerfile
+      dockerfile: src/Presentation/Elementum.Api/Dockerfile
     container_name: elementum-api
     restart: unless-stopped
     ports:
@@ -89,7 +89,7 @@ services:
   worker:
     build:
       context: ..
-      dockerfile: src/Elementum.Worker/Dockerfile
+      dockerfile: src/Presentation/Elementum.Worker/Dockerfile
     container_name: elementum-worker
     restart: unless-stopped
     ports:

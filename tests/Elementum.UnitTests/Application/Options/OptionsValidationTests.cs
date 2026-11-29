@@ -1,7 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using Elementum.Application.Options;
-using Elementum.Cli.Config;
-using Elementum.Cli.Exceptions;
 
 namespace Elementum.UnitTests.Application.Options;
 
@@ -159,92 +157,5 @@ public class OptionsValidationTests
         // Assert
         Assert.NotEmpty(errors);
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(WorkerScheduleOptions.RetentionDays)));
-    }
-
-    // [R]IGHT-BICEP: Verifies that valid RateLimitingOptions configuration passes validation
-    [Fact]
-    public void RateLimitingOptions_ValidConfiguration_PassesValidation()
-    {
-        // Arrange
-        var options = new RateLimitingOptions
-        {
-            PermitLimit = 100,
-            WindowSeconds = 60,
-            QueueLimit = 0
-        };
-
-        // Act
-        var errors = ValidateModel(options);
-
-        // Assert
-        Assert.Empty(errors);
-    }
-
-    // RIGHT-[B]ICEP: Verifies that non-positive or extreme permit limits fail validation
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    [InlineData(100001)]
-    public void RateLimitingOptions_InvalidPermitLimit_FailsValidation(int invalidLimit)
-    {
-        // Arrange
-        var options = new RateLimitingOptions
-        {
-            PermitLimit = invalidLimit,
-            WindowSeconds = 60,
-            QueueLimit = 0
-        };
-
-        // Act
-        var errors = ValidateModel(options);
-
-        // Assert
-        Assert.NotEmpty(errors);
-        Assert.Contains(errors, e => e.MemberNames.Contains(nameof(RateLimitingOptions.PermitLimit)));
-    }
-
-    // RIGHT-[B]ICEP: Verifies that invalid rate-limiting window seconds fail validation
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-10)]
-    [InlineData(86401)]
-    public void RateLimitingOptions_InvalidWindowSeconds_FailsValidation(int invalidWindow)
-    {
-        // Arrange
-        var options = new RateLimitingOptions
-        {
-            PermitLimit = 100,
-            WindowSeconds = invalidWindow,
-            QueueLimit = 0
-        };
-
-        // Act
-        var errors = ValidateModel(options);
-
-        // Assert
-        Assert.NotEmpty(errors);
-        Assert.Contains(errors, e => e.MemberNames.Contains(nameof(RateLimitingOptions.WindowSeconds)));
-    }
-
-    // RIGHT-BIC[E]P: Verifies that missing API base URL from all sources throws CliConfigurationException
-    [Fact]
-    public void CliConfig_ResolveApiBaseUrl_WhenBothMissing_ThrowsCliConfigurationException()
-    {
-        // Arrange, Act & Assert
-        Assert.Throws<CliConfigurationException>(() => CliConfig.ResolveApiBaseUrl(null, null));
-        Assert.Throws<CliConfigurationException>(() => CliConfig.ResolveApiBaseUrl("", "  "));
-    }
-
-    // [R]IGHT-BICEP: Verifies that configured base URLs are normalized with trailing slashes
-    [Fact]
-    public void CliConfig_ResolveApiBaseUrl_WhenProvided_ReturnsNormalizedUrl()
-    {
-        // Arrange & Act
-        var urlFromEnv = CliConfig.ResolveApiBaseUrl("http://localhost:5093/api/v1", null);
-        var urlFromFile = CliConfig.ResolveApiBaseUrl(null, "http://remote-api:8080/api/v1/");
-
-        // Assert
-        Assert.Equal("http://localhost:5093/api/v1/", urlFromEnv);
-        Assert.Equal("http://remote-api:8080/api/v1/", urlFromFile);
     }
 }
