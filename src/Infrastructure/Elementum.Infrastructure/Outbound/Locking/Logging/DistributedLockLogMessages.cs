@@ -26,16 +26,10 @@ public static partial class DistributedLockLogMessages
     public static partial void StaleLockTakenOver(ILogger logger, string resource, string acquiredBy, DateTime expiresAtUtc);
 
     [LoggerMessage(
-        EventId = 3104,
-        Level = LogLevel.Information,
-        Message = "Renewed own active distributed lock for '{Resource}' by '{AcquiredBy}' until {ExpiresAtUtc} UTC.")]
-    public static partial void LockRenewedManually(ILogger logger, string resource, string acquiredBy, DateTime expiresAtUtc);
-
-    [LoggerMessage(
         EventId = 3105,
-        Level = LogLevel.Warning,
-        Message = "Failed to acquire EF Core distributed lock for '{Resource}'.")]
-    public static partial void LockAcquisitionFailed(ILogger logger, string resource, Exception? ex);
+        Level = LogLevel.Debug,
+        Message = "Another instance acquired the distributed lock for '{Resource}' first.")]
+    public static partial void LockRaceLost(ILogger logger, string resource);
 
     [LoggerMessage(
         EventId = 3106,

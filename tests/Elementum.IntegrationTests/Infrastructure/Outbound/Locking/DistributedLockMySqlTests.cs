@@ -1,9 +1,11 @@
 using Elementum.Infrastructure.Outbound.Data;
+using Elementum.Infrastructure.Outbound.Data.Entities;
 using Elementum.Infrastructure.Outbound.Locking;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using MySqlConnector;
 
 namespace Elementum.IntegrationTests.Infrastructure.Outbound.Locking;
 
@@ -18,13 +20,8 @@ public sealed class DistributedLockMySqlTests(MySqlContainerFixture fixture) : I
     {
         await MySqlTestContext.ResetSchemaAsync(_connectionString);
 
-        var services = new ServiceCollection();
-        services.AddDbContext<ElementumDbContext>(options =>
-            options.UseMySql(_connectionString, MySqlTestContext.ServerVersion));
-        _services = services.BuildServiceProvider();
-        _lockProvider = new EfCoreDistributedLockProvider(
-            _services.GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<EfCoreDistributedLockProvider>.Instance);
+        _services = CreateServices(_connectionString);
+        _lockProvider = CreateLockProvider(_services);
     }
 
     public async Task DisposeAsync()
@@ -32,6 +29,17 @@ public sealed class DistributedLockMySqlTests(MySqlContainerFixture fixture) : I
         if (_services is not null)
             await _services.DisposeAsync();
     }
+
+    private static ServiceProvider CreateServices(string connectionString) =>
+        new ServiceCollection()
+            .AddDbContext<ElementumDbContext>(options =>
+                options.UseMySql(connectionString, MySqlTestContext.ServerVersion))
+            .BuildServiceProvider();
+
+    private static EfCoreDistributedLockProvider CreateLockProvider(ServiceProvider services) =>
+        new(services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System,
+            NullLogger<EfCoreDistributedLockProvider>.Instance);
 
     // [R]IGHT-BICEP: first acquirer wins on a real MySQL primary key
     [Fact]
@@ -79,13 +87,20 @@ public sealed class DistributedLockMySqlTests(MySqlContainerFixture fixture) : I
             await handle.DisposeAsync();
     }
 
-    // RIGHT-BIC[E]P: concurrent takeover of an expired lock grants exactly one winner via concurrency token / PK
+    // RIGHT-BIC[E]P: concurrent takeover of the lock of a crashed instance grants exactly one winner via concurrency token
     [Fact]
     public async Task TryAcquireLockAsync_ParallelExpiredLockTakeover_OnlyOneAcquiresLock()
     {
-        await using (var expired = await _lockProvider.TryAcquireLockAsync("mysql_resource_expired", TimeSpan.FromMilliseconds(-100)))
+        await using (var db = MySqlTestContext.Create(_connectionString))
         {
-            Assert.True(expired.IsAcquired);
+            db.DistributedLocks.Add(new DistributedLockEntity
+            {
+                Resource = "mysql_resource_expired",
+                AcquiredBy = "crashed instance",
+                AcquiredAtUtc = DateTime.UtcNow.AddMinutes(-1),
+                ExpiresAtUtc = DateTime.UtcNow.AddSeconds(-1)
+            });
+            await db.SaveChangesAsync();
         }
 
         var handles = await Task.WhenAll(
@@ -96,5 +111,21 @@ public sealed class DistributedLockMySqlTests(MySqlContainerFixture fixture) : I
 
         foreach (var handle in handles)
             await handle.DisposeAsync();
+    }
+
+    // RIGHT-BIC[E]P: an unreachable database must not look like a lock that is held by another instance
+    [Fact]
+    public async Task TryAcquireLockAsync_WhenMySqlUnreachable_ThrowsException()
+    {
+        var unreachable = new MySqlConnectionStringBuilder(_connectionString)
+        {
+            Server = "127.0.0.1",
+            Port = 1,
+            ConnectionTimeout = 1
+        }.ConnectionString;
+        await using var services = CreateServices(unreachable);
+
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => CreateLockProvider(services).TryAcquireLockAsync("mysql_resource_down", TimeSpan.FromMinutes(5)));
     }
 }
