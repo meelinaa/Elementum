@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Elementum.Api.Middleware;
 using Elementum.Application.Exceptions;
 using Elementum.IntegrationTests.Fixtures;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog.Core;
 using Serilog.Events;
@@ -32,7 +32,7 @@ public class RequestLoggingIntegrationTests
             .Where(e => e.Properties.GetValueOrDefault("CorrelationId") is ScalarValue { Value: "test-correlation-id" })
             .ToList();
         Assert.Contains(events, e => e.Level == LogEventLevel.Error && e.Exception is InvalidOperationException);
-        Assert.Contains(events, e => e.RenderMessage().StartsWith("HTTP \"GET\" \"/api/v1/prices/live\" responded 500", StringComparison.Ordinal));
+        Assert.Contains(events, e => e.RenderMessage(CultureInfo.InvariantCulture).StartsWith("HTTP \"GET\" \"/api/v1/prices/live\" responded 500", StringComparison.Ordinal));
     }
 
     // RIGHT-BI[C]EP: An error passes through several classes, but it must appear in the log only once
@@ -71,7 +71,7 @@ public class RequestLoggingIntegrationTests
         await client.GetAsync("/api/v1/prices/live");
 
         // Assert
-        var requestLines = sink.Events.Select(e => e.RenderMessage()).Where(m => m.Contains(" responded ")).ToList();
+        var requestLines = sink.Events.Select(e => e.RenderMessage(CultureInfo.InvariantCulture)).Where(m => m.Contains(" responded ")).ToList();
         Assert.DoesNotContain(requestLines, line => line.Contains("/health/live"));
         Assert.Contains(requestLines, line => line.Contains("/api/v1/prices/live"));
     }

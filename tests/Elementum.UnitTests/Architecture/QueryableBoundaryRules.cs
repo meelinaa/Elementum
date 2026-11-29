@@ -1,7 +1,7 @@
 using System.Reflection;
 using Elementum.Domain.Ports.Outbound;
-using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Elementum.Infrastructure.Outbound.Data.Repositories;
+using Elementum.Infrastructure.Outbound.Data.Resilience;
 
 namespace Elementum.UnitTests.Architecture;
 

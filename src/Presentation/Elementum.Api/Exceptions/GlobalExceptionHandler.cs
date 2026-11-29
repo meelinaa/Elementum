@@ -21,13 +21,9 @@ public sealed class GlobalExceptionHandler(
         CancellationToken cancellationToken)
     {
         var mapping = ExceptionStatusMapper.Map(exception);
-        ApiLogMessages.RequestFailed(
-            logger,
-            GetLogLevel(mapping.StatusCode),
-            httpContext.Request.Method,
-            httpContext.Request.Path,
-            mapping.StatusCode,
-            exception);
+        var level = GetLogLevel(mapping.StatusCode);
+        string path = httpContext.Request.Path;
+        ApiLogMessages.RequestFailed(logger, level, httpContext.Request.Method, path, mapping.StatusCode, exception);
 
         httpContext.Response.StatusCode = mapping.StatusCode;
 

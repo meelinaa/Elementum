@@ -297,7 +297,7 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
             if (state == EntityState.Deleted)
             {
                 releaseHasReadRecord.SetResult();
-                await recordChanged.Task.WaitAsync(MaxWait);
+                await recordChanged.Task.WaitAsync(MaxWait, ct);
             }
             else if (ct.CanBeCanceled) // The renewal, not the change below
             {
@@ -305,7 +305,7 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
                 await WaitForCancellationAsync(ct);
 
                 // A correct release waits for the renewal before it reads the record, so this only waits for a moment
-                await Task.WhenAny(releaseHasReadRecord.Task, Task.Delay(200));
+                await Task.WhenAny(releaseHasReadRecord.Task, Task.Delay(200, CancellationToken.None));
                 await WithDbAsync(async db =>
                 {
                     (await db.DistributedLocks.SingleAsync()).ExpiresAtUtc += Lease;

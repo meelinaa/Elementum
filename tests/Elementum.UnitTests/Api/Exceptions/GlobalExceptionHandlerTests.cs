@@ -182,11 +182,5 @@ public class GlobalExceptionHandlerTests
             capture(context);
             return ValueTask.CompletedTask;
         }
-
-        public ValueTask WriteAsync(ProblemDetailsContext context, CancellationToken cancellationToken)
-        {
-            capture(context);
-            return ValueTask.CompletedTask;
-        }
     }
 }

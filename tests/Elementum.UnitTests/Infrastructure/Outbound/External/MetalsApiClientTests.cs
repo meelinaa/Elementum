@@ -6,9 +6,9 @@ using Elementum.Application.Mapping;
 using Elementum.Application.Options;
 using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.Logging;
-using MicrosoftOptions = Microsoft.Extensions.Options.Options;
 using Moq;
 using Moq.Protected;
+using MicrosoftOptions = Microsoft.Extensions.Options.Options;
 
 namespace Elementum.UnitTests.Infrastructure.Outbound.External;
 

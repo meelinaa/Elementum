@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Elementum.Api.Middleware;
 using Elementum.Application.Ports.Outbound;
 using Elementum.IntegrationTests.Fixtures;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;

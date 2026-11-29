@@ -1,4 +1,3 @@
-using Elementum.Infrastructure.Outbound.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elementum.Infrastructure.Outbound.Data.Services;

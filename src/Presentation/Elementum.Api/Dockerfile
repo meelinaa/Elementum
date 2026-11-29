@@ -4,7 +4,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props Directory.Packages.props nuget.config ./
+COPY .editorconfig Directory.Build.props Directory.Packages.props nuget.config ./
 COPY src/Presentation/Elementum.Api/Elementum.Api.csproj Presentation/Elementum.Api/
 COPY src/Core/Elementum.Application/Elementum.Application.csproj Core/Elementum.Application/
 COPY src/Core/Elementum.Contracts/Elementum.Contracts.csproj Core/Elementum.Contracts/

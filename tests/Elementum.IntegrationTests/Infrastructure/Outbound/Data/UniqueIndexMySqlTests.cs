@@ -1,3 +1,4 @@
+using System.Globalization;
 using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;
 using Elementum.IntegrationTests.Fixtures;
@@ -71,7 +72,7 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
               AND LOWER(column_name) IN ('metal_id', 'currency', 'reference_timestamp')
             """;
 
-        var columnCount = Convert.ToInt32(await command.ExecuteScalarAsync());
+        var columnCount = Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         Assert.Equal(3, columnCount);
     }
 
@@ -103,7 +104,7 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
               AND LOWER(column_name) = 'symbol'
             """;
 
-        var columnType = Convert.ToString(await command.ExecuteScalarAsync());
+        var columnType = Convert.ToString(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         Assert.StartsWith("varchar(8)", columnType, StringComparison.OrdinalIgnoreCase);
 
         command.CommandText = """
@@ -116,7 +117,7 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
               AND LOWER(column_name) = 'symbol'
             """;
 
-        var uniqueColumns = Convert.ToInt32(await command.ExecuteScalarAsync());
+        var uniqueColumns = Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         Assert.Equal(1, uniqueColumns);
     }
 }

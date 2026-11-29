@@ -1,8 +1,6 @@
 using Elementum.Application.Options;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Logging;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Elementum.Worker;
@@ -69,7 +67,7 @@ public class Worker : BackgroundService
                 WorkerLogMessages.ScheduledCycleWait(_logger, (nextRun - now).TotalMinutes, nextRun);
                 await Task.Delay(nextRun - now, _timeProvider, stoppingToken);
 
-                WorkerLogMessages.ScheduledIngestionStarting(_logger, _timeProvider.GetUtcNow());
+                WorkerLogMessages.ScheduledIngestionStarting(_logger);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

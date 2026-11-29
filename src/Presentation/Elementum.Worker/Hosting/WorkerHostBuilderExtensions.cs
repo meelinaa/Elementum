@@ -1,3 +1,4 @@
+using System.Globalization;
 using Elementum.Application;
 using Elementum.Application.Options;
 using Elementum.Infrastructure;
@@ -8,11 +9,7 @@ using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Serilog;
 
 namespace Elementum.Worker.Hosting;
@@ -42,7 +39,7 @@ public static class WorkerHostBuilderExtensions
 
         // Without a configured sink, all log entries would be lost, including the reason for a failed start.
         if (!builder.Configuration.GetSection("Serilog:WriteTo").GetChildren().Any())
-            loggerConfiguration.WriteTo.Console();
+            loggerConfiguration.WriteTo.Console(formatProvider: CultureInfo.InvariantCulture);
 
         Log.Logger = loggerConfiguration.CreateLogger();
 
@@ -75,8 +72,8 @@ public static class WorkerHostBuilderExtensions
         services.AddElementumMetricsExport(configuration, "elementum-worker");
 
         services.AddHealthChecks()
-            .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: new[] { "ready" })
-            .AddCheck<MetalsApiHealthCheck>("metals-api", failureStatus: HealthStatus.Degraded, tags: new[] { "ready" });
+            .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"])
+            .AddCheck<MetalsApiHealthCheck>("metals-api", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
         services.AddSingleton<IngestionMetrics>();
         services.AddScoped<MetalsIngestionJob>();
