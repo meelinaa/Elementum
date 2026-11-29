@@ -22,3 +22,7 @@
 **/node_modules/
 **/*.log
 **/Thumbs.db
+
+# Local settings with passwords and private documents must never end up in an image
+**/appsettings.*.json
+docs/
