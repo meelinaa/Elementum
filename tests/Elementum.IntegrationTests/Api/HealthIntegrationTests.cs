@@ -1,15 +1,23 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text.Json;
 using Elementum.IntegrationTests.Fixtures;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 
 namespace Elementum.IntegrationTests.Api;
 
 public class HealthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
+    /// <summary>A missing measurement must fail the test instead of blocking it.</summary>
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
+
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
     public HealthIntegrationTests(CustomWebApplicationFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -42,5 +50,23 @@ public class HealthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
             checks.EnumerateArray(),
             check => check.GetProperty("Component").GetString() == "database"
                      && check.GetProperty("Status").GetString() == "Healthy");
+    }
+
+    // RIGHT-[B]ICEP: probes are not part of the request metrics. They would hide slow and failed requests of real clients
+    [Fact]
+    public async Task Probes_AreNotPartOfRequestMetrics()
+    {
+        // Arrange
+        using var requests = new MetricCollector<double>(
+            _factory.Services.GetRequiredService<IMeterFactory>(), "Microsoft.AspNetCore.Hosting", "http.server.request.duration");
+
+        // Act
+        await _client.GetAsync("/health/live");
+        await _client.GetAsync("/health/ready");
+        await _client.GetAsync("/api/v1/prices/live");
+
+        // Assert
+        await requests.WaitForMeasurementsAsync(minCount: 1, MaxWait);
+        Assert.Equal(["api/v1/prices/live"], requests.GetMeasurementSnapshot().Select(m => m.Tags["http.route"]));
     }
 }

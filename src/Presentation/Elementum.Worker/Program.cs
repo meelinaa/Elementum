@@ -1,4 +1,5 @@
 using Elementum.Infrastructure.Outbound.Data;
+using Elementum.Infrastructure.Outbound.Telemetry;
 using Elementum.Worker.Hosting;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Logging;
@@ -27,9 +28,11 @@ try
     builder.ConfigureWorkerSerilog();
     builder.AddWorkerApplicationServices();
 
-    var app = builder.Build();
+    // Disposing the app sends the last metrics, also after a single run.
+    await using var app = builder.Build();
     logger = app.Services.GetRequiredService<ILogger<Program>>();
 
+    app.Services.StartMetricsExport();
     await app.Services.ApplyMigrationsAndSeedAsync();
 
     if (isSingleRun)
@@ -48,8 +51,9 @@ try
     }
 
     // Liveness for Compose/orchestrators (process-up). Full checks stay on /health.
-    app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-    app.MapHealthChecks("/health");
+    // Probes are not part of the request metrics.
+    app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).DisableHttpMetrics();
+    app.MapHealthChecks("/health").DisableHttpMetrics();
     WorkerLogMessages.DaemonStarting(logger);
     await app.RunAsync();
     return 0;

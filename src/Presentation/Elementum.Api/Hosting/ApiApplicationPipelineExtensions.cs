@@ -78,13 +78,14 @@ public static class ApiApplicationPipelineExtensions
         app.UseStatusCodePages();
 
         // Health probes are exempt from rate limiting: a client that used up its limit must not make
-        // a healthy instance look dead.
+        // a healthy instance look dead. They are also not part of the request metrics, because they would
+        // hide slow and failed requests of real clients.
 
         // Liveness: always 200 (no DB check) — used by orchestrators that only need process-up.
         app.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = _ => false
-        }).DisableRateLimiting();
+        }).DisableRateLimiting().DisableHttpMetrics();
 
         // Readiness: runs checks tagged "ready" (database).
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
@@ -106,7 +107,7 @@ public static class ApiApplicationPipelineExtensions
                 };
                 await context.Response.WriteAsync(JsonSerializer.Serialize(response, new JsonSerializerOptions { WriteIndented = true }));
             }
-        }).DisableRateLimiting();
+        }).DisableRateLimiting().DisableHttpMetrics();
 
         app.MapControllers();
     }

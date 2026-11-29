@@ -35,6 +35,7 @@ public sealed class WorkerTests : IAsyncLifetime
         _services = new ServiceCollection()
             .AddLogging()
             .AddMetrics()
+            .AddSingleton<TimeProvider>(_clock)
             .AddSingleton<IngestionMetrics>()
             .AddSingleton(_useCaseMock.Object)
             .AddSingleton(lockProviderMock.Object)

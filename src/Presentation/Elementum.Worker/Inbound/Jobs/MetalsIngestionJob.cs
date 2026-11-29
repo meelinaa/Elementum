@@ -51,6 +51,7 @@ public class MetalsIngestionJob
 
             if (!lockHandle.IsAcquired)
             {
+                _metrics.RecordSkipped();
                 MetalsIngestionJobLogMessages.JobSkippedLockHeld(_logger, IngestionLockResource);
                 return false;
             }
@@ -73,7 +74,6 @@ public class MetalsIngestionJob
 
     private async Task IngestAsync(CancellationToken lockLost, CancellationToken cancellationToken)
     {
-        _metrics.RecordRun();
         MetalsIngestionJobLogMessages.JobStarted(_logger);
 
         // Without the lock, another instance may already be running, so this run must stop.
@@ -81,7 +81,7 @@ public class MetalsIngestionJob
         try
         {
             var newTicks = await _ingestPricesUseCase.ExecuteAsync(runCts.Token);
-            _metrics.RecordPricesSaved(newTicks);
+            _metrics.RecordSuccess(newTicks);
             MetalsIngestionJobLogMessages.JobCompleted(_logger);
         }
         catch (OperationCanceledException ex)

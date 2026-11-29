@@ -8,6 +8,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry.Metrics;
 using Serilog;
 
 namespace Elementum.UnitTests.Worker.Hosting;
@@ -84,6 +85,28 @@ public class WorkerHostBuilderExtensionsTests
         using var scope = provider.CreateScope();
         var cache = scope.ServiceProvider.GetRequiredService<IDistributedCache>();
         Assert.Contains("RedisCache", cache.GetType().Name, StringComparison.Ordinal);
+    }
+
+    // RIGHT-[B]ICEP: metrics are only collected if there is an address to send them to
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("http://localhost:9090/api/v1/otlp", true)]
+    public void AddWorkerApplicationServices_CollectsMetricsOnlyWithEndpoint(string? endpoint, bool expected)
+    {
+        // Arrange
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=elementum;User=root;Password=x;",
+            ["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint
+        });
+
+        // Act
+        builder.AddWorkerApplicationServices();
+
+        // Assert - only the registration, so the test does not send anything
+        Assert.Equal(expected, builder.Services.Any(service => service.ServiceType == typeof(MeterProvider)));
     }
 
     private static ServiceProvider BuildWorkerServices(Dictionary<string, string?> settings)

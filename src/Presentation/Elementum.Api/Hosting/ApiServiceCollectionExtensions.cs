@@ -7,6 +7,7 @@ using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
+using Elementum.Infrastructure.Outbound.Telemetry;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -61,6 +62,7 @@ public static class ApiServiceCollectionExtensions
 
         // Infrastructure: EF Core + MySQL with Polly retry, secondary adapters, and HybridCache
         services.AddElementumInfrastructure(connectionString, redisConnectionString);
+        services.AddElementumMetricsExport(configuration, "elementum-api");
 
         services.AddControllers(options =>
         {

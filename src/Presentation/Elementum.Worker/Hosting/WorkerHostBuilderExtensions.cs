@@ -3,6 +3,7 @@ using Elementum.Application.Options;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.External;
+using Elementum.Infrastructure.Outbound.Telemetry;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
 using Microsoft.AspNetCore.Builder;
@@ -71,6 +72,7 @@ public static class WorkerHostBuilderExtensions
             ?? configuration["REDIS_CONNECTION_STRING"];
 
         services.AddElementumInfrastructure(connectionString, redisConnectionString);
+        services.AddElementumMetricsExport(configuration, "elementum-worker");
 
         services.AddHealthChecks()
             .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: new[] { "ready" })
