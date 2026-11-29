@@ -36,6 +36,17 @@ public class HistoryQueryRequestValidatorTests
         Assert.Contains(result.Errors, e => e.PropertyName == nameof(HistoryQueryRequest.From));
     }
 
+    // RIGHT-BIC[E]P: the paging values are checked, too
+    [Theory]
+    [InlineData(-1, 1, nameof(HistoryQueryRequest.Skip))]
+    [InlineData(0, 0, nameof(HistoryQueryRequest.Take))]
+    public void Validate_WhenPagingIsInvalid_FailsOnIt(int skip, int take, string expectedProperty)
+    {
+        var result = _validator.Validate(new HistoryQueryRequest { Skip = skip, Take = take });
+
+        Assert.Equal(expectedProperty, Assert.Single(result.Errors).PropertyName);
+    }
+
     // RIGHT-BIC[E]P: "today" comes from the injected clock
     [Fact]
     public void Validate_WhenToIsInTheFuture_FailsOnTo()

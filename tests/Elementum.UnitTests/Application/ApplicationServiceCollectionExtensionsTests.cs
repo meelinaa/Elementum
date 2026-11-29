@@ -49,6 +49,17 @@ public class ApplicationServiceCollectionExtensionsTests
             Assert.Single(services, d => d.ServiceType == typeof(DailyMaintenanceSchedule)).Lifetime);
     }
 
+    // [R]IGHT-BICEP: Without a registered clock, the system clock is used
+    [Fact]
+    public void AddElementumApplication_RegistersSystemClock()
+    {
+        // Act
+        using var provider = new ServiceCollection().AddElementumApplication().BuildServiceProvider();
+
+        // Assert
+        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+    }
+
     // RIGHT-BI[C]EP: A clock that is already registered, e.g. in tests, is not replaced
     [Fact]
     public void AddElementumApplication_WhenClockIsRegistered_KeepsIt()

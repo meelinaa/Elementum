@@ -63,6 +63,7 @@ public class DailyMaintenanceScheduleTests
         schedule.MarkCompleted(Time("2026-08-17T12:00:00Z"));
 
         // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => schedule.IsDue(Time("2026-08-18T12:00:00Z")));
+        var exception = Assert.Throws<InvalidOperationException>(() => schedule.IsDue(Time("2026-08-18T12:00:00Z")));
+        Assert.Equal("WorkerSchedule:DailyRollupHour is not configured.", exception.Message);
     }
 }

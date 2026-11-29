@@ -11,20 +11,10 @@ public class CurrencyRequestValidator : AbstractValidator<CurrencyRequest>
 {
     public CurrencyRequestValidator()
     {
-        When(x => !string.IsNullOrWhiteSpace(x.Currency), () =>
-        {
-            RuleFor(x => x.Currency)
-                .Must(BeSupportedCurrency)
-                .WithMessage("Currency must be USD or EUR.");
-        });
-    }
-
-    private static bool BeSupportedCurrency(string? currency)
-    {
-        if (string.IsNullOrWhiteSpace(currency))
-            return false;
-
-        var code = currency.Trim().ToUpperInvariant();
-        return code is DomainConstants.Currencies.Usd or DomainConstants.Currencies.Eur;
+        // The currency is optional, so null is valid.
+        RuleFor(x => x.Currency)
+            .Must(currency => CurrencyRequest.Normalize(currency)
+                is null or DomainConstants.Currencies.Usd or DomainConstants.Currencies.Eur)
+            .WithMessage("Currency must be USD or EUR.");
     }
 }
