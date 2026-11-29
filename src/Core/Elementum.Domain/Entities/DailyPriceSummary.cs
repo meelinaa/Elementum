@@ -4,7 +4,7 @@ using Elementum.Domain.ValueObjects;
 namespace Elementum.Domain.Entities;
 
 /// <summary>
-/// Domain Entity & Aggregate Root representing the daily consolidated price candle (Min/Max/Open/Close at 22:00).
+/// Domain entity and aggregate root representing the daily consolidated price candle (Min/Max/Open/Close at 22:00).
 /// Retained permanently for candlestick charts and long-term trend analytics.
 /// <see cref="UpdatedAtUtc"/> is the optimistic concurrency token, configured in Infrastructure Fluent API.
 /// </summary>

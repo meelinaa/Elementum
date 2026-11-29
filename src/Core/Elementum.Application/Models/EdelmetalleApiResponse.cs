@@ -4,7 +4,7 @@ namespace Elementum.Application.Models;
 
 /// <summary>
 /// Response model for https://api.edelmetalle.de/public.json
-/// Contains current price quotes for Gold, Silver, Platinum, and Palladium in USD & EUR, plus exchange rate.
+/// Contains current price quotes for Gold, Silver, Platinum, and Palladium in USD and EUR, plus exchange rate.
 /// </summary>
 public record EdelmetalleApiResponse
 {

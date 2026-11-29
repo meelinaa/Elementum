@@ -3,7 +3,7 @@ using Elementum.Domain.Exceptions;
 namespace Elementum.Domain.Entities;
 
 /// <summary>
-/// Domain Entity & Aggregate Root representing precious metal price history and daily quotes.
+/// Domain entity and aggregate root representing precious metal price history and daily quotes.
 /// Encapsulates invariants to prevent invalid price states.
 /// </summary>
 public class PriceHistory
