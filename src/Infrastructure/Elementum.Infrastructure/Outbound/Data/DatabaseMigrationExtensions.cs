@@ -15,7 +15,7 @@ public static class DatabaseMigrationExtensions
     /// <summary>
     /// Applies pending EF Core migrations on relational databases. Model/schema drift fails the host
     /// (no <c>EnsureCreated</c> fallback). Non-relational test providers use <c>EnsureCreated</c>.
-    /// Seeds the metals catalog when empty.
+    /// Seeds the metals catalog when empty. Several hosts (API and Worker) may run this at the same time.
     /// </summary>
     public static async Task ApplyMigrationsAndSeedAsync(this IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
     {
@@ -31,7 +31,8 @@ public static class DatabaseMigrationExtensions
                 StringComparison.Ordinal);
 
             // InMemory + UseInternalServiceProvider can make IsRelational() true while MigrateAsync still fails.
-            if (!isInMemory && db.Database.IsRelational())
+            var isRelational = !isInMemory && db.Database.IsRelational();
+            if (isRelational)
             {
                 DatabaseLogMessages.ApplyingMigrations(logger);
                 await db.Database.MigrateAsync(cancellationToken);
@@ -47,13 +48,7 @@ public static class DatabaseMigrationExtensions
             if (!await db.Metals.AnyAsync(cancellationToken))
             {
                 DatabaseLogMessages.SeedingMetalsCatalog(logger);
-                db.Metals.AddRange(
-                    new Metals { Id = 1, Symbol = "XAU", Name = "Gold" },
-                    new Metals { Id = 2, Symbol = "XAG", Name = "Silver" },
-                    new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" },
-                    new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" }
-                );
-                await db.SaveChangesAsync(cancellationToken);
+                await SeedMetalsCatalogAsync(db, isRelational, cancellationToken);
                 DatabaseLogMessages.MetalsCatalogSeeded(logger);
             }
         }
@@ -62,5 +57,36 @@ public static class DatabaseMigrationExtensions
             DatabaseLogMessages.MigrationError(logger, ex);
             throw;
         }
+    }
+
+    private static async Task SeedMetalsCatalogAsync(ElementumDbContext db, bool isRelational, CancellationToken cancellationToken)
+    {
+        Metals[] catalog =
+        [
+            new() { Id = 1, Symbol = "XAU", Name = "Gold" },
+            new() { Id = 2, Symbol = "XAG", Name = "Silver" },
+            new() { Id = 3, Symbol = "XPT", Name = "Platinum" },
+            new() { Id = 4, Symbol = "XPD", Name = "Palladium" }
+        ];
+
+        if (!isRelational)
+        {
+            db.Metals.AddRange(catalog);
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // API and Worker start at the same time and can both find the table empty. INSERT IGNORE skips rows that the
+        // other host has just added; a normal insert would crash with a duplicate key. The transaction makes sure
+        // that the catalog is never saved only partially.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var metal in catalog)
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"INSERT IGNORE INTO metals (Id, symbol, Name) VALUES ({metal.Id}, {metal.Symbol}, {metal.Name})",
+                cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 }
