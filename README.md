@@ -50,7 +50,7 @@
 
 | Component | Layer | Description |
 |-----------|-------|-------------|
-| **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
+| **Elementum.Domain** | Domain | Pure enterprise business models (`Metal`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
 | **Elementum.Contracts** | Contracts | DTOs of the REST API, shared by the API and the CLI. Has no dependencies. |
 | **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, mappers, and fail-fast options. |
 | **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2), the live prices, and the upstream quotes (L1 only), EF Core distributed lock. |
@@ -71,7 +71,7 @@
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid` 10.9.0): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
 - **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
 - **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`), and metrics with OpenTelemetry (OTLP). Optional: Prometheus with tested alert rules, and a ready-made Grafana dashboard
-- **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**. Persistence/migration tests use **Testcontainers MySQL**. A **smoke test** starts the full Docker Compose stack in CI and checks it over HTTP.
+- **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**, and persistence/migration tests use **Testcontainers MySQL**. An **end-to-end test** runs the real Worker, MySQL, and API together, and a **smoke test** checks the full Docker Compose stack over HTTP. **Architecture tests** (NetArchTest) check the dependency rules, and **mutation tests** (Stryker.NET) check the quality of the unit tests.
 
 ---
 
@@ -161,7 +161,8 @@ flowchart TB
 
 ```
 Elementum/
-├── .github/workflows/                  # CI (build, test, smoke test, security, Docker) and release pipelines
+├── .config/dotnet-tools.json           # Fixed versions of the test tools (Stryker, ReportGenerator)
+├── .github/workflows/                  # CI (build, tests, mutation tests, smoke test, security, Docker) and release pipelines
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
 │   ├── docker-compose.monitoring.yml   # Optional: Prometheus and Grafana
@@ -174,7 +175,7 @@ Elementum/
 │   ├── adr/                            # Architecture decision records
 │   ├── api/API-Endpoints.md            # REST routes & DTO contracts
 │   └── screenshots/
-├── scripts/                            # Local start/stop scripts, smoke-test.sh, and check-monitoring.sh
+├── scripts/                            # Local start/stop scripts and the checks of the CI
 ├── src/                                # Production code, grouped by layer
 │   ├── Core/                           # Business core, independent of the outer layers
 │   │   ├── Elementum.Contracts/        # DTOs of the REST API, shared with the CLI
@@ -188,14 +189,14 @@ Elementum/
 │       └── Elementum.Cli/              # Interactive Console CLI (TUI)
 ├── tests/                              # Test code only; folders mirror the projects in src/
 │   ├── Elementum.UnitTests/            # Unit tests per project + Architecture/ (NetArchTest rules)
-│   └── Elementum.IntegrationTests/     # HTTP (InMemory) + MySQL Testcontainers
+│   └── Elementum.IntegrationTests/     # HTTP (InMemory), MySQL (Testcontainers), and Worker + MySQL + API
+├── .editorconfig                       # Code style and analyzer rules, checked in every build
 ├── .gitleaks.toml                      # Extra rules for the secret scan in CI
-├── Directory.Build.props               # TreatWarningsAsErrors (Release), Central Package Management
+├── Directory.Build.props               # Analyzers, warnings as errors (Release), Central Package Management
 ├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs net10 skew documented)
 ├── Elementum.slnx                      # Central .NET solution (solution folders mirror src/ and tests/)
 ├── LICENSE                             # MIT
 ├── nuget.config
-├── stryker-config.json                 # Mutation testing (Stryker.NET)
 └── README.md                           # This file
 ```
 
@@ -284,17 +285,16 @@ Docker must be running, because the persistence tests start their own MySQL cont
 dotnet test Elementum.slnx
 ```
 
-The smoke test builds and starts the full stack in an isolated Compose project, checks it over HTTP, and removes everything afterwards. It needs Docker Compose 2.24.4 or newer. On Windows, run it in Git Bash:
+The CI also runs the following checks and fails if one of them fails. They work locally, too (on Windows in Git Bash):
 
-```bash
-bash scripts/smoke-test.sh
-```
+| Check | Command |
+|-------|---------|
+| **Coverage:** at least 90 % of the lines and 85 % of the branches | `bash scripts/check-coverage.sh` |
+| **Mutation tests:** Stryker changes the domain and the application layer in many small ways. At least 98 % of these changes must make a test fail. | `bash scripts/mutation-tests.sh` |
+| **Smoke test:** builds and starts the full stack in an isolated Compose project, checks it over HTTP, and removes everything afterwards (Docker Compose 2.24.4 or newer) | `bash scripts/smoke-test.sh` |
+| **Monitoring:** checks the configuration and tests the alert rules | `bash scripts/check-monitoring.sh` |
 
-This script checks the monitoring configuration and tests the alert rules:
-
-```bash
-bash scripts/check-monitoring.sh
-```
+Every build also checks Microsoft's recommended analyzers and the code style rules in `.editorconfig`. In Release, a violation is an error.
 
 ---
 
