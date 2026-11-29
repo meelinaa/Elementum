@@ -137,22 +137,6 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // RIGHT-BIC[E]P: non-existent trading symbol returns HTTP 404 ProblemDetails
-    [Fact]
-    public async Task GetLiveTradingAnalysis_WhenNotFound_Returns404ProblemDetails()
-    {
-        // Arrange & Act
-        var response = await _client.GetAsync("/api/v1/prices/live/trading/NONEXISTENT");
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.NotNull(problem);
-        Assert.Equal(404, problem.Status);
-        Assert.Equal("Resource not found", problem.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", problem.Type);
-    }
-
     // [R]IGHT-BICEP: X-Correlation-Id supplied by client is mirrored in HTTP response headers
     [Fact]
     public async Task GetLivePrices_WhenCorrelationIdHeaderSupplied_MirrorsInResponse()

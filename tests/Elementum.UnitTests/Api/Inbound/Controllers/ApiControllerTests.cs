@@ -1,4 +1,3 @@
-using Elementum.Api.Exceptions;
 using Elementum.Api.Inbound.Controllers;
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
@@ -68,31 +67,6 @@ public class ApiControllerTests
         // Assert
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         Assert.Same(dto, ok.Value);
-    }
-
-    // RIGHT-BIC[E]P: Verifies that GetLiveTradingAnalysis returns HTTP 404 ProblemDetails when symbol is absent
-    [Fact]
-    public async Task GetLiveTradingAnalysis_ReturnsNotFound_WhenNull()
-    {
-        // Arrange
-        var request = new SymbolRequest { Symbol = "XYZ" };
-        _livePricesUseCaseMock.Setup(s => s.GetLiveTradingAnalysisAsync("XYZ", "EUR", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((TradingPriceDto?)null);
-
-        // Act
-        var result = await _livePricesController.GetLiveTradingAnalysis(
-            request,
-            new CurrencyRequest(),
-            CancellationToken.None);
-
-        // Assert
-        var notFound = Assert.IsType<NotFoundObjectResult>(result.Result);
-        var details = Assert.IsType<ProblemDetails>(notFound.Value);
-        var expected = ExceptionStatusMapper.ForNotFound();
-        Assert.Equal(expected.StatusCode, details.Status);
-        Assert.Equal(expected.Title, details.Title);
-        Assert.Equal(expected.TypeUri, details.Type);
-        Assert.Equal("No trading analysis found for symbol 'XYZ'.", details.Detail);
     }
 
     // [R]IGHT-BICEP: Verifies that GetPriceHistoryByMetalSymbol returns HTTP 200 with historical data collection

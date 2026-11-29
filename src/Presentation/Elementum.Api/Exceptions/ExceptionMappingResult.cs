@@ -12,7 +12,6 @@ public sealed record ExceptionMappingResult(
 {
     /// <summary>
     /// Builds a ProblemDetails document with the mapped status, title, and type URI.
-    /// Used by the global exception handler and by controllers that return mapped errors without throwing.
     /// </summary>
     public ProblemDetails ToProblemDetails(string? detail = null, string? instance = null) =>
         new()

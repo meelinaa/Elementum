@@ -22,16 +22,12 @@ internal sealed class ErrorResponsesOperationTransformer : IOpenApiOperationTran
         var problemSchema = await context.GetOrCreateSchemaAsync(typeof(ProblemDetails), cancellationToken: cancellationToken);
         var validationSchema = await context.GetOrCreateSchemaAsync(typeof(ValidationProblemDetails), cancellationToken: cancellationToken);
 
-        var hasValidatedInput =
-            path.Contains("history", StringComparison.OrdinalIgnoreCase) ||
-            path.Contains("trading", StringComparison.OrdinalIgnoreCase);
-
-        if (hasValidatedInput)
+        if (path.Contains("{symbol}", StringComparison.Ordinal))
         {
             AddResponse(
                 operation,
                 "400",
-                "Validation failed (symbol, currency, or history query).",
+                "Validation failed (symbol, currency, dates, or paging).",
                 validationSchema,
                 """
                 {
@@ -39,26 +35,23 @@ internal sealed class ErrorResponsesOperationTransformer : IOpenApiOperationTran
                   "title": "One or more validation errors occurred.",
                   "status": 400,
                   "errors": {
-                    "symbol": ["The Symbol field is required."]
+                    "Currency": ["Currency must be USD or EUR."]
                   }
                 }
                 """);
-        }
 
-        if (path.Contains("prices/live/trading", StringComparison.OrdinalIgnoreCase))
-        {
             AddResponse(
                 operation,
                 "404",
-                "No trading analysis for the given symbol.",
+                "There is no metal with this symbol.",
                 problemSchema,
                 """
                 {
                   "type": "https://tools.ietf.org/html/rfc7231#section-6.5.4",
                   "title": "Resource not found",
                   "status": 404,
-                  "detail": "No trading analysis found for symbol 'NONEXISTENT'.",
-                  "instance": "GET /api/v1/prices/live/trading/NONEXISTENT"
+                  "detail": "There is no metal with the symbol 'ABC'. Supported symbols: XAU, XAG, XPT, XPD.",
+                  "instance": "GET /api/v1/prices/trading/ABC"
                 }
                 """);
         }

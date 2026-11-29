@@ -38,36 +38,44 @@ public class LivePricesUseCase : ILivePricesUseCase
     }
 
     /// <inheritdoc />
-    public Task<LiveMarketOverviewDto> GetLiveMarketOverviewAsync(CancellationToken cancellationToken = default) =>
-        FetchLiveMarketOverviewCoreAsync(cancellationToken);
+    public async Task<LiveMarketOverviewDto> GetLiveMarketOverviewAsync(CancellationToken cancellationToken = default)
+    {
+        var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
+        var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
+
+        return new LiveMarketOverviewDto
+        {
+            Items = MetalCatalog.All.Select(metal => MapMetalItem(metal, quote, summaries)).ToList(),
+            ExchangeRateUsdEur = quote.WechselkursUsdEur,
+            Timestamp = quote.Timestamp,
+            LastUpdatedAtLocal = DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
+        };
+    }
 
     /// <inheritdoc />
-    public async Task<TradingPriceDto?> GetLiveTradingAnalysisAsync(
+    public async Task<TradingPriceDto> GetLiveTradingAnalysisAsync(
         string symbol,
         string currency = DomainConstants.Currencies.Eur,
         CancellationToken cancellationToken = default)
     {
-        var normSymbol = symbol.Trim().ToUpperInvariant();
+        var metal = MetalCatalog.Get(symbol);
         var normCurrency = Currency.FromCode(
             string.IsNullOrWhiteSpace(currency) ? DomainConstants.Currencies.Eur : currency).Code;
 
         var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
-        if (!TryExtractMetalQuote(quote, normSymbol, normCurrency, out var metalName, out var livePrice))
-            return null;
-
         var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
-        var (session, prevClose) = ResolveSession(summaries, normSymbol, normCurrency, quote.TradingDay, livePrice);
+        var (session, prevClose) = ResolveSession(summaries, metal, normCurrency, quote);
         var analysis = TradingAnalysisCalculator.Calculate(session, prevClose);
 
         return new TradingPriceDto
         {
-            Symbol = normSymbol,
-            MetalName = metalName,
+            Symbol = metal.Symbol,
+            MetalName = metal.Name,
             Exchange = DefaultExchangeName,
             Currency = normCurrency,
             EntryDate = quote.TradingDay,
             ReferenceTimestamp = quote.Timestamp,
-            Price = livePrice,
+            Price = session.Close,
             OpenPrice = session.Open,
             HighPrice = session.High,
             LowPrice = session.Low,
@@ -82,90 +90,24 @@ public class LivePricesUseCase : ILivePricesUseCase
         };
     }
 
-    private static bool TryExtractMetalQuote(
-        EdelmetalleApiResponse quote,
-        string symbol,
-        string currency,
-        out string name,
-        out decimal livePrice)
-    {
-        bool isEur = string.Equals(currency, DomainConstants.Currencies.Eur, StringComparison.OrdinalIgnoreCase);
-
-        switch (symbol)
-        {
-            case DomainConstants.Symbols.Gold:
-                name = DomainConstants.Names.Gold;
-                livePrice = isEur ? quote.GoldEur : quote.GoldUsd;
-                return true;
-            case DomainConstants.Symbols.Silver:
-                name = DomainConstants.Names.Silver;
-                livePrice = isEur ? quote.SilberEur : quote.SilberUsd;
-                return true;
-            case DomainConstants.Symbols.Platinum:
-                name = DomainConstants.Names.Platinum;
-                livePrice = isEur ? quote.PlatinEur : quote.PlatinUsd;
-                return true;
-            case DomainConstants.Symbols.Palladium:
-                name = DomainConstants.Names.Palladium;
-                livePrice = isEur ? quote.PalladiumEur : quote.PalladiumUsd;
-                return true;
-            default:
-                name = string.Empty;
-                livePrice = 0m;
-                return false;
-        }
-    }
-
-    private async Task<LiveMarketOverviewDto> FetchLiveMarketOverviewCoreAsync(CancellationToken cancellationToken)
-    {
-        var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
-        var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
-
-        return MapOverview(quote, summaries);
-    }
-
     /// <summary>Loads the candles of the day and of the days in which the previous close is searched.</summary>
     private Task<IReadOnlyList<DailyPriceSummary>> GetRecentSummariesAsync(DateOnly day, CancellationToken cancellationToken) =>
         _repository.GetDailySummariesAsync(day.AddDays(-PreviousCloseLookbackDays), day, cancellationToken);
 
-    private static LiveMarketOverviewDto MapOverview(
+    private static LiveMetalPriceDto MapMetalItem(
+        MetalCatalog.Entry metal,
         EdelmetalleApiResponse quote,
         IReadOnlyList<DailyPriceSummary> summaries)
     {
-        var metals = new (string Symbol, string Name, decimal Usd, decimal Eur)[]
-        {
-            (DomainConstants.Symbols.Gold, DomainConstants.Names.Gold, quote.GoldUsd, quote.GoldEur),
-            (DomainConstants.Symbols.Silver, DomainConstants.Names.Silver, quote.SilberUsd, quote.SilberEur),
-            (DomainConstants.Symbols.Platinum, DomainConstants.Names.Platinum, quote.PlatinUsd, quote.PlatinEur),
-            (DomainConstants.Symbols.Palladium, DomainConstants.Names.Palladium, quote.PalladiumUsd, quote.PalladiumEur)
-        };
-
-        return new LiveMarketOverviewDto
-        {
-            Items = metals.Select(m => MapMetalItem(m.Symbol, m.Name, m.Usd, m.Eur, quote.TradingDay, summaries)).ToList(),
-            ExchangeRateUsdEur = quote.WechselkursUsdEur,
-            Timestamp = quote.Timestamp,
-            LastUpdatedAtLocal = DateTimeOffset.FromUnixTimeSeconds(quote.Timestamp).ToLocalTime().DateTime
-        };
-    }
-
-    private static LiveMetalPriceDto MapMetalItem(
-        string symbol,
-        string name,
-        decimal liveUsd,
-        decimal liveEur,
-        DateOnly day,
-        IReadOnlyList<DailyPriceSummary> summaries)
-    {
-        var (usd, usdPrevClose) = ResolveSession(summaries, symbol, DomainConstants.Currencies.Usd, day, liveUsd);
-        var (eur, eurPrevClose) = ResolveSession(summaries, symbol, DomainConstants.Currencies.Eur, day, liveEur);
+        var (usd, usdPrevClose) = ResolveSession(summaries, metal, DomainConstants.Currencies.Usd, quote);
+        var (eur, eurPrevClose) = ResolveSession(summaries, metal, DomainConstants.Currencies.Eur, quote);
 
         return new LiveMetalPriceDto
         {
-            Symbol = symbol,
-            Name = name,
-            PriceUsd = liveUsd,
-            PriceEur = liveEur,
+            Symbol = metal.Symbol,
+            Name = metal.Name,
+            PriceUsd = usd.Close,
+            PriceEur = eur.Close,
             OpenPriceUsd = usd.Open,
             OpenPriceEur = eur.Open,
             ChpUsd = TradingAnalysisCalculator.Calculate(usd, usdPrevClose).Chp,
@@ -180,19 +122,19 @@ public class LivePricesUseCase : ILivePricesUseCase
     }
 
     /// <summary>
-    /// Returns the candle of the day including the live price, and the close of the latest earlier day with a candle.
-    /// If there is no earlier candle, the open of the day is used as the previous close.
+    /// Returns the candle of the quote's day including the live price (its close), and the close of the latest earlier
+    /// day with a candle. If there is no earlier candle, the open of the day is used as the previous close.
     /// </summary>
     private static (OhlcCandle Session, decimal PrevClose) ResolveSession(
         IReadOnlyList<DailyPriceSummary> summaries,
-        string symbol,
+        MetalCatalog.Entry metal,
         string currency,
-        DateOnly day,
-        decimal livePrice)
+        EdelmetalleApiResponse quote)
     {
+        var day = quote.TradingDay;
+        var livePrice = quote.GetPrice(metal.Symbol, currency);
         var candles = summaries
-            .Where(s => string.Equals(s.Currency, currency, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(s.Metal?.Symbol, symbol, StringComparison.OrdinalIgnoreCase))
+            .Where(s => s.Currency == currency && s.Metal?.Symbol == metal.Symbol)
             .ToList();
 
         var today = candles.FirstOrDefault(s => s.EntryDate == day);

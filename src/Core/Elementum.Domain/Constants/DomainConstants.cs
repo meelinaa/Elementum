@@ -14,20 +14,13 @@ public static class DomainConstants
         public const string Palladium = "XPD";
     }
 
-    /// <summary>Standard human-readable display names for precious metals.</summary>
-    public static class Names
-    {
-        public const string Gold = "Gold";
-        public const string Silver = "Silver";
-        public const string Platinum = "Platinum";
-        public const string Palladium = "Palladium";
-    }
-
     /// <summary>Supported ISO currency codes.</summary>
     public static class Currencies
     {
         public const string Usd = "USD";
         public const string Eur = "EUR";
+
+        public static IReadOnlyList<string> All { get; } = [Usd, Eur];
     }
 
     /// <summary>Constants used in technical trading metrics and indicators.</summary>

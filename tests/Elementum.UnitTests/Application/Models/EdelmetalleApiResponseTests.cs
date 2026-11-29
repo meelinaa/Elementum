@@ -1,5 +1,6 @@
 using System.Globalization;
 using Elementum.Application.Models;
+using Elementum.Domain.Constants;
 
 namespace Elementum.UnitTests.Application.Models;
 
@@ -20,5 +21,48 @@ public class EdelmetalleApiResponseTests
 
         // Assert
         Assert.Equal(DateOnly.ParseExact(expectedDay, "yyyy-MM-dd", CultureInfo.InvariantCulture), quote.TradingDay);
+    }
+
+    // [R]IGHT-BICEP: every metal of the catalog has a price of its own in every currency
+    [Fact]
+    public void GetPrice_ReturnsTheRightPriceForEveryMetalAndCurrency()
+    {
+        // Arrange
+        var quote = new EdelmetalleApiResponse
+        {
+            GoldUsd = 1m,
+            GoldEur = 2m,
+            SilberUsd = 3m,
+            SilberEur = 4m,
+            PlatinUsd = 5m,
+            PlatinEur = 6m,
+            PalladiumUsd = 7m,
+            PalladiumEur = 8m
+        };
+
+        // Act
+        var prices =
+            from metal in MetalCatalog.All
+            from currency in DomainConstants.Currencies.All
+            select (metal.Symbol, currency, quote.GetPrice(metal.Symbol, currency));
+
+        // Assert
+        Assert.Equal(
+            [
+                ("XAU", "USD", 1m), ("XAU", "EUR", 2m), ("XAG", "USD", 3m), ("XAG", "EUR", 4m),
+                ("XPT", "USD", 5m), ("XPT", "EUR", 6m), ("XPD", "USD", 7m), ("XPD", "EUR", 8m)
+            ],
+            prices);
+    }
+
+    // RIGHT-BIC[E]P: a missing price is an error, never 0
+    [Theory]
+    [InlineData("XCU", "USD")]
+    [InlineData("XAU", "GBP")]
+    public void GetPrice_WhenThereIsNone_Throws(string symbol, string currency)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new EdelmetalleApiResponse().GetPrice(symbol, currency));
+
+        Assert.Equal($"The quote has no price for '{symbol}' in '{currency}'.", exception.Message);
     }
 }

@@ -37,7 +37,7 @@ public static class ExceptionStatusMapper
             OperationCanceledException => Map499(TitleRequestCancelled),
             TimeoutException => Map504(TitleGatewayTimeout),
             Polly.CircuitBreaker.BrokenCircuitException => Map503(TitleServiceUnavailable),
-            KeyNotFoundException => Map404(TitleResourceNotFound),
+            UnknownMetalException or KeyNotFoundException => Map404(TitleResourceNotFound),
             DomainException => Map422(TitleDomainValidation),
             ExternalApiException => Map502(TitleUpstreamError),
             ConfigurationException => Map500(TitleInternalError),
@@ -47,11 +47,6 @@ public static class ExceptionStatusMapper
             ArgumentException => Map400(TitleInvalidRequest),
             _ => Map500(TitleInternalError)
         };
-
-    /// <summary>
-    /// Same 404 mapping as <see cref="KeyNotFoundException"/> so controllers do not invent a second ProblemDetails shape.
-    /// </summary>
-    public static ExceptionMappingResult ForNotFound() => Map(new KeyNotFoundException());
 
     private static ExceptionMappingResult Map400(string title) =>
         new(StatusCodes.Status400BadRequest, title, GetTypeUri(StatusCodes.Status400BadRequest));

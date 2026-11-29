@@ -1,4 +1,5 @@
 using Elementum.Application.DTOs;
+using Elementum.Domain.Exceptions;
 
 namespace Elementum.Application.Inbound.UseCases.Prices;
 
@@ -12,6 +13,7 @@ public interface IGetPriceHistoryUseCase
     /// Paged history for one metal. Omitted <paramref name="from"/>/<paramref name="to"/> default to the last 30 days;
     /// omitted <paramref name="take"/> defaults to 500 and is capped at 2000.
     /// </summary>
+    /// <exception cref="UnknownMetalException">There is no metal with this symbol.</exception>
     ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
