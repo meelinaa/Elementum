@@ -32,23 +32,25 @@ public class ExceptionMappingIntegrationTests : IClassFixture<CustomWebApplicati
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.1", problem.Type);
     }
 
-    // [R]IGHT-BICEP: unknown trading symbol returns 404 ProblemDetails via controller null-check, not 200 or 500
-    [Fact]
-    public async Task GetLiveTradingAnalysis_WhenSymbolNotInDatabase_Returns404ProblemDetails()
+    // RIGHT-BIC[E]P: an unknown metal gives the same clear 404 on every endpoint, not an empty result
+    [Theory]
+    [InlineData("/api/v1/prices/trading/NONEXISTENT")]
+    [InlineData("/api/v1/prices/live/trading/NONEXISTENT")]
+    [InlineData("/api/v1/history/NONEXISTENT")]
+    public async Task AnyEndpoint_WhenMetalIsUnknown_Returns404ProblemDetails(string path)
     {
-        // Arrange
-        const string unknownSymbol = "NONEXISTENT";
-
         // Act
-        var response = await _client.GetAsync($"/api/v1/prices/live/trading/{unknownSymbol}");
+        var response = await _client.GetAsync(path);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.NotNull(problem);
-        Assert.Equal(404, problem.Status);
-        Assert.Equal("Resource not found", problem.Title);
+        Assert.Equal((404, "Resource not found"), (problem.Status, problem.Title));
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", problem.Type);
+        Assert.Equal(
+            "There is no metal with the symbol 'NONEXISTENT'. Supported symbols: XAU, XAG, XPT, XPD.", problem.Detail);
+        Assert.Equal($"GET {path}", problem.Instance);
     }
 
     // RIGHT-BIC[E]P: currency other than USD/EUR is rejected at the HTTP boundary (400), analog to SymbolRequest

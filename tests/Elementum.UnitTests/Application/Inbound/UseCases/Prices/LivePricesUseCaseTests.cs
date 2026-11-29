@@ -120,7 +120,6 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveTradingAnalysisAsync(symbol, currency);
 
         // Assert
-        Assert.NotNull(result);
         Assert.Equal((symbol.ToUpperInvariant(), currency.ToUpperInvariant()), (result.Symbol, result.Currency));
         Assert.Equal(expectedName, result.MetalName);
         Assert.Equal(expectedPrice, result.Price);
@@ -144,7 +143,6 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
 
         // Assert
-        Assert.NotNull(result);
         Assert.Equal((previousClose, expectedStatus), (result.PrevClosePrice, result.Status));
     }
 
@@ -162,7 +160,6 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
 
         // Assert
-        Assert.NotNull(result);
         Assert.Equal((2400m, -100m), (result.PrevClosePrice, result.DifferencePrevClose));
         Assert.Equal(DomainConstants.Trading.BearishStatus, result.Status);
     }
@@ -173,7 +170,6 @@ public class LivePricesUseCaseTests
     {
         // Act & Assert - no candles at all
         var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
-        Assert.NotNull(result);
         Assert.Equal(
             (2300m, 2300m, 2300m, 2300m), (result.OpenPrice, result.HighPrice, result.LowPrice, result.PrevClosePrice));
         Assert.Equal((0m, 0m, 0m), (result.Ch, result.Chp, result.DifferencePrevClose));
@@ -181,7 +177,6 @@ public class LivePricesUseCaseTests
         // Act & Assert - only the candle of the same day
         SetupCandles(CreateCandle(Day, open: 2200m, high: 2350m, low: 2190m, close: 2250m));
         result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
-        Assert.NotNull(result);
         Assert.Equal((2200m, 100m), (result.PrevClosePrice, result.DifferencePrevClose));
     }
 
@@ -199,20 +194,17 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
 
         // Assert
-        Assert.NotNull(result);
         Assert.Equal((expectedHigh, expectedLow), (result.HighPrice, result.LowPrice));
         Assert.Equal(expectedHigh - expectedLow, result.VolatilityRange);
     }
 
-    // RIGHT-BIC[E]P: unknown trading symbol returns null so controller can emit 404
+    // RIGHT-BIC[E]P: an unknown symbol is reported without asking the upstream or the database
     [Fact]
-    public async Task GetLiveTradingAnalysisAsync_WhenMetalNotFound_ReturnsNull()
+    public async Task GetLiveTradingAnalysisAsync_WhenMetalIsUnknown_ThrowsBeforeAnyQuery()
     {
-        // Act
-        var result = await _useCase.GetLiveTradingAnalysisAsync("UNKNOWN");
+        await Assert.ThrowsAsync<UnknownMetalException>(() => _useCase.GetLiveTradingAnalysisAsync("UNKNOWN"));
 
-        // Assert
-        Assert.Null(result);
+        _quotesProviderMock.VerifyNoOtherCalls();
         _repositoryMock.VerifyNoOtherCalls();
     }
 

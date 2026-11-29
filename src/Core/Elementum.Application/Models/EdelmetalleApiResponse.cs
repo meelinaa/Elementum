@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
+using Elementum.Domain.Constants;
 
 namespace Elementum.Application.Models;
 
@@ -47,4 +48,18 @@ public sealed record EdelmetalleApiResponse
     /// </summary>
     [JsonIgnore]
     public DateOnly TradingDay => DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeSeconds(Timestamp).UtcDateTime);
+
+    /// <summary>Returns the price of a metal from the <see cref="MetalCatalog"/> in USD or EUR.</summary>
+    public decimal GetPrice(string symbol, string currency) => (symbol, currency) switch
+    {
+        (DomainConstants.Symbols.Gold, DomainConstants.Currencies.Usd) => GoldUsd,
+        (DomainConstants.Symbols.Gold, DomainConstants.Currencies.Eur) => GoldEur,
+        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Usd) => SilberUsd,
+        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Eur) => SilberEur,
+        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Usd) => PlatinUsd,
+        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Eur) => PlatinEur,
+        (DomainConstants.Symbols.Palladium, DomainConstants.Currencies.Usd) => PalladiumUsd,
+        (DomainConstants.Symbols.Palladium, DomainConstants.Currencies.Eur) => PalladiumEur,
+        _ => throw new ArgumentException($"The quote has no price for '{symbol}' in '{currency}'.")
+    };
 }

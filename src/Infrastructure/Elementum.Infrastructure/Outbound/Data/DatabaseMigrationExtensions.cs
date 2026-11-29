@@ -1,3 +1,4 @@
+using Elementum.Domain.Constants;
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data.Logging;
 using Microsoft.EntityFrameworkCore;
@@ -61,17 +62,9 @@ public static class DatabaseMigrationExtensions
 
     private static async Task SeedMetalsCatalogAsync(ElementumDbContext db, bool isRelational, CancellationToken cancellationToken)
     {
-        Metals[] catalog =
-        [
-            new() { Id = 1, Symbol = "XAU", Name = "Gold" },
-            new() { Id = 2, Symbol = "XAG", Name = "Silver" },
-            new() { Id = 3, Symbol = "XPT", Name = "Platinum" },
-            new() { Id = 4, Symbol = "XPD", Name = "Palladium" }
-        ];
-
         if (!isRelational)
         {
-            db.Metals.AddRange(catalog);
+            db.Metals.AddRange(MetalCatalog.All.Select(m => new Metals { Id = m.Id, Symbol = m.Symbol, Name = m.Name }));
             await db.SaveChangesAsync(cancellationToken);
             return;
         }
@@ -80,7 +73,7 @@ public static class DatabaseMigrationExtensions
         // other host has just added; a normal insert would crash with a duplicate key. The transaction makes sure
         // that the catalog is never saved only partially.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        foreach (var metal in catalog)
+        foreach (var metal in MetalCatalog.All)
         {
             await db.Database.ExecuteSqlAsync(
                 $"INSERT IGNORE INTO metals (Id, symbol, Name) VALUES ({metal.Id}, {metal.Symbol}, {metal.Name})",

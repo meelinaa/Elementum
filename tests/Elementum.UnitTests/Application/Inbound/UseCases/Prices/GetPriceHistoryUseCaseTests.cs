@@ -176,4 +176,12 @@ public class GetPriceHistoryUseCaseTests
         Assert.Equal(0, page.TotalCount);
         Assert.False(page.HasMore);
     }
+    // RIGHT-BIC[E]P: an unknown symbol is an error and never reaches the repository. An empty page would hide the mistake
+    [Fact]
+    public async Task GetBySymbolAsync_WhenMetalIsUnknown_ThrowsBeforeAnyQuery()
+    {
+        await Assert.ThrowsAsync<UnknownMetalException>(() => _useCase.GetBySymbolAsync("ABC").AsTask());
+
+        _repositoryMock.VerifyNoOtherCalls();
+    }
 }

@@ -1,4 +1,3 @@
-using Elementum.Api.Exceptions;
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
@@ -58,16 +57,9 @@ public class LivePricesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var dto = await _livePricesUseCase.GetLiveTradingAnalysisAsync(
-            symbolRequest.Symbol.Trim(),
+            symbolRequest.Symbol,
             currencyRequest.ForTrading(),
             cancellationToken);
-        if (dto == null)
-        {
-            var problem = ExceptionStatusMapper.ForNotFound().ToProblemDetails(
-                detail: $"No trading analysis found for symbol '{symbolRequest.Symbol}'.",
-                instance: $"{Request.Method} {Request.Path}");
-            return NotFound(problem);
-        }
 
         // HTTP Caching: Cache-Control & Weak ETag based on quote timestamp
         Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=60";

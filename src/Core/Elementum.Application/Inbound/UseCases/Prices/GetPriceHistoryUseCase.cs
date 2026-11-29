@@ -1,6 +1,7 @@
 using Elementum.Application.DTOs;
 using Elementum.Application.Mapping;
 using Elementum.Application.Requests;
+using Elementum.Domain.Constants;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Domain.ValueObjects;
 
@@ -33,9 +34,10 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         int? take = null,
         CancellationToken ct = default)
     {
+        var metal = MetalCatalog.Get(symbol);
         var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
         var (resolvedFrom, resolvedTo) = HistoryQueryLimits.ResolveRange(from, to, today);
-        return await GetByDateRangeAsync(symbol, resolvedFrom, resolvedTo, currency, skip, take, ct);
+        return await GetByDateRangeAsync(metal.Symbol, resolvedFrom, resolvedTo, currency, skip, take, ct);
     }
 
     private async ValueTask<PriceHistoryPageDto> GetByDateRangeAsync(

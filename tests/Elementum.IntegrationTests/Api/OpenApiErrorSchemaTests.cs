@@ -28,18 +28,23 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         Assert.False(live.GetProperty("responses").TryGetProperty("400", out _));
         Assert.False(live.GetProperty("responses").TryGetProperty("404", out _));
 
-        var trading = Operation(paths, "/api/v1/prices/live/trading/{symbol}", "get");
-        AssertStatus(trading, "400", "validation");
-        AssertStatus(trading, "404", "symbol");
-        AssertStatus(trading, "429", "rate limit");
-        Assert.Contains("rfc7231#section-6.5.4", ExampleJson(trading, "404"), StringComparison.Ordinal);
-        Assert.Contains("rfc9110#section-15.5.20", ExampleJson(trading, "429"), StringComparison.Ordinal);
-
-        var history = Operation(paths, "/api/v1/history/{symbol}", "get");
-        AssertStatus(history, "400", "validation");
-        AssertStatus(history, "429", "rate limit");
-        Assert.False(history.GetProperty("responses").TryGetProperty("404", out _));
-        Assert.Contains("rfc7231#section-6.5.1", ExampleJson(history, "400"), StringComparison.Ordinal);
+        string[] pathsWithSymbol =
+        [
+            "/api/v1/prices/trading/{symbol}",
+            "/api/v1/prices/live/trading/{symbol}",
+            "/api/v1/history/{symbol}"
+        ];
+        Assert.Equal(pathsWithSymbol.Append("/api/v1/prices/live").Order(), paths.EnumerateObject().Select(p => p.Name).Order());
+        Assert.All(pathsWithSymbol, path =>
+        {
+            var operation = Operation(paths, path, "get");
+            AssertStatus(operation, "400", "validation");
+            AssertStatus(operation, "404", "symbol");
+            AssertStatus(operation, "429", "rate limit");
+            Assert.Contains("rfc7231#section-6.5.1", ExampleJson(operation, "400"), StringComparison.Ordinal);
+            Assert.Contains("rfc7231#section-6.5.4", ExampleJson(operation, "404"), StringComparison.Ordinal);
+            Assert.Contains("rfc9110#section-15.5.20", ExampleJson(operation, "429"), StringComparison.Ordinal);
+        });
     }
 
     private static JsonElement Operation(JsonElement paths, string path, string method)

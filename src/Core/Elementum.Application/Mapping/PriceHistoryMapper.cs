@@ -55,30 +55,18 @@ public static class PriceHistoryMapper
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(metalSymbolToIdMap);
 
-        var ticks = new List<PriceHistory>(8);
-
-        Add(DomainConstants.Symbols.Gold, response.GoldUsd, response.GoldEur);
-        Add(DomainConstants.Symbols.Silver, response.SilberUsd, response.SilberEur);
-        Add(DomainConstants.Symbols.Platinum, response.PlatinUsd, response.PlatinEur);
-        Add(DomainConstants.Symbols.Palladium, response.PalladiumUsd, response.PalladiumEur);
-
-        return ticks;
-
-        void Add(string symbol, decimal priceUsd, decimal priceEur)
-        {
-            if (!metalSymbolToIdMap.TryGetValue(symbol, out var metalId))
-                return;
-
-            ticks.Add(CreateTick(DomainConstants.Currencies.Usd, priceUsd));
-            ticks.Add(CreateTick(DomainConstants.Currencies.Eur, priceEur));
-
-            PriceHistory CreateTick(string currency, decimal price) => PriceHistory.Create(
-                metalId: metalId,
-                currency: currency,
-                entryDate: response.TradingDay,
-                price: price,
-                symbol: $"{symbol}{currency}",
-                referenceTimestamp: response.Timestamp);
-        }
+        return
+        [
+            .. from metal in MetalCatalog.All
+               where metalSymbolToIdMap.ContainsKey(metal.Symbol)
+               from currency in DomainConstants.Currencies.All
+               select PriceHistory.Create(
+                   metalId: metalSymbolToIdMap[metal.Symbol],
+                   currency: currency,
+                   entryDate: response.TradingDay,
+                   price: response.GetPrice(metal.Symbol, currency),
+                   symbol: $"{metal.Symbol}{currency}",
+                   referenceTimestamp: response.Timestamp)
+        ];
     }
 }

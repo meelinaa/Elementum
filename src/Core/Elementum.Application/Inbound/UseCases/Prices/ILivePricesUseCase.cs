@@ -1,4 +1,5 @@
 using Elementum.Application.DTOs;
+using Elementum.Domain.Exceptions;
 
 namespace Elementum.Application.Inbound.UseCases.Prices;
 
@@ -11,5 +12,6 @@ public interface ILivePricesUseCase
     Task<LiveMarketOverviewDto> GetLiveMarketOverviewAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Returns trading analysis for a specific metal symbol and currency (EUR or USD).</summary>
-    Task<TradingPriceDto?> GetLiveTradingAnalysisAsync(string symbol, string currency = "EUR", CancellationToken cancellationToken = default);
+    /// <exception cref="UnknownMetalException">There is no metal with this symbol.</exception>
+    Task<TradingPriceDto> GetLiveTradingAnalysisAsync(string symbol, string currency = "EUR", CancellationToken cancellationToken = default);
 }
