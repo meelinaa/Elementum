@@ -1,3 +1,4 @@
+using Elementum.Api.Filters;
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
@@ -12,6 +13,8 @@ namespace Elementum.Api.Inbound.Controllers;
 [Route("api/v1/prices")]
 public class LivePricesController : ControllerBase
 {
+    private const string CacheControl = "public, max-age=30, stale-while-revalidate=60";
+
     private readonly ILivePricesUseCase _livePricesUseCase;
 
     public LivePricesController(ILivePricesUseCase livePricesUseCase)
@@ -25,20 +28,12 @@ public class LivePricesController : ControllerBase
     /// Supports HTTP caching with Cache-Control headers and ETag validation (304 Not Modified).
     /// </summary>
     [HttpGet("live")]
+    [ETag]
     public async Task<ActionResult<LiveMarketOverviewDto>> GetLivePrices(CancellationToken cancellationToken)
     {
         var overview = await _livePricesUseCase.GetLiveMarketOverviewAsync(cancellationToken);
 
-        // HTTP Caching: Cache-Control & Weak ETag based on upstream snapshot timestamp
-        Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=60";
-        var etag = $"W/\"{overview.Timestamp}\"";
-        Response.Headers.ETag = etag;
-
-        if (Request.Headers.IfNoneMatch.ToString() == etag)
-        {
-            return StatusCode(StatusCodes.Status304NotModified);
-        }
-
+        Response.Headers.CacheControl = CacheControl;
         return Ok(overview);
     }
 
@@ -51,6 +46,7 @@ public class LivePricesController : ControllerBase
     /// <param name="cancellationToken">Cancellation token.</param>
     [HttpGet("trading/{symbol}")]
     [HttpGet("live/trading/{symbol}", Order = 2)]
+    [ETag]
     public async Task<ActionResult<TradingPriceDto>> GetLiveTradingAnalysis(
         [FromRoute] SymbolRequest symbolRequest,
         [FromQuery] CurrencyRequest currencyRequest,
@@ -61,16 +57,7 @@ public class LivePricesController : ControllerBase
             currencyRequest.ForTrading(),
             cancellationToken);
 
-        // HTTP Caching: Cache-Control & Weak ETag based on quote timestamp
-        Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=60";
-        var etag = $"W/\"{dto.ReferenceTimestamp}\"";
-        Response.Headers.ETag = etag;
-
-        if (Request.Headers.IfNoneMatch.ToString() == etag)
-        {
-            return StatusCode(StatusCodes.Status304NotModified);
-        }
-
+        Response.Headers.CacheControl = CacheControl;
         return Ok(dto);
     }
 }
