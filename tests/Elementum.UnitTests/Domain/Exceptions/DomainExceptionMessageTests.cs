@@ -16,9 +16,6 @@ public class DomainExceptionMessageTests
             "The price 'price' must be greater than zero, but was -1.5.",
             InvalidPriceException.MustBePositive("price", -1.5m).Message);
         Assert.Equal(
-            "Low price (2.5) cannot exceed High price (1.25).",
-            PriceRangeInvalidException.For(2.5m, 1.25m).Message);
-        Assert.Equal(
             "Open (4.5) and Close (0.5) must be between Low (1.25) and High (2.5).",
             PriceRangeInvalidException.For(1.25m, 2.5m, openPrice: 4.5m, closePrice: 0.5m).Message);
         Assert.Equal(

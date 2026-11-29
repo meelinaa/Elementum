@@ -20,7 +20,7 @@ public class LayerDependencyTests
     public void Domain_ShouldNot_HaveDependencyOn_OtherProjects()
     {
         // Domain is the pure core and must never reference any outer layer
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metals).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 ApplicationNamespace,
@@ -37,7 +37,7 @@ public class LayerDependencyTests
     public void Domain_ShouldNot_HaveDependencyOn_EntityFrameworkCore()
     {
         // Domain core must stay pure and free from ORM frameworks
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metals).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();
@@ -84,7 +84,7 @@ public class LayerDependencyTests
     public void Application_ShouldNot_HaveDependencyOn_InfrastructureOrPresentation()
     {
         // Application layer only depends on Domain, never on Infrastructure or Presentation (Api/Worker/Cli)
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalsDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
                 InfrastructureNamespace,
@@ -100,7 +100,7 @@ public class LayerDependencyTests
     public void Application_ShouldNot_HaveDependencyOn_EntityFrameworkCore()
     {
         // Application layer operates on Domain abstractions/Ports, not EF Core directly
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalsDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();

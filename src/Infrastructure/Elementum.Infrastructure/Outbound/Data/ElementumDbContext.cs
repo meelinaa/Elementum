@@ -14,7 +14,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <summary>DbSet for the <c>metals</c> table.</summary>
-    public DbSet<Metals> Metals => Set<Metals>();
+    public DbSet<Metal> Metals => Set<Metal>();
 
     /// <summary>DbSet for the <c>price_history</c> table.</summary>
     public DbSet<PriceHistory> PriceHistory => Set<PriceHistory>();
@@ -66,13 +66,13 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
     /// <summary>Configures the entity model: table names, keys, precision, and column mappings.</summary>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Metals>(e =>
+        modelBuilder.Entity<Metal>(e =>
         {
             e.ToTable("metals");
             e.HasKey(x => x.Id);
             e.Property(x => x.Symbol).HasColumnName("symbol").HasMaxLength(8).IsRequired();
             e.HasIndex(x => x.Symbol).IsUnique().HasDatabaseName("IX_metals_symbol");
-            e.Property(x => x.CreatedAt).HasColumnName("created_at");
+            e.Property(x => x.Name).HasMaxLength(50).IsRequired();
         });
 
         modelBuilder.Entity<PriceHistory>(e =>
@@ -85,19 +85,14 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate })
                 .HasDatabaseName("IX_price_history_metal_id_currency_entry_date");
             e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_price_history_entry_date");
-            e.HasOne(x => x.Metal).WithMany(m => m.PriceHistory).HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
 
             e.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
             e.Property(x => x.MetalId).HasColumnName("metal_id");
             e.Property(x => x.ReferenceTimestamp).HasColumnName("reference_timestamp").HasColumnType("bigint");
             e.Property(x => x.EntryDate).HasColumnName("entry_date");
             e.Property(x => x.Price).HasColumnName("price");
-            e.Property(x => x.PrevClosePrice).HasColumnName("prev_close_price");
-            e.Property(x => x.OpenPrice).HasColumnName("open_price");
-            e.Property(x => x.LowPrice).HasColumnName("low_price");
-            e.Property(x => x.HighPrice).HasColumnName("high_price");
-            e.Property(x => x.Ch).HasColumnName("ch");
-            e.Property(x => x.Chp).HasColumnName("chp");
+            e.Property(x => x.Symbol).HasMaxLength(32).IsRequired();
         });
 
         modelBuilder.Entity<DistributedLockEntity>(e =>
@@ -116,7 +111,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate }).IsUnique();
             e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_daily_price_summaries_entry_date");
-            e.HasOne(x => x.Metal).WithMany(m => m.DailySummaries).HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
 
             e.Property(x => x.MetalId).HasColumnName("metal_id").IsRequired();
             e.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();

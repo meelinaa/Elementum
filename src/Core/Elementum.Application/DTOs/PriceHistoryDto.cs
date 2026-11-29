@@ -12,6 +12,5 @@ public sealed record PriceHistoryDto
     public long ReferenceTimestamp { get; init; }
     public DateOnly EntryDate { get; init; }
     public decimal Price { get; init; }
-    public decimal? Chp { get; init; }
-    public MetalsDto? Metal { get; init; }
+    public MetalDto? Metal { get; init; }
 }

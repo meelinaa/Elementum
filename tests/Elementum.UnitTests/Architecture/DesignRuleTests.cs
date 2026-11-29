@@ -34,7 +34,7 @@ public class DesignRuleTests
     [Fact]
     public void DomainEntities_Should_BePublicClasses()
     {
-        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metals).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Domain.Entities.Metal).Assembly)
             .That()
             .ResideInNamespace("Elementum.Domain.Entities")
             .Should()
@@ -127,7 +127,7 @@ public class DesignRuleTests
     }
 
     [Theory]
-    [InlineData(typeof(Elementum.Domain.Entities.Metals))]
+    [InlineData(typeof(Elementum.Domain.Entities.Metal))]
     [InlineData(typeof(IngestPricesUseCase))]
     [InlineData(typeof(CachedGetPriceHistoryUseCase))]
     [InlineData(typeof(LivePricesController))]

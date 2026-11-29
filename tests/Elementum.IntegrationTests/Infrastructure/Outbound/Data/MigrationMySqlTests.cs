@@ -107,40 +107,41 @@ public sealed class MigrationMySqlTests
         Assert.Contains("__efmigrationshistory", tables);
     }
 
-    // [R]IGHT-BICEP: InitialCreate matches the Fluent model (bigint timestamp, varchar(3) currency, decimal(18,4), no karat/ask/bid)
+    // [R]IGHT-BICEP: the tables have exactly the needed columns. All texts have a limited length
     [Fact]
-    public async Task MigrateAsync_CreatesPriceHistoryColumnsMatchingCurrentModel()
+    public async Task MigrateAsync_CreatesExactlyTheNeededColumns()
     {
         await MySqlTestContext.DropAllTablesAsync(_connectionString);
-
         await using var db = MySqlTestContext.Create(_connectionString);
         await db.Database.MigrateAsync();
-        await db.Database.OpenConnectionAsync();
 
-        await using var command = db.Database.GetDbConnection().CreateCommand();
-        command.CommandText = """
-            SELECT column_name, column_type
-            FROM information_schema.columns
-            WHERE table_schema = DATABASE()
-              AND LOWER(table_name) = 'price_history'
-            """;
-
-        var columns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        await using (var reader = await command.ExecuteReaderAsync())
-        {
-            while (await reader.ReadAsync())
-                columns[reader.GetString(0)] = reader.GetString(1);
-        }
-
-        Assert.Equal("bigint", columns["reference_timestamp"], StringComparer.OrdinalIgnoreCase);
-        Assert.StartsWith("varchar(3)", columns["currency"], StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("decimal(18,4)", columns["price"], StringComparer.OrdinalIgnoreCase);
-        Assert.False(columns.ContainsKey("Ask"));
-        Assert.False(columns.ContainsKey("Bid"));
-        Assert.False(columns.ContainsKey("Exchange"));
-        Assert.False(columns.ContainsKey("price_gram_24k"));
-        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.Equal(
+            ["Id int", "Name varchar(50)", "symbol varchar(8)"],
+            await GetColumnsAsync(db, "metals"));
+        Assert.Equal(
+            [
+                "currency varchar(3)", "entry_date date", "Id int", "metal_id int", "price decimal(18,4)",
+                "reference_timestamp bigint", "Symbol varchar(32)"
+            ],
+            await GetColumnsAsync(db, "price_history"));
+        Assert.Equal(
+            [
+                "close_price decimal(18,4)", "created_at_utc datetime(6)", "currency varchar(3)", "entry_date date",
+                "exchange_rate_eur_usd decimal(18,8)", "high_price decimal(18,4)", "Id int", "low_price decimal(18,4)",
+                "metal_id int", "open_price decimal(18,4)", "updated_at_utc datetime(6)"
+            ],
+            await GetColumnsAsync(db, "daily_price_summaries"));
     }
+
+    private static async Task<List<string>> GetColumnsAsync(ElementumDbContext db, string table) =>
+        await db.Database
+            .SqlQuery<string>($"""
+                SELECT CONCAT(column_name, ' ', column_type) AS Value
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND LOWER(table_name) = {table}
+                ORDER BY LOWER(column_name)
+                """)
+            .ToListAsync();
 
     // RIGHT-B[I]CEP: an upgrade keeps all prices and exchange rates
     [Fact]

@@ -54,7 +54,7 @@ public class NamingConventionTests
     [Fact]
     public void ApplicationDtos_Should_EndWithDto()
     {
-        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalsDto).Assembly)
+        var result = Types.InAssembly(typeof(Elementum.Application.DTOs.MetalDto).Assembly)
             .That()
             .ResideInNamespace("Elementum.Application.DTOs")
             .Should()

@@ -64,7 +64,7 @@ public static class DatabaseMigrationExtensions
     {
         if (!isRelational)
         {
-            db.Metals.AddRange(MetalCatalog.All.Select(m => new Metals { Id = m.Id, Symbol = m.Symbol, Name = m.Name }));
+            db.Metals.AddRange(MetalCatalog.All.Select(m => new Metal { Id = m.Id, Symbol = m.Symbol, Name = m.Name }));
             await db.SaveChangesAsync(cancellationToken);
             return;
         }

@@ -165,7 +165,6 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
       "referenceTimestamp": 1787056200,
       "entryDate": "2026-08-18",
       "price": 2500.50,
-      "chp": 0.62,
       "metal": {
         "id": 1,
         "symbol": "XAU",

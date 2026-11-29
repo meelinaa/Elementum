@@ -89,7 +89,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                     b.ToTable("daily_price_summaries", (string)null);
                 });
 
-            modelBuilder.Entity("Elementum.Domain.Entities.Metals", b =>
+            modelBuilder.Entity("Elementum.Domain.Entities.Metal", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -97,13 +97,10 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("datetime(6)")
-                        .HasColumnName("created_at");
-
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<string>("Symbol")
                         .IsRequired()
@@ -128,16 +125,6 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<decimal?>("Ch")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("ch");
-
-                    b.Property<decimal?>("Chp")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("chp");
-
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -148,29 +135,9 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("entry_date");
 
-                    b.Property<decimal?>("HighPrice")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("high_price");
-
-                    b.Property<decimal?>("LowPrice")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("low_price");
-
                     b.Property<int>("MetalId")
                         .HasColumnType("int")
                         .HasColumnName("metal_id");
-
-                    b.Property<decimal?>("OpenPrice")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("open_price");
-
-                    b.Property<decimal?>("PrevClosePrice")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)")
-                        .HasColumnName("prev_close_price");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 4)
@@ -183,7 +150,8 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
                     b.Property<string>("Symbol")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
 
                     b.HasKey("Id");
 
@@ -229,8 +197,8 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
             modelBuilder.Entity("Elementum.Domain.Entities.DailyPriceSummary", b =>
                 {
-                    b.HasOne("Elementum.Domain.Entities.Metals", "Metal")
-                        .WithMany("DailySummaries")
+                    b.HasOne("Elementum.Domain.Entities.Metal", "Metal")
+                        .WithMany()
                         .HasForeignKey("MetalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -240,20 +208,13 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
 
             modelBuilder.Entity("Elementum.Domain.Entities.PriceHistory", b =>
                 {
-                    b.HasOne("Elementum.Domain.Entities.Metals", "Metal")
-                        .WithMany("PriceHistory")
+                    b.HasOne("Elementum.Domain.Entities.Metal", "Metal")
+                        .WithMany()
                         .HasForeignKey("MetalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Metal");
-                });
-
-            modelBuilder.Entity("Elementum.Domain.Entities.Metals", b =>
-                {
-                    b.Navigation("DailySummaries");
-
-                    b.Navigation("PriceHistory");
                 });
 #pragma warning restore 612, 618
         }

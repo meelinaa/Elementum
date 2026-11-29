@@ -5,53 +5,29 @@ namespace Elementum.UnitTests.Domain.Entities;
 
 public class PriceHistoryTests
 {
-    // [R]IGHT-BICEP: Verifies that valid parameters successfully create and normalize a PriceHistory entity
+    private static readonly DateOnly Day = new(2026, 8, 17);
+
+    // [R]IGHT-BICEP: every value ends up in the right field, and the currency is normalized
     [Fact]
-    public void Create_WithValidParameters_InstantiatesSuccessfully()
+    public void Create_WithValidParameters_SetsAllValues()
     {
         // Arrange
-        var date = new DateOnly(2026, 8, 17);
+        var metal = new Metal { Id = 1, Symbol = "XAU" };
 
         // Act
-        var priceHistory = PriceHistory.Create(
+        var tick = PriceHistory.Create(
             metalId: 1,
-            currency: "usd",
-            entryDate: date,
+            currency: " usd ",
+            entryDate: Day,
             price: 2500.50m,
-            symbol: "XAU",
-            highPrice: 2520m,
-            lowPrice: 2490m);
+            symbol: "XAUUSD",
+            referenceTimestamp: 1786975085,
+            metal: metal);
 
         // Assert
-        Assert.Equal(1, priceHistory.MetalId);
-        Assert.Equal("USD", priceHistory.Currency); // Normalized
-        Assert.Equal(date, priceHistory.EntryDate);
-        Assert.Equal(2500.50m, priceHistory.Price);
-        Assert.Equal(2520m, priceHistory.HighPrice);
-        Assert.Equal(2490m, priceHistory.LowPrice);
-    }
-
-    // RIGHT-[B]ICEP: Verifies that flat prices where High == Low == Price are accepted at boundary
-    [Fact]
-    public void Create_WhenHighLowAndPriceAreEqual_InstantiatesSuccessfully()
-    {
-        // Arrange
-        var date = new DateOnly(2026, 8, 19);
-        decimal flatPrice = 3000m;
-
-        // Act
-        var priceHistory = PriceHistory.Create(
-            metalId: 1,
-            currency: "EUR",
-            entryDate: date,
-            price: flatPrice,
-            highPrice: flatPrice,
-            lowPrice: flatPrice);
-
-        // Assert
-        Assert.Equal(flatPrice, priceHistory.Price);
-        Assert.Equal(flatPrice, priceHistory.HighPrice);
-        Assert.Equal(flatPrice, priceHistory.LowPrice);
+        Assert.Equal((1, "USD", Day, 2500.50m), (tick.MetalId, tick.Currency, tick.EntryDate, tick.Price));
+        Assert.Equal(("XAUUSD", 1786975085L), (tick.Symbol, tick.ReferenceTimestamp));
+        Assert.Same(metal, tick.Metal);
     }
 
     // RIGHT-BIC[E]P: Verifies that non-positive Metal ID throws InvalidMetalIdException
@@ -60,53 +36,60 @@ public class PriceHistoryTests
     [InlineData(-1)]
     public void Create_WithInvalidMetalId_ThrowsInvalidMetalIdException(int invalidMetalId)
     {
-        // Arrange
-        var date = new DateOnly(2026, 8, 17);
-
-        // Act & Assert
-        Assert.Throws<InvalidMetalIdException>(() =>
-            PriceHistory.Create(invalidMetalId, "USD", date, 2000m));
+        Assert.Throws<InvalidMetalIdException>(() => PriceHistory.Create(invalidMetalId, "USD", Day, 2000m));
     }
 
-    // RIGHT-BIC[E]P: Verifies that non-positive Price throws InvalidPriceException
+    // RIGHT-[B]ICEP: every positive price is valid, 0 and negative ones are not
     [Theory]
     [InlineData(0)]
+    [InlineData(-0.0001)]
     [InlineData(-100)]
     public void Create_WithNonPositivePrice_ThrowsInvalidPriceException(decimal invalidPrice)
     {
-        // Arrange
-        var date = new DateOnly(2026, 8, 17);
-
-        // Act & Assert
-        Assert.Throws<InvalidPriceException>(() =>
-            PriceHistory.Create(1, "USD", date, invalidPrice));
+        Assert.Throws<InvalidPriceException>(() => PriceHistory.Create(1, "USD", Day, invalidPrice));
+        Assert.Equal(0.0001m, PriceHistory.Create(1, "USD", Day, 0.0001m).Price);
     }
 
-    // RIGHT-BIC[E]P: Verifies that LowPrice greater than HighPrice throws PriceRangeInvalidException
-    [Fact]
-    public void Create_WhenLowPriceGreaterThanHighPrice_ThrowsPriceRangeInvalidException()
-    {
-        // Arrange
-        var date = new DateOnly(2026, 8, 17);
-
-        // Act & Assert
-        Assert.Throws<PriceRangeInvalidException>(() =>
-            PriceHistory.Create(1, "USD", date, 2000m, lowPrice: 2100m, highPrice: 2000m));
-    }
-
-    // RIGHT-BIC[E]P: Verifies that unsupported currency strings throw UnsupportedCurrencyException
+    // RIGHT-BIC[E]P: only EUR and USD are supported, and the currency is required
     [Theory]
     [InlineData("CHF")]
     [InlineData("GBP")]
-    [InlineData("JPY")]
     [InlineData("XYZ")]
-    public void Create_WithUnsupportedCurrency_ThrowsUnsupportedCurrencyException(string unsupportedCurrency)
+    [InlineData("")]
+    [InlineData(null)]
+    public void Create_WithInvalidCurrency_ThrowsDomainException(string? invalidCurrency)
+    {
+        Assert.ThrowsAny<DomainException>(() => PriceHistory.Create(1, invalidCurrency!, Day, 2000m));
+    }
+
+    // [R]IGHT-BICEP: an update only changes the price
+    [Fact]
+    public void UpdatePrice_ChangesOnlyThePrice()
     {
         // Arrange
-        var date = new DateOnly(2026, 8, 17);
+        var tick = PriceHistory.Create(1, "EUR", Day, 2000m, "XAUEUR", referenceTimestamp: 1786975085);
+
+        // Act
+        tick.UpdatePrice(2100.25m);
+
+        // Assert
+        Assert.Equal(2100.25m, tick.Price);
+        Assert.Equal(
+            (1, "EUR", Day, "XAUEUR", 1786975085L),
+            (tick.MetalId, tick.Currency, tick.EntryDate, tick.Symbol, tick.ReferenceTimestamp));
+    }
+
+    // RIGHT-BIC[E]P: an invalid update is rejected, and the old price stays
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void UpdatePrice_WithNonPositivePrice_ThrowsAndKeepsOldPrice(decimal invalidPrice)
+    {
+        // Arrange
+        var tick = PriceHistory.Create(1, "EUR", Day, 2000m);
 
         // Act & Assert
-        Assert.Throws<UnsupportedCurrencyException>(() =>
-            PriceHistory.Create(1, unsupportedCurrency, date, 2000m));
+        Assert.Throws<InvalidPriceException>(() => tick.UpdatePrice(invalidPrice));
+        Assert.Equal(2000m, tick.Price);
     }
 }

@@ -36,10 +36,10 @@ public class IngestPricesUseCaseTests
         _readRepositoryMock.Setup(r => r.GetMetalsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
-                new Metals { Id = 1, Symbol = "XAU", Name = "Gold" },
-                new Metals { Id = 2, Symbol = "XAG", Name = "Silver" },
-                new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" },
-                new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" }
+                new Metal { Id = 1, Symbol = "XAU", Name = "Gold" },
+                new Metal { Id = 2, Symbol = "XAG", Name = "Silver" },
+                new Metal { Id = 3, Symbol = "XPT", Name = "Platinum" },
+                new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" }
             ]);
         _readRepositoryMock.Setup(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([Today.AddDays(-1), Today]);
@@ -157,7 +157,7 @@ public class IngestPricesUseCaseTests
         // Arrange
         SetupQuote(Now);
         _readRepositoryMock.Setup(r => r.GetMetalsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new Metals { Id = 1, Symbol = "XAU", Name = "Gold" }]);
+            .ReturnsAsync([new Metal { Id = 1, Symbol = "XAU", Name = "Gold" }]);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());

@@ -29,7 +29,7 @@ public class DailyPriceSummary
     /// </summary>
     public DateTime UpdatedAtUtc { get; private set; }
 
-    public Metals? Metal { get; private set; }
+    public Metal? Metal { get; private set; }
 
     private DailyPriceSummary() { }
 
@@ -42,7 +42,7 @@ public class DailyPriceSummary
         DateOnly entryDate,
         OhlcCandle candle,
         decimal? exchangeRateEurUsd = null,
-        Metals? metal = null)
+        Metal? metal = null)
     {
         DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
         DomainThrowHelper.ThrowIfNullOrWhiteSpace(currency, nameof(currency));

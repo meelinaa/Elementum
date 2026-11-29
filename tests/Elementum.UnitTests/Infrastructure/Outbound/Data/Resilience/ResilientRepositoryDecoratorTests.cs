@@ -18,7 +18,7 @@ public class ResilientRepositoryDecoratorTests
     {
         // Arrange
         var mock = new Mock<IPriceHistoryReadRepository>();
-        var expected = new List<Metals> { new() { Id = 1, Symbol = "XAU", Name = "Gold" } };
+        var expected = new List<Metal> { new() { Id = 1, Symbol = "XAU", Name = "Gold" } };
         mock.Setup(x => x.GetMetalsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
 

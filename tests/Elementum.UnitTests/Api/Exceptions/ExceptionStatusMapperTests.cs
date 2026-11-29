@@ -17,7 +17,7 @@ public class ExceptionStatusMapperTests
             DomainValidationException.NullOrWhitespace("symbol"),
             InvalidMetalIdException.MustBePositive(0),
             InvalidPriceException.MustBePositive("price", 0m),
-            PriceRangeInvalidException.For(lowPrice: 2m, highPrice: 1m),
+            PriceRangeInvalidException.For(lowPrice: 2m, highPrice: 1m, openPrice: 1m, closePrice: 1m),
             UnsupportedCurrencyException.ForCode("GBP")
         ];
 
