@@ -171,6 +171,7 @@ Elementum/
 │   ├── .env.example
 │   └── README.md
 ├── docs/                               # Project documentation
+│   ├── adr/                            # Architecture decision records
 │   ├── api/API-Endpoints.md            # REST routes & DTO contracts
 │   └── screenshots/
 ├── scripts/                            # Local start/stop scripts, smoke-test.sh, and check-monitoring.sh
@@ -319,6 +320,7 @@ bash scripts/check-monitoring.sh
 
 ## Related Documentation
 
+- [Architecture Decision Records](docs/adr/README.md) — Why Elementum is built this way, and which alternatives were considered
 - [API-Endpoints.md](docs/api/API-Endpoints.md) — Complete REST API route documentation & DTOs
 - [Elementum.Api README](src/Presentation/Elementum.Api/README.md) — API architecture, rate limiting & hosting
 - [Elementum.Worker README](src/Presentation/Elementum.Worker/README.md) — Worker scheduling, daemon mode & metrics
