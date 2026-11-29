@@ -35,7 +35,7 @@ public class CachedGetPriceHistoryUseCaseTests
             services.AddSingleton(distributedCache);
 
         services.AddHybridCache();
-        services.AddKeyedScoped(CachedGetPriceHistoryUseCase.InnerServiceKey, (_, _) => createInner());
+        services.AddKeyedScoped(CachingDecorator.InnerServiceKey, (_, _) => createInner());
         services.AddScoped<CachedGetPriceHistoryUseCase>();
         return services.BuildServiceProvider();
     }
@@ -45,7 +45,8 @@ public class CachedGetPriceHistoryUseCaseTests
             It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
             It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), times);
 
-    // [R]IGHT-BICEP: Only the first of two equal queries reaches the inner use case, also across requests
+    // [R]IGHT-BICEP: Only the first of two equal queries reaches the inner use case, also across requests.
+    // All requests share one immutable page instead of reading a copy of it every time
     [Fact]
     public async Task GetBySymbolAsync_SecondCallUsesCache()
     {
@@ -61,7 +62,8 @@ public class CachedGetPriceHistoryUseCaseTests
             .GetBySymbolAsync(" xau", "eur ");
 
         // Assert
-        Assert.Equal((42, 42), (first.TotalCount, second.TotalCount));
+        Assert.Equal(42, first.TotalCount);
+        Assert.Same(first, second);
         VerifyInnerCalls(Times.Once());
     }
 

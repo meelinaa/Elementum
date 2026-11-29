@@ -3,7 +3,7 @@ namespace Elementum.Application.DTOs;
 /// <summary>
 /// DTO representing a historical price tick record.
 /// </summary>
-public record PriceHistoryDto
+public sealed record PriceHistoryDto
 {
     public int Id { get; init; }
     public int MetalId { get; init; }
