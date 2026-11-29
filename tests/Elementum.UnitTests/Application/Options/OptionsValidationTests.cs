@@ -20,8 +20,7 @@ public class OptionsValidationTests
         // Arrange
         var options = new MetalsApiOptions
         {
-            BaseUrl = "https://api.edelmetalle.de/public.json",
-            Currency = "USD"
+            BaseUrl = "https://api.edelmetalle.de/public.json"
         };
 
         // Act
@@ -41,8 +40,7 @@ public class OptionsValidationTests
         // Arrange
         var options = new MetalsApiOptions
         {
-            BaseUrl = invalidUrl!,
-            Currency = "USD"
+            BaseUrl = invalidUrl!
         };
 
         // Act
@@ -60,8 +58,7 @@ public class OptionsValidationTests
         // Arrange
         var options = new MetalsApiOptions
         {
-            BaseUrl = "not-a-valid-url",
-            Currency = "USD"
+            BaseUrl = "not-a-valid-url"
         };
 
         // Act

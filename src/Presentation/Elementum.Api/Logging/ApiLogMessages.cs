@@ -14,12 +14,6 @@ public static partial class ApiLogMessages
     public static partial void ApiServiceStarted(ILogger logger);
 
     [LoggerMessage(
-        EventId = 5002,
-        Level = LogLevel.Warning,
-        Message = "Trading analysis query returned no result for symbol '{Symbol}'.")]
-    public static partial void TradingAnalysisNotFound(ILogger logger, string symbol);
-
-    [LoggerMessage(
         EventId = 5003,
         Level = LogLevel.Error,
         Message = "Unhandled exception during HTTP request {Method} {Path}.")]

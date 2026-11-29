@@ -31,7 +31,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "Server=localhost;Database=Elementum-Test;User=root;Password=root;");
         Environment.SetEnvironmentVariable("MetalsApi__BaseUrl", "https://api.edelmetalle.de/public.json");
-        Environment.SetEnvironmentVariable("MetalsApi__Currency", "USD");
         Environment.SetEnvironmentVariable("RateLimiting__PermitLimit", "100");
         Environment.SetEnvironmentVariable("RateLimiting__WindowSeconds", "60");
         Environment.SetEnvironmentVariable("RateLimiting__QueueLimit", "0");
@@ -50,7 +49,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             {
                 ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=Elementum-Test;User=root;Password=root;",
                 ["MetalsApi:BaseUrl"] = "https://api.edelmetalle.de/public.json",
-                ["MetalsApi:Currency"] = "USD",
                 ["RateLimiting:PermitLimit"] = "100",
                 ["RateLimiting:WindowSeconds"] = "60",
                 ["RateLimiting:QueueLimit"] = "0"
