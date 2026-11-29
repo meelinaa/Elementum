@@ -1,13 +1,17 @@
 # =============================================================================
-# Docker Compose für Elementum (Datenbank + Redis + API + Worker)
+# Docker Compose for Elementum (database, Redis, API and Worker)
 # Start: docker compose up -d
-# Stopp: docker compose down
-# Ausführung: aus diesem Ordner (docker)
+# Stop:  docker compose down
+# Run these commands in this folder (docker).
 # =============================================================================
+
+# Do not change this name: it is part of the name of the database volume (docker_mysql_data). Without it, Compose
+# would use the name of the folder. If the folder was renamed, MySQL would start with an empty database.
+name: docker
 
 services:
   # ---------------------------------------------------------------------------
-  # MySQL-Datenbankservice
+  # MySQL (long-term support version). The integration tests use the same image.
   # ---------------------------------------------------------------------------
   mysql:
     image: mysql:8.4.13
@@ -15,13 +19,13 @@ services:
     restart: unless-stopped
 
     environment:
-      # Ohne docker/.env bricht Compose hier mit einer klaren Meldung ab.
+      # Without docker/.env, Compose stops here with a clear message.
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?copy docker/.env.example to docker/.env and set the values}
       MYSQL_DATABASE: ${MYSQL_DATABASE:?copy docker/.env.example to docker/.env and set the values}
       MYSQL_USER: ${MYSQL_USER:?copy docker/.env.example to docker/.env and set the values}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?copy docker/.env.example to docker/.env and set the values}
 
-    # Nur vom eigenen Rechner erreichbar, nicht aus dem Netzwerk.
+    # Only reachable from this computer, not from the network.
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
 
@@ -34,8 +38,8 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
 
-    # 127.0.0.1 erzwingt TCP. Über "localhost" (Socket) antwortet MySQL schon während der
-    # ersten Einrichtung, wenn API und Worker sich noch nicht verbinden können.
+    # 127.0.0.1 means TCP. Over "localhost" (socket), MySQL already answers during its first setup,
+    # when the API and the Worker cannot connect yet.
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
@@ -44,13 +48,13 @@ services:
       start_period: 30s
 
   # ---------------------------------------------------------------------------
-  # Redis (L2 Distributed Cache für HybridCache)
+  # Redis (second level of HybridCache)
   # ---------------------------------------------------------------------------
   redis:
     image: redis:7-alpine
     container_name: elementum-redis
     restart: unless-stopped
-    # Redis hat kein Passwort und darf deshalb nur vom eigenen Rechner erreichbar sein.
+    # Redis has no password, so it must only be reachable from this computer.
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
@@ -68,7 +72,7 @@ services:
       dockerfile: src/Presentation/Elementum.Api/Dockerfile
     container_name: elementum-api
     restart: unless-stopped
-    # Standard: nur vom eigenen Rechner erreichbar. API_BIND=0.0.0.0 gibt die API im Netzwerk frei.
+    # By default, only reachable from this computer. API_BIND=0.0.0.0 makes it reachable from the network.
     ports:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-5093}:8080"
     environment:
@@ -77,7 +81,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN:-http://localhost:3000}"
       ReverseProxy__TerminateHttps: "true"
-      # Nur diesem Netzwerk wird X-Forwarded-For geglaubt (siehe docker/README.md, Profil "edge").
+      # X-Forwarded-For is only accepted from this network (see docker/README.md, profile "edge").
       ReverseProxy__TrustedNetworks__0: "${TRUSTED_PROXY_NETWORK:-}"
       ApiDocs__Enabled: "${API_DOCS_ENABLED:-true}"
     depends_on:
