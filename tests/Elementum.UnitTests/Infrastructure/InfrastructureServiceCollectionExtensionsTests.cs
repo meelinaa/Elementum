@@ -1,0 +1,40 @@
+using Elementum.Application;
+using Elementum.Application.Inbound.UseCases.Prices;
+using Elementum.Application.Services;
+using Elementum.Infrastructure;
+using Elementum.Infrastructure.Outbound.Caching;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Elementum.UnitTests.Infrastructure;
+
+public class InfrastructureServiceCollectionExtensionsTests
+{
+    private const string ConnectionString = "Server=127.0.0.1;Database=test;User=test;Password=test;";
+
+    // RIGHT-BI[C]EP: The caching decorators are used regardless of the registration order
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AddElementumInfrastructure_InAnyOrder_ResolvesCachingDecorators(bool applicationFirst)
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddLogging();
+        if (applicationFirst)
+            services.AddElementumApplication();
+        services.AddElementumInfrastructure(ConnectionString);
+        if (!applicationFirst)
+            services.AddElementumApplication();
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        // Act
+        var history = scope.ServiceProvider.GetServices<IGetPriceHistoryUseCase>();
+        var quotes = scope.ServiceProvider.GetServices<ILiveQuotesProvider>();
+
+        // Assert
+        Assert.IsType<CachedGetPriceHistoryUseCase>(Assert.Single(history));
+        Assert.IsType<CachedLiveQuotesProvider>(Assert.Single(quotes));
+    }
+}

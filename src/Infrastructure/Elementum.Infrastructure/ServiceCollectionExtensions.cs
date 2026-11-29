@@ -11,11 +11,11 @@ using Elementum.Infrastructure.Outbound.External;
 using Elementum.Infrastructure.Outbound.Locking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 
 namespace Elementum.Infrastructure;
 
@@ -38,8 +38,6 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
         services.AddSingleton<IDistributedLockProvider, EfCoreDistributedLockProvider>();
-
-        services.AddMemoryCache();
 
         // Register HTTP client for GoldAPI with Polly v8 standard resilience pipeline (Timeout + Retry + Circuit Breaker)
         var goldApiClient = services.AddHttpClient("GoldApi");
@@ -84,7 +82,7 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Registers HybridCache with L1 (In-Memory) + optional L2 (Redis) and Stampede Protection.
-    /// Decorates <see cref="IGetPriceHistoryUseCase"/> with <see cref="CachedGetPriceHistoryUseCase"/>.
+    /// Decorates <see cref="IGetPriceHistoryUseCase"/> and <see cref="ILiveQuotesProvider"/> with caching.
     /// </summary>
     public static IServiceCollection AddElementumHybridCaching(
         this IServiceCollection services,
@@ -103,54 +101,40 @@ public static class ServiceCollectionExtensions
         {
             services.AddStackExchangeRedisCache(options =>
             {
-                options.Configuration = redisConnectionString;
+                options.ConfigurationOptions = CreateRedisOptions(redisConnectionString);
                 options.InstanceName = "Elementum:";
             });
         }
 
-        // Design Decision: Manual Decorator Registration (services.FirstOrDefault / Remove / Add)
-        // RATIONALE vs. Scrutor:
-        // 1. Dependency Minimization: Avoids an external 3rd-party package dependency (Scrutor) for two decorators.
-        // 2. Deterministic & Transparent: Explicit compile-time wiring without runtime assembly scanning or reflection overhead.
-        // 3. Native DI Compatibility: Works natively on Microsoft.Extensions.DependencyInjection with full control over inner lifetime.
-        //
-        // Decorate IGetPriceHistoryUseCase with CachedGetPriceHistoryUseCase
-        var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(IGetPriceHistoryUseCase));
-        if (descriptor != null)
-        {
-            services.Remove(descriptor);
-            services.Add(new ServiceDescriptor(
-                typeof(GetPriceHistoryUseCase),
-                descriptor.ImplementationType ?? typeof(GetPriceHistoryUseCase),
-                descriptor.Lifetime));
+        // Design Decision: explicit decorator registration with keyed services instead of Scrutor
+        // 1. Dependency Minimization: no external package for two decorators.
+        // 2. Transparency: the decorator asks for the inner service by its key, without assembly scanning.
+        // 3. Any order: AddElementumApplication only adds services that are not registered yet (TryAdd), so it never
+        //    replaces the decorators, regardless of which method is called first.
+        services.AddKeyedScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>(CachedGetPriceHistoryUseCase.InnerServiceKey);
+        services.Replace(ServiceDescriptor.Scoped<IGetPriceHistoryUseCase, CachedGetPriceHistoryUseCase>());
 
-            services.AddScoped<IGetPriceHistoryUseCase>(sp =>
-            {
-                var inner = sp.GetRequiredService<GetPriceHistoryUseCase>();
-                var cache = sp.GetRequiredService<HybridCache>();
-                return new CachedGetPriceHistoryUseCase(inner, cache);
-            });
-        }
-
-        // Decorate ILiveQuotesProvider with CachedLiveQuotesProvider
-        var liveQuotesDescriptor = services.FirstOrDefault(d => d.ServiceType == typeof(ILiveQuotesProvider));
-        if (liveQuotesDescriptor != null)
-        {
-            services.Remove(liveQuotesDescriptor);
-            services.Add(new ServiceDescriptor(
-                typeof(LiveQuotesProvider),
-                liveQuotesDescriptor.ImplementationType ?? typeof(LiveQuotesProvider),
-                liveQuotesDescriptor.Lifetime));
-
-            services.AddScoped<ILiveQuotesProvider>(sp =>
-            {
-                var inner = sp.GetRequiredService<LiveQuotesProvider>();
-                var cache = sp.GetRequiredService<IMemoryCache>();
-                return new CachedLiveQuotesProvider(inner, cache);
-            });
-        }
+        services.AddKeyedScoped<ILiveQuotesProvider, LiveQuotesProvider>(CachedLiveQuotesProvider.InnerServiceKey);
+        services.Replace(ServiceDescriptor.Scoped<ILiveQuotesProvider, CachedLiveQuotesProvider>());
 
         return services;
+    }
+
+    /// <summary>
+    /// Redis is optional, so requests must not wait for it while it is down. Commands fail immediately instead of
+    /// waiting for a connection, and HybridCache then continues without Redis. The client reconnects in the background.
+    /// </summary>
+    private static ConfigurationOptions CreateRedisOptions(string connectionString)
+    {
+        var options = ConfigurationOptions.Parse(connectionString);
+        options.AbortOnConnectFail = false;
+        options.BacklogPolicy = BacklogPolicy.FailFast;
+
+        // Only the first request waits for the connection. A timeout in the connection string takes precedence.
+        if (!connectionString.Contains("connectTimeout", StringComparison.OrdinalIgnoreCase))
+            options.ConnectTimeout = 500;
+
+        return options;
     }
 
     /// <summary>

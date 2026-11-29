@@ -3,6 +3,7 @@ using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Services;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elementum.Application;
 
@@ -13,9 +14,11 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddElementumApplication(this IServiceCollection services)
     {
-        services.AddScoped<ILiveQuotesProvider, LiveQuotesProvider>();
+        // Infrastructure may already have registered caching decorators for these two services. TryAdd keeps them.
+        services.TryAddScoped<ILiveQuotesProvider, LiveQuotesProvider>();
+        services.TryAddScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>();
+
         services.AddScoped<IIngestPricesUseCase, IngestPricesUseCase>();
-        services.AddScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>();
         services.AddScoped<ILivePricesUseCase, LivePricesUseCase>();
 
         services.AddValidatorsFromAssembly(typeof(ServiceCollectionExtensions).Assembly);

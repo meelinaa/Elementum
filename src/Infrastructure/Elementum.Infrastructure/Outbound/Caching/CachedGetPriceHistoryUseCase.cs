@@ -1,33 +1,38 @@
 using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elementum.Infrastructure.Outbound.Caching;
 
 /// <summary>
-/// Decorator for <see cref="IGetPriceHistoryUseCase"/> providing 2-tier caching (L1 Memory + L2 Distributed Redis)
-/// and automatic Stampede Protection (concurrency lock per key) using .NET HybridCache.
-/// Returns <see cref="ValueTask{TResult}"/> to ensure zero heap allocations on L1 memory cache hits.
+/// Decorator for <see cref="IGetPriceHistoryUseCase"/> providing 2-tier caching (L1 Memory + optional L2 Redis)
+/// and stampede protection using .NET HybridCache: parallel requests for the same data share one query.
 /// </summary>
 public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
 {
-    private readonly IGetPriceHistoryUseCase _inner;
-    private readonly HybridCache _cache;
-    private static readonly HybridCacheEntryOptions SpotPriceOptions = new()
+    /// <summary>Service key of the decorated use case.</summary>
+    public const string InnerServiceKey = "uncached";
+
+    private static readonly HybridCacheEntryOptions CacheOptions = new()
     {
         Expiration = TimeSpan.FromSeconds(60),
         LocalCacheExpiration = TimeSpan.FromSeconds(60)
     };
 
-    public CachedGetPriceHistoryUseCase(IGetPriceHistoryUseCase inner, HybridCache cache)
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly HybridCache _cache;
+
+    public CachedGetPriceHistoryUseCase(IServiceScopeFactory scopeFactory, HybridCache cache)
     {
-        ArgumentNullException.ThrowIfNull(inner);
+        ArgumentNullException.ThrowIfNull(scopeFactory);
         ArgumentNullException.ThrowIfNull(cache);
 
-        _inner = inner;
+        _scopeFactory = scopeFactory;
         _cache = cache;
     }
 
+    /// <inheritdoc />
     public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
@@ -47,8 +52,16 @@ public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
 
         return await _cache.GetOrCreateAsync(
             cacheKey,
-            async token => await _inner.GetBySymbolAsync(normalized, currency, from, to, skip, take, token),
-            SpotPriceOptions,
+            async token =>
+            {
+                // Other requests may still wait for this result when the request that started the query has already
+                // ended, e.g. because its client disconnected. Its DbContext would then be disposed, so the query
+                // needs a scope of its own.
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var inner = scope.ServiceProvider.GetRequiredKeyedService<IGetPriceHistoryUseCase>(InnerServiceKey);
+                return await inner.GetBySymbolAsync(normalized, currency, from, to, skip, take, token);
+            },
+            CacheOptions,
             cancellationToken: ct);
     }
 }
