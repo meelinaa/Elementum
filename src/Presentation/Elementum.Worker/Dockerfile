@@ -24,8 +24,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
 
+# The base image sets another port (8080). Together with Urls, this causes a warning at every start.
 EXPOSE 5094
-ENV Urls=http://+:5094
+ENV Urls=http://+:5094 ASPNETCORE_HTTP_PORTS=
 USER $APP_UID
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=5 \
