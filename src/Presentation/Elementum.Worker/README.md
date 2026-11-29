@@ -7,18 +7,27 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 ## Operational Features
 
 1. **Scheduled Ingestion Job (`MetalsIngestionJob`):**
-   - Fetches live quotes from the external Metals API.
-   - Persists price history ticks to MySQL with Polly v8 resilience retries.
+   - Runs on startup and then half a second after every full hour (UTC). With an interval other than 60 minutes, it runs again after that interval.
+   - Fetches the current quote and saves its prices (ticks) together with the recalculated daily candles in one transaction, with Polly v8 retries.
+   - If a run fails or is skipped, the Worker tries again after 1, 2, 4, … minutes, but not later than the next scheduled run.
 2. **Distributed Locking (`IDistributedLockProvider`):**
-   - Prevents concurrent ingestion runs when scaled across multiple instances.
-3. **Daily Candle Consolidation & Retention:**
-   - Consolidates tick history into daily OHLC summaries.
-   - Cleans up raw tick data older than the configured retention period.
+   - Prevents concurrent ingestion runs when scaled across multiple instances. A run is skipped while another instance holds the lock.
+   - The lock is valid for 30 seconds and is renewed during the run. If it is lost, the run stops. If an instance crashes, another one can take over the lock after 30 seconds at the latest.
+3. **Daily Maintenance:**
+   - Is due on the first run after the start, and then once after every `DailyRollupHour`. Missed maintenance is caught up by the next run.
+   - Recalculates the candles of all days that still have ticks, then deletes the ticks older than `RetentionDays`. Candles are kept permanently.
 4. **Fail-Fast Configuration (`WorkerScheduleOptions`):**
    - Startup validation via `ValidateDataAnnotations().ValidateOnStart()`.
 5. **Observability & Metrics (`IngestionMetrics`):**
-   - Counters via `System.Diagnostics.Metrics` (`IngestionMetrics`). There is **no** OpenTelemetry pipeline, collector, or Prometheus scrape endpoint.
+   - Counters via `System.Diagnostics.Metrics` (see below). There is **no** OpenTelemetry pipeline, collector, or Prometheus scrape endpoint.
+   - A warning in the log if the quote is more than two hours old, because the upstream may be frozen.
 6. **Health:** `GET /health/live` (process-up, used by Compose). `GET /health` runs database and upstream checks.
+
+| Counter (meter `Elementum.Worker`) | Meaning |
+|------------------------------------|---------|
+| `ingestion_runs_total` | Started runs, without skipped ones |
+| `ingestion_errors_total` | Failed runs, including those that could not request the lock. The tag `reason` contains the exception type. |
+| `ingestion_prices_saved_total` | New prices. It does not increase if the upstream still sends the previous quote. |
 
 ---
 
@@ -34,6 +43,14 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 }
 ```
 
+The schedule (`WorkerSchedule`) is required. A missing or invalid value stops the Worker at startup:
+
+| Setting | Default in `appsettings.json` | Allowed values |
+|---------|-------------------------------|----------------|
+| `IngestionIntervalMinutes` | `60` | 1 to 1440 |
+| `DailyRollupHour` (UTC) | `22` | 0 to 23 |
+| `RetentionDays` | `7` | 1 to 365 |
+
 Environment variables override these files, for example `ConnectionStrings__DefaultConnection` or `WorkerSchedule__IngestionIntervalMinutes`.
 
 If the Worker cannot start, it writes the reason to the console, even if no logging is configured.
@@ -46,6 +63,17 @@ If the Worker cannot start, it writes the reason to the console, even if no logg
 ```bash
 dotnet run --project src/Presentation/Elementum.Worker
 ```
+
+### Single Run (e.g. for cron or the Windows Task Scheduler)
+```bash
+dotnet run --project src/Presentation/Elementum.Worker -- --run-once
+```
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | The run was successful. |
+| `1` | The run failed. The log contains the error. |
+| `2` | The run was skipped because another instance holds the lock. |
 
 ### Windows Service Installation (Optional)
 

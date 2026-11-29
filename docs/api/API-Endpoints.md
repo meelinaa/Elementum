@@ -77,10 +77,12 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
     }
   ],
   "exchangeRateUsdEur": 1.1575,
-  "timestamp": 1723900000,
+  "timestamp": 1787056200,
   "lastUpdatedAtLocal": "2026-08-18T14:30:00"
 }
 ```
+
+The values are calculated as described for the trading endpoint below. `chpUsd` and `chpEur` are the change since the open of the day in percent.
 
 ---
 
@@ -104,7 +106,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
   "exchange": "EDELMETALLE",
   "currency": "EUR",
   "entryDate": "2026-08-18",
-  "referenceTimestamp": 1723900000,
+  "referenceTimestamp": 1787056200,
   "price": 2280.30,
   "prevClosePrice": 2265.00,
   "openPrice": 2270.00,
@@ -119,6 +121,19 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
   "exchangeRateUsdEur": 1.1575
 }
 ```
+
+**How the values are calculated:**
+
+| Field | Calculation |
+|-------|-------------|
+| `entryDate` | UTC day of the quote's own timestamp (`referenceTimestamp`), not of the server clock |
+| `openPrice` | First saved price of this day. Without one, the current price. |
+| `highPrice`, `lowPrice` | Highest and lowest saved price of this day, including the current price |
+| `prevClosePrice` | Last saved price of the latest earlier day with data, up to 7 days back. Without one, `openPrice`. |
+| `ch`, `chp` | Change since `openPrice`, absolute and in percent |
+| `differencePrevClose` | Change since `prevClosePrice` |
+| `status` | `BULLISH ▲` if `differencePrevClose` is 0 or more, otherwise `BEARISH ▼` |
+| `volatilityRange`, `volatilityPercent` | `highPrice` - `lowPrice`, absolute and in percent of `lowPrice` |
 
 ---
 
@@ -148,7 +163,7 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
       "metalId": 1,
       "currency": "USD",
       "symbol": "XAUUSD",
-      "referenceTimestamp": 1723900000,
+      "referenceTimestamp": 1787056200,
       "entryDate": "2026-08-18",
       "price": 2500.50,
       "chp": 0.62,
