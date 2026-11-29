@@ -82,7 +82,8 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Registers HybridCache with L1 (In-Memory) + optional L2 (Redis) and Stampede Protection.
-    /// Decorates <see cref="IGetPriceHistoryUseCase"/> and <see cref="ILiveQuotesProvider"/> with caching.
+    /// Decorates <see cref="IGetPriceHistoryUseCase"/>, <see cref="ILivePricesUseCase"/> and
+    /// <see cref="ILiveQuotesProvider"/> with caching.
     /// </summary>
     public static IServiceCollection AddElementumHybridCaching(
         this IServiceCollection services,
@@ -107,12 +108,15 @@ public static class ServiceCollectionExtensions
         }
 
         // Design Decision: explicit decorator registration with keyed services instead of Scrutor
-        // 1. Dependency Minimization: no external package for two decorators.
+        // 1. Dependency Minimization: no external package for three decorators.
         // 2. Transparency: the decorator asks for the inner service by its key, without assembly scanning.
         // 3. Any order: AddElementumApplication only adds services that are not registered yet (TryAdd), so it never
         //    replaces the decorators, regardless of which method is called first.
         services.AddKeyedScoped<IGetPriceHistoryUseCase, GetPriceHistoryUseCase>(CachingDecorator.InnerServiceKey);
         services.Replace(ServiceDescriptor.Scoped<IGetPriceHistoryUseCase, CachedGetPriceHistoryUseCase>());
+
+        services.AddKeyedScoped<ILivePricesUseCase, LivePricesUseCase>(CachingDecorator.InnerServiceKey);
+        services.Replace(ServiceDescriptor.Scoped<ILivePricesUseCase, CachedLivePricesUseCase>());
 
         services.AddKeyedScoped<ILiveQuotesProvider, LiveQuotesProvider>(CachingDecorator.InnerServiceKey);
         services.Replace(ServiceDescriptor.Scoped<ILiveQuotesProvider, CachedLiveQuotesProvider>());

@@ -1,9 +1,13 @@
+using System.ComponentModel;
+
 namespace Elementum.Application.DTOs;
 
 /// <summary>
 /// DTO representing technical trading indicators and market analysis for a metal.
+/// Marked as immutable, so HybridCache can hand out the same instance instead of copying it for every request.
 /// </summary>
-public record TradingPriceDto
+[ImmutableObject(true)]
+public sealed record TradingPriceDto
 {
     public int Id { get; init; }
     public string Symbol { get; init; } = string.Empty;

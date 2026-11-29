@@ -33,10 +33,12 @@ public class InfrastructureServiceCollectionExtensionsTests
 
         // Act
         var history = scope.ServiceProvider.GetServices<IGetPriceHistoryUseCase>();
+        var live = scope.ServiceProvider.GetServices<ILivePricesUseCase>();
         var quotes = scope.ServiceProvider.GetServices<ILiveQuotesProvider>();
 
         // Assert
         Assert.IsType<CachedGetPriceHistoryUseCase>(Assert.Single(history));
+        Assert.IsType<CachedLivePricesUseCase>(Assert.Single(live));
         Assert.IsType<CachedLiveQuotesProvider>(Assert.Single(quotes));
     }
 
