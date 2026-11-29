@@ -1,8 +1,8 @@
+using System.Text.Json;
 using Elementum.Api.Middleware;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 using Serilog.Events;
-using System.Text.Json;
 
 namespace Elementum.Api.Hosting;
 
@@ -11,6 +11,8 @@ namespace Elementum.Api.Hosting;
 /// </summary>
 public static class ApiApplicationPipelineExtensions
 {
+    private static readonly JsonSerializerOptions HealthResponseOptions = new() { WriteIndented = true };
+
     /// <summary>
     /// Registers middleware and endpoints for the Elementum REST API. Order matters (first registered = outermost for incoming requests).
     /// </summary>
@@ -105,7 +107,7 @@ public static class ApiApplicationPipelineExtensions
                     }),
                     Duration = report.TotalDuration
                 };
-                await context.Response.WriteAsync(JsonSerializer.Serialize(response, new JsonSerializerOptions { WriteIndented = true }));
+                await context.Response.WriteAsync(JsonSerializer.Serialize(response, HealthResponseOptions));
             }
         }).DisableRateLimiting().DisableHttpMetrics();
 

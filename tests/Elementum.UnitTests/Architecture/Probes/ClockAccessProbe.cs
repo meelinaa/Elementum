@@ -4,17 +4,17 @@ namespace Elementum.UnitTests.Architecture.Probes;
 /// Three deliberate violations and one allowed call. Used by
 /// <see cref="Elementum.UnitTests.Architecture.DesignRuleTests.ClockAccessProbe_IsReported"/>.
 /// </summary>
-public sealed class ClockAccessProbe
+public static class ClockAccessProbe
 {
-    public DateTime ReadClock() => DateTime.UtcNow;
+    public static DateTime ReadClock() => DateTime.UtcNow;
 
-    public async Task<DateTimeOffset> ReadClockAsync()
+    public static async Task<DateTimeOffset> ReadClockAsync()
     {
         await Task.Yield();
         return DateTimeOffset.Now;
     }
 
-    public Task WaitWithoutTimeProvider() => Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+    public static Task WaitWithoutTimeProvider() => Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
 
-    public Task WaitWithTimeProvider(TimeProvider timeProvider) => Task.Delay(TimeSpan.FromSeconds(1), timeProvider);
+    public static Task WaitWithTimeProvider(TimeProvider timeProvider) => Task.Delay(TimeSpan.FromSeconds(1), timeProvider);
 }

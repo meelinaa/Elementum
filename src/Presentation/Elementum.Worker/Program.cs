@@ -1,3 +1,4 @@
+using System.Globalization;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Telemetry;
 using Elementum.Worker.Hosting;
@@ -5,15 +6,13 @@ using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Logging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Extensions.Logging;
 
 // Console logger for the startup phase, until the configured logger exists.
 // Without it, an early error (e.g. a missing connection string) would end the process without any output.
 using var startupLoggerFactory = new SerilogLoggerFactory(
-    new LoggerConfiguration().WriteTo.Console().CreateLogger(), dispose: true);
+    new LoggerConfiguration().WriteTo.Console(formatProvider: CultureInfo.InvariantCulture).CreateLogger(), dispose: true);
 Microsoft.Extensions.Logging.ILogger logger = startupLoggerFactory.CreateLogger<Program>();
 
 var isSingleRun = args.Any(a => a.Equals("--run-once", StringComparison.OrdinalIgnoreCase) ||

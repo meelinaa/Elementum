@@ -2,7 +2,6 @@ using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Logging;
 using Elementum.Worker.Observability;
-using Microsoft.Extensions.Logging;
 
 namespace Elementum.Worker.Inbound.Jobs;
 

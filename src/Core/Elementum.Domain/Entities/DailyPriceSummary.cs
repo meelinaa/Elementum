@@ -44,7 +44,7 @@ public class DailyPriceSummary
         decimal? exchangeRateEurUsd = null,
         Metal? metal = null)
     {
-        DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
+        DomainThrowHelper.ThrowIfInvalidMetalId(metalId);
 
         var summary = new DailyPriceSummary
         {

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Elementum.Application.Exceptions;
 using Elementum.Domain.Exceptions;
 
@@ -17,7 +18,7 @@ public static class ExceptionStatusMapper
     private const string TitleRequestCancelled = "Request cancelled";
     private const string TitleGatewayTimeout = "Gateway timeout";
 
-    private static readonly IReadOnlyDictionary<int, string> StatusTypeUris = new Dictionary<int, string>
+    private static readonly FrozenDictionary<int, string> StatusTypeUris = new Dictionary<int, string>
     {
         [StatusCodes.Status400BadRequest] = "https://tools.ietf.org/html/rfc7231#section-6.5.1",
         [StatusCodes.Status404NotFound] = "https://tools.ietf.org/html/rfc7231#section-6.5.4",
@@ -26,7 +27,7 @@ public static class ExceptionStatusMapper
         [StatusCodes.Status502BadGateway] = "https://tools.ietf.org/html/rfc7231#section-6.6.3",
         [StatusCodes.Status503ServiceUnavailable] = "https://tools.ietf.org/html/rfc7231#section-6.6.4",
         [StatusCodes.Status504GatewayTimeout] = "https://tools.ietf.org/html/rfc7231#section-6.6.5"
-    };
+    }.ToFrozenDictionary();
 
     public static ExceptionMappingResult Map(Exception exception) =>
         exception switch

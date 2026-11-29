@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Elementum.IntegrationTests.Fixtures;
@@ -127,7 +128,7 @@ public class RateLimitingIntegrationTests : IClassFixture<CustomWebApplicationFa
             builder.UseSetting("ReverseProxy:TrustedNetworks:0", trustedNetwork);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["RateLimiting:PermitLimit"] = permitLimit.ToString()
+                ["RateLimiting:PermitLimit"] = permitLimit.ToString(CultureInfo.InvariantCulture)
             }));
             builder.ConfigureServices(services =>
                 services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(IPAddress.Parse(remoteIp))));

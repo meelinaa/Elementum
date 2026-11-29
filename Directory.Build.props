@@ -5,9 +5,13 @@
     <!-- NuGet audit stays in the dedicated CI vuln scan, not as compile errors. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
 
+    <!-- Microsoft's recommended analyzers. With a fixed version, all SDKs check the same rules. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <!-- Also checks the code style rules in .editorconfig. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!--
-      The API uses the comments for its API reference. Not everything needs a comment (CS1591).
-      The texts are compiled in, so nobody needs the files at runtime.
+      The API uses the comments for its API reference. Also needed to find unnecessary using directives (IDE0005).
+      Not everything needs a comment (CS1591). The texts are compiled in, so nobody needs the files at runtime.
     -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishDocumentationFiles>false</PublishDocumentationFiles>

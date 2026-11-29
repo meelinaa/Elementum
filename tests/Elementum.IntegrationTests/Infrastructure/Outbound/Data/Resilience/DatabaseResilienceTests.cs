@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Sockets;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
@@ -146,7 +147,7 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
     {
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText = "SELECT CONNECTION_ID()";
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
     /// <summary>Breaks the first save, either before anything is sent or after the commit.</summary>

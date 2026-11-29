@@ -32,7 +32,7 @@ public class PriceHistory
         long referenceTimestamp = 0,
         Metal? metal = null)
     {
-        DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
+        DomainThrowHelper.ThrowIfInvalidMetalId(metalId);
 
         var tick = new PriceHistory
         {

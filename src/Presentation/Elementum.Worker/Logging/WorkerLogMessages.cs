@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace Elementum.Worker.Logging;
 
 /// <summary>
@@ -40,8 +38,8 @@ public static partial class WorkerLogMessages
     [LoggerMessage(
         EventId = 1007,
         Level = LogLevel.Information,
-        Message = "Starting scheduled ingestion at {Time:yyyy-MM-dd HH:mm:ss} UTC...")]
-    public static partial void ScheduledIngestionStarting(ILogger logger, DateTimeOffset time);
+        Message = "Starting scheduled ingestion...")]
+    public static partial void ScheduledIngestionStarting(ILogger logger);
 
     [LoggerMessage(
         EventId = 1011,

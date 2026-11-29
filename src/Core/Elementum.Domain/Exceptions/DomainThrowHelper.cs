@@ -17,9 +17,9 @@ public static class DomainThrowHelper
             throw InvalidPriceException.MustBePositive(paramName, value);
     }
 
-    public static void ThrowIfNegativeOrZero(int value, string paramName)
+    public static void ThrowIfInvalidMetalId(int metalId)
     {
-        if (value <= 0)
-            throw InvalidMetalIdException.MustBePositive(value);
+        if (metalId <= 0)
+            throw InvalidMetalIdException.MustBePositive(metalId);
     }
 }

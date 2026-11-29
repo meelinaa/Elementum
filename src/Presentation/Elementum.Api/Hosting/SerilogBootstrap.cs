@@ -1,3 +1,4 @@
+using System.Globalization;
 using Serilog;
 
 namespace Elementum.Api.Hosting;
@@ -7,7 +8,8 @@ namespace Elementum.Api.Hosting;
 /// </summary>
 public static class SerilogBootstrap
 {
-    public static LoggerConfiguration CreateBootstrapLoggerConfiguration() => new LoggerConfiguration().WriteTo.Console();
+    public static LoggerConfiguration CreateBootstrapLoggerConfiguration() =>
+        new LoggerConfiguration().WriteTo.Console(formatProvider: CultureInfo.InvariantCulture);
 
     public static void InitializeGlobalLogger()
     {
@@ -25,7 +27,7 @@ public static class SerilogBootstrap
 
             // Without a configured sink, all log entries would be lost, including errors.
             if (!context.Configuration.GetSection("Serilog:WriteTo").GetChildren().Any())
-                configuration.WriteTo.Console();
+                configuration.WriteTo.Console(formatProvider: CultureInfo.InvariantCulture);
         }, preserveStaticLogger: true);
         return host;
     }

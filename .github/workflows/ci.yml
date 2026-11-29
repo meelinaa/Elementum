@@ -57,7 +57,8 @@ jobs:
 
       - name: Build Solution (Release)
         run: dotnet build Elementum.slnx --configuration Release --no-restore
-        # Blocking: compile errors and warnings fail here (TreatWarningsAsErrors in Release).
+        # Blocking: compile errors and all warnings fail here, including those of the analyzers and the code style
+        # rules (TreatWarningsAsErrors in Release).
 
       # --- 2. Tests (blocking; includes NetArchTest architecture rules on real production types) ---
       - name: Run Test Suite
@@ -179,7 +180,7 @@ jobs:
           if-no-files-found: ignore
 
   code-quality:
-    name: Code Quality (advisory)
+    name: Code Formatting (advisory)
     runs-on: ubuntu-latest
 
     steps:
@@ -194,7 +195,7 @@ jobs:
       - name: Restore Dependencies
         run: dotnet restore Elementum.slnx
 
-      # --- 3. Formatting (advisory — must never block merge) ---
+      # Advisory, must never block a merge. The build already checks the analyzers and the code style rules.
       - name: Code Formatting Check
         id: format
         continue-on-error: true
@@ -206,29 +207,10 @@ jobs:
         run: |
           echo "::warning title=Code Formatting::Formatting deviations detected. Run 'dotnet format Elementum.slnx' locally. This check is advisory and does not block the pipeline."
 
-      # --- 4. Analyzer/style suggestions (advisory) ---
-      - name: Analyzer and Style Suggestions
-        id: analyzers
-        continue-on-error: true
-        run: dotnet format Elementum.slnx analyzers --verify-no-changes --verbosity minimal
-        # Advisory: IDE suggestions, naming hints, and other non-functional analyzer findings.
-
-      - name: Report Analyzer Deviations
-        if: steps.analyzers.outcome == 'failure'
-        run: |
-          echo "::warning title=Analyzer Suggestions::Analyzer/style deviations detected. Run 'dotnet format Elementum.slnx analyzers' locally. This check is advisory and does not block the pipeline."
-
-      - name: Code Quality Summary
+      - name: Code Formatting Summary
         if: always()
         run: |
-          {
-            echo "## Code Quality (advisory)"
-            echo ""
-            echo "| Check | Result | Blocks merge |"
-            echo "|-------|--------|--------------|"
-            echo "| Code formatting | ${{ steps.format.outcome }} | no |"
-            echo "| Analyzer/style | ${{ steps.analyzers.outcome }} | no |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Code formatting (advisory): ${{ steps.format.outcome }}" >> "$GITHUB_STEP_SUMMARY"
 
   smoke-test:
     name: Smoke Test (blocking)

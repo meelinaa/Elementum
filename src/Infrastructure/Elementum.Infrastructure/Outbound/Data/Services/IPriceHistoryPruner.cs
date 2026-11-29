@@ -1,5 +1,3 @@
-using Elementum.Infrastructure.Outbound.Data;
-
 namespace Elementum.Infrastructure.Outbound.Data.Services;
 
 /// <summary>
