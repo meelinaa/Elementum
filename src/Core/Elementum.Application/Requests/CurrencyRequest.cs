@@ -7,6 +7,7 @@ namespace Elementum.Application.Requests;
 /// </summary>
 public record CurrencyRequest
 {
+    /// <summary>Currency of the prices: EUR (default) or USD.</summary>
     public string? Currency { get; init; }
 
     public CurrencyRequest() { }

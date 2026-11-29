@@ -8,6 +8,7 @@ namespace Elementum.Api.Inbound.Controllers;
 
 /// <summary>
 /// Driving / Primary Adapter: REST API controller for 5-minute live prices and trading analysis.
+/// The comments of the actions are part of the API reference (summary = title, remarks = description).
 /// </summary>
 [ApiController]
 [Route("api/v1/prices")]
@@ -23,10 +24,11 @@ public class LivePricesController : ControllerBase
         _livePricesUseCase = livePricesUseCase;
     }
 
-    /// <summary>
-    /// GET /api/v1/prices/live — Real-time market overview for precious metals in EUR and USD.
-    /// Supports HTTP caching with Cache-Control headers and ETag validation (304 Not Modified).
-    /// </summary>
+    /// <summary>Current prices of all metals</summary>
+    /// <remarks>
+    /// Prices of gold, silver, platinum and palladium in EUR and USD. Clients can send the ETag of their last response
+    /// in the If-None-Match header. If nothing has changed, the response is 304 Not Modified.
+    /// </remarks>
     [HttpGet("live")]
     [ETag]
     public async Task<ActionResult<LiveMarketOverviewDto>> GetLivePrices(CancellationToken cancellationToken)
@@ -37,13 +39,11 @@ public class LivePricesController : ControllerBase
         return Ok(overview);
     }
 
-    /// <summary>
-    /// GET /api/v1/prices/trading/{symbol} (also /api/v1/prices/live/trading/{symbol}) —
-    /// Real-time trading metrics and technical indicators (OHLC, spread, volatility, bullish/bearish status) for a precious metal.
-    /// </summary>
-    /// <param name="symbolRequest">Precious metal symbol (e.g. XAU, XAG, XPT, XPD).</param>
-    /// <param name="currencyRequest">Optional currency query parameter: EUR (default) or USD. Other codes return 400 Bad Request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <summary>Trading analysis of one metal</summary>
+    /// <remarks>
+    /// The current price, the open, high, low, change and volatility of its UTC day, and a comparison with the previous
+    /// close. Supports ETags like the current prices.
+    /// </remarks>
     [HttpGet("trading/{symbol}")]
     [HttpGet("live/trading/{symbol}", Order = 2)]
     [ETag]

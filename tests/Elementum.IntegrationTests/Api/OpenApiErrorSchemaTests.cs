@@ -60,6 +60,51 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         Assert.StartsWith("Live prices, trading indicators and price history", info.GetProperty("description").GetString());
     }
 
+    // [R]IGHT-BICEP: every endpoint, parameter and value is described. The texts come from the comments in the code.
+    // This also finds parameters that are only internal helpers
+    [Fact]
+    public async Task OpenApiDocument_DescribesEndpointsParametersAndValues()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+        var operations = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject(), (path, operation) => (path.Name, Operation: operation.Value))
+            .ToList();
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject()
+            .Where(schema => schema.Name.EndsWith("Dto", StringComparison.Ordinal))
+            .ToList();
+
+        var missing = new List<string>();
+        foreach (var (path, operation) in operations)
+        {
+            Check($"{path} summary", operation, "summary");
+            Check(path, operation);
+            if (operation.TryGetProperty("parameters", out var parameters))
+            {
+                foreach (var parameter in parameters.EnumerateArray())
+                    Check($"{path} {parameter.GetProperty("name").GetString()}", parameter);
+            }
+        }
+
+        foreach (var schema in schemas)
+        {
+            Check(schema.Name, schema.Value);
+            foreach (var property in schema.Value.GetProperty("properties").EnumerateObject())
+                Check($"{schema.Name}.{property.Name}", property.Value);
+        }
+
+        // A value that only refers to another schema is described there
+        missing.Remove("PriceHistoryDto.metal");
+
+        Assert.Equal((5, 8), (operations.Count, schemas.Count));
+        Assert.Empty(missing);
+
+        void Check(string name, JsonElement element, string field = "description")
+        {
+            if (!element.TryGetProperty(field, out var text) || string.IsNullOrWhiteSpace(text.GetString()))
+                missing.Add(name);
+        }
+    }
+
     // RIGHT-[B]ICEP: all values are always set, except the links of the first and the last page, and the metal of a tick
     [Fact]
     public async Task OpenApiDocument_OnlyOptionalValuesAreNullable()
