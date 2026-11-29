@@ -1,0 +1,12 @@
+{
+  "stryker-config": {
+    "reporters": [ "cleartext", "html", "json" ],
+    "mutate": [ "!**/Logging/*.cs" ],
+    "ignore-methods": [ "ArgumentNullException.ThrowIfNull" ],
+    "thresholds": {
+      "high": 100,
+      "low": 98,
+      "break": 98
+    }
+  }
+}
