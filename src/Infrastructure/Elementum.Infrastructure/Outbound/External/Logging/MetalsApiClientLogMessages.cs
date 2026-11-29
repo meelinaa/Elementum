@@ -22,13 +22,13 @@ public static partial class MetalsApiClientLogMessages
     [LoggerMessage(
         EventId = 3003,
         Level = LogLevel.Information,
-        Message = "Successfully fetched prices: Gold USD={GoldUsd}, EUR={GoldEur}, Silber USD={SilberUsd}, EUR={SilberEur}, Rate={Rate}")]
+        Message = "Successfully fetched prices: Gold USD={GoldUsd}, EUR={GoldEur}, Silver USD={SilverUsd}, EUR={SilverEur}, Rate={Rate}")]
     public static partial void PricesFetchedSuccessfully(
         ILogger logger,
         decimal goldUsd,
         decimal goldEur,
-        decimal silberUsd,
-        decimal silberEur,
+        decimal silverUsd,
+        decimal silverEur,
         decimal rate);
 
     [LoggerMessage(

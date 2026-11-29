@@ -10,7 +10,7 @@ using Moq.Protected;
 
 namespace Elementum.UnitTests.Infrastructure.Outbound.External;
 
-public class GoldApiHealthCheckTests
+public class MetalsApiHealthCheckTests
 {
     private static IHttpClientFactory CreateHttpClientFactory(HttpStatusCode statusCode)
     {
@@ -33,14 +33,14 @@ public class GoldApiHealthCheckTests
         return factory.Object;
     }
 
-    // [R]IGHT-BICEP: Verifies that GoldApiHealthCheck returns Healthy when endpoint responds with HTTP 200
+    // [R]IGHT-BICEP: Verifies that MetalsApiHealthCheck returns Healthy when endpoint responds with HTTP 200
     [Fact]
     public async Task CheckHealthAsync_WhenEndpointReturns200_ReturnsHealthy()
     {
         // Arrange
         var factory = CreateHttpClientFactory(HttpStatusCode.OK);
         var options = Options.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
-        var healthCheck = new GoldApiHealthCheck(factory, options, NullLogger<GoldApiHealthCheck>.Instance);
+        var healthCheck = new MetalsApiHealthCheck(factory, options, NullLogger<MetalsApiHealthCheck>.Instance);
 
         // Act
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
@@ -60,7 +60,7 @@ public class GoldApiHealthCheckTests
         // Arrange
         var factory = CreateHttpClientFactory(HttpStatusCode.OK);
         var options = Options.Create(new MetalsApiOptions { BaseUrl = missingUrl! });
-        var healthCheck = new GoldApiHealthCheck(factory, options, NullLogger<GoldApiHealthCheck>.Instance);
+        var healthCheck = new MetalsApiHealthCheck(factory, options, NullLogger<MetalsApiHealthCheck>.Instance);
 
         // Act
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
@@ -77,7 +77,7 @@ public class GoldApiHealthCheckTests
         // Arrange
         var factory = CreateHttpClientFactory(HttpStatusCode.ServiceUnavailable);
         var options = Options.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
-        var healthCheck = new GoldApiHealthCheck(factory, options, NullLogger<GoldApiHealthCheck>.Instance);
+        var healthCheck = new MetalsApiHealthCheck(factory, options, NullLogger<MetalsApiHealthCheck>.Instance);
 
         // Act
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
@@ -106,7 +106,7 @@ public class GoldApiHealthCheckTests
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var options = Options.Create(new MetalsApiOptions { BaseUrl = "https://api.edelmetalle.de/public.json" });
-        var healthCheck = new GoldApiHealthCheck(factory.Object, options, NullLogger<GoldApiHealthCheck>.Instance);
+        var healthCheck = new MetalsApiHealthCheck(factory.Object, options, NullLogger<MetalsApiHealthCheck>.Instance);
 
         // Act
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());

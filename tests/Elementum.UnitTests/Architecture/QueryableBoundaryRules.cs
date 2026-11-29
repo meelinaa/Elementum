@@ -26,7 +26,7 @@ internal static class QueryableBoundaryRules
             typeof(IPriceHistoryRepository),
             typeof(ResilientPriceHistoryReadRepository),
             typeof(ResilientPriceHistoryWriteRepository),
-            typeof(ResilientElementumDbContext),
+            typeof(ResilientPriceHistoryRepository),
             typeof(PriceHistoryRepository)
         ];
 

@@ -39,9 +39,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
         services.AddSingleton<IDistributedLockProvider, EfCoreDistributedLockProvider>();
 
-        // Register HTTP client for GoldAPI with Polly v8 standard resilience pipeline (Timeout + Retry + Circuit Breaker)
-        var goldApiClient = services.AddHttpClient("GoldApi");
-        goldApiClient
+        // Register HTTP client for the metals API with Polly v8 standard resilience pipeline (Timeout + Retry + Circuit Breaker)
+        var metalsApiClient = services.AddHttpClient(MetalsApiClient.HttpClientName);
+        metalsApiClient
             .AddStandardResilienceHandler(options =>
             {
                 // Total request timeout (outer): 30s (default) — keeps the overall cap until the response headers arrive.
@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
 
         // Limit for the whole call including the body (see MetalsApiClient). Longer than the total request timeout
         // above, so it does not cut off retries. Must come last: the resilience handler disables HttpClient.Timeout.
-        goldApiClient.ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(35));
+        metalsApiClient.ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(35));
 
         // Register HybridCache (L1 Memory + L2 Redis with Stampede Protection)
         services.AddElementumHybridCaching(redisConnectionString);
@@ -157,12 +157,12 @@ public static class ServiceCollectionExtensions
         services.AddResiliencePipeline(
             DatabaseResiliencePolicy.PipelineName,
             builder => builder.AddRetry(
-                DatabaseResiliencePolicy.CreateRetryOptions(new ElementumDbContextResilienceOptions())));
+                DatabaseResiliencePolicy.CreateRetryOptions(new DatabaseRetryOptions())));
         services.AddScoped<IPriceHistoryReadRepository>(sp => new ResilientPriceHistoryReadRepository(
             sp.GetRequiredService<PriceHistoryRepository>(), GetDatabasePipeline(sp)));
         services.AddScoped<IPriceHistoryWriteRepository>(sp => new ResilientPriceHistoryWriteRepository(
             sp.GetRequiredService<PriceHistoryRepository>(), GetDatabasePipeline(sp)));
-        services.AddScoped<IPriceHistoryRepository>(sp => new ResilientElementumDbContext(
+        services.AddScoped<IPriceHistoryRepository>(sp => new ResilientPriceHistoryRepository(
             sp.GetRequiredService<IPriceHistoryReadRepository>(), sp.GetRequiredService<IPriceHistoryWriteRepository>()));
 
         return services;

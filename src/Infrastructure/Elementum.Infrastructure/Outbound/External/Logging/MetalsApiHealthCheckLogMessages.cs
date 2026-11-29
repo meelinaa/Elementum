@@ -5,7 +5,7 @@ namespace Elementum.Infrastructure.Outbound.External.Logging;
 /// <summary>
 /// Source-generated logging for external API health checks.
 /// </summary>
-public static partial class GoldApiHealthCheckLogMessages
+public static partial class MetalsApiHealthCheckLogMessages
 {
     [LoggerMessage(
         EventId = 3301,

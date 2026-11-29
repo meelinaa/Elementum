@@ -29,7 +29,7 @@ public static class DatabaseResiliencePolicy
     }
 
     /// <summary>Repeats an operation after a transient error.</summary>
-    public static RetryStrategyOptions CreateRetryOptions(ElementumDbContextResilienceOptions options) => new()
+    public static RetryStrategyOptions CreateRetryOptions(DatabaseRetryOptions options) => new()
     {
         ShouldHandle = new PredicateBuilder().Handle<Exception>(IsTransientException),
         MaxRetryAttempts = options.MaxRetryCount,
@@ -41,6 +41,6 @@ public static class DatabaseResiliencePolicy
     };
 
     /// <summary>Builds a pipeline without DI, e.g. for tests.</summary>
-    public static ResiliencePipeline BuildRetryPipeline(ElementumDbContextResilienceOptions options) =>
+    public static ResiliencePipeline BuildRetryPipeline(DatabaseRetryOptions options) =>
         new ResiliencePipelineBuilder().AddRetry(CreateRetryOptions(options)).Build();
 }

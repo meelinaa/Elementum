@@ -62,7 +62,7 @@ public class ResilientRepositoryDecoratorTests
         mock.Setup(x => x.GetDailySummariesBySymbolAsync("XAU", "EUR", Day, Day.AddDays(1), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
 
-        var decorator = new ResilientElementumDbContext(
+        var decorator = new ResilientPriceHistoryRepository(
             new ResilientPriceHistoryReadRepository(mock.Object, _noopPipeline), Mock.Of<IPriceHistoryWriteRepository>());
 
         // Act
@@ -115,7 +115,7 @@ public class ResilientRepositoryDecoratorTests
         mock.Verify(x => x.PruneHourlyDataOlderThanAsync(threshold, It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // [R]IGHT-BICEP: Composite ResilientElementumDbContext forwards to segregated read and write decorators
+    // [R]IGHT-BICEP: Composite ResilientPriceHistoryRepository forwards to segregated read and write decorators
     [Fact]
     public async Task ResilientElementumDbContext_ComposedDelegation_OperatesCorrectly()
     {
@@ -128,7 +128,7 @@ public class ResilientRepositoryDecoratorTests
         writeMock.Setup(x => x.AggregateDailySummaryAsync(Day, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var composite = new ResilientElementumDbContext(readMock.Object, writeMock.Object);
+        var composite = new ResilientPriceHistoryRepository(readMock.Object, writeMock.Object);
 
         // Act
         var days = await composite.GetDaysWithTicksAsync();

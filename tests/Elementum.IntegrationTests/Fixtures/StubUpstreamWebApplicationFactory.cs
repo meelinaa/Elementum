@@ -46,7 +46,7 @@ public sealed class StubUpstreamWebApplicationFactory(
         {
             services.RemoveAll<IMetalsApiClient>();
             services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
-            services.AddHttpClient("GoldApi").ConfigurePrimaryHttpMessageHandler(() => new StubHandler(this));
+            services.AddHttpClient(MetalsApiClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler(this));
 
             // Same pipeline, only with short waits so the tests stay fast.
             services.ConfigureAll<HttpStandardResilienceOptions>(options =>

@@ -19,16 +19,16 @@ public sealed record EdelmetalleApiResponse
     public decimal GoldEur { get; init; }
 
     [JsonPropertyName("silber_usd")]
-    public decimal SilberUsd { get; init; }
+    public decimal SilverUsd { get; init; }
 
     [JsonPropertyName("silber_eur")]
-    public decimal SilberEur { get; init; }
+    public decimal SilverEur { get; init; }
 
     [JsonPropertyName("platin_usd")]
-    public decimal PlatinUsd { get; init; }
+    public decimal PlatinumUsd { get; init; }
 
     [JsonPropertyName("platin_eur")]
-    public decimal PlatinEur { get; init; }
+    public decimal PlatinumEur { get; init; }
 
     [JsonPropertyName("palladium_usd")]
     public decimal PalladiumUsd { get; init; }
@@ -55,10 +55,10 @@ public sealed record EdelmetalleApiResponse
     {
         (DomainConstants.Symbols.Gold, DomainConstants.Currencies.Usd) => GoldUsd,
         (DomainConstants.Symbols.Gold, DomainConstants.Currencies.Eur) => GoldEur,
-        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Usd) => SilberUsd,
-        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Eur) => SilberEur,
-        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Usd) => PlatinUsd,
-        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Eur) => PlatinEur,
+        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Usd) => SilverUsd,
+        (DomainConstants.Symbols.Silver, DomainConstants.Currencies.Eur) => SilverEur,
+        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Usd) => PlatinumUsd,
+        (DomainConstants.Symbols.Platinum, DomainConstants.Currencies.Eur) => PlatinumEur,
         (DomainConstants.Symbols.Palladium, DomainConstants.Currencies.Usd) => PalladiumUsd,
         (DomainConstants.Symbols.Palladium, DomainConstants.Currencies.Eur) => PalladiumEur,
         _ => throw new ArgumentException($"The quote has no price for '{symbol}' in '{currency}'.")

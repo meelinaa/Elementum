@@ -9,18 +9,18 @@ namespace Elementum.Infrastructure.Outbound.Data.Resilience;
 /// into the unified <see cref="IPriceHistoryRepository"/> port.
 /// Preserves Interface Segregation Principle (ISP) by delegating to segregated read and write decorators.
 /// </summary>
-public sealed class ResilientElementumDbContext : IPriceHistoryRepository
+public sealed class ResilientPriceHistoryRepository : IPriceHistoryRepository
 {
     private readonly IPriceHistoryReadRepository _readRepo;
     private readonly IPriceHistoryWriteRepository _writeRepo;
 
-    public ResilientElementumDbContext(IPriceHistoryRepository inner, ResiliencePipeline pipeline)
+    public ResilientPriceHistoryRepository(IPriceHistoryRepository inner, ResiliencePipeline pipeline)
         : this(new ResilientPriceHistoryReadRepository(inner, pipeline),
                new ResilientPriceHistoryWriteRepository(inner, pipeline))
     {
     }
 
-    public ResilientElementumDbContext(
+    public ResilientPriceHistoryRepository(
         IPriceHistoryReadRepository readRepo,
         IPriceHistoryWriteRepository writeRepo)
     {

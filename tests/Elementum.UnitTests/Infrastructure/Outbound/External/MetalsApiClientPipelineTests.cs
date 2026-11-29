@@ -5,6 +5,7 @@ using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Infrastructure;
+using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
@@ -83,17 +84,18 @@ public class MetalsApiClientPipelineTests
 
     // RIGHT-BI[C]EP: the real registration must set a limit for the whole call that does not cut off Polly's retries
     [Fact]
-    public async Task GoldApiClient_TimeoutIsLimitedAndLongerThanPollysTotalTimeout()
+    public async Task MetalsApiClient_TimeoutIsLimitedAndLongerThanPollysTotalTimeout()
     {
         // Arrange
         var services = new ServiceCollection();
         services.AddElementumInfrastructure("Server=127.0.0.1;Port=1;Database=x;User=x;Password=x;");
         await using var provider = services.BuildServiceProvider();
-        var pipeline = provider.GetRequiredService<IOptionsMonitor<HttpStandardResilienceOptions>>().Get("GoldApi-standard");
+        var pipeline = provider.GetRequiredService<IOptionsMonitor<HttpStandardResilienceOptions>>()
+            .Get($"{MetalsApiClient.HttpClientName}-standard");
         Assert.Equal(5, pipeline.CircuitBreaker.MinimumThroughput); // not the default (100), so these are our options
 
         // Act
-        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("GoldApi");
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(MetalsApiClient.HttpClientName);
 
         // Assert
         Assert.InRange(client.Timeout, pipeline.TotalRequestTimeout.Timeout + TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
@@ -110,7 +112,7 @@ public class MetalsApiClientPipelineTests
         services.Configure<MetalsApiOptions>(o => o.BaseUrl = "https://upstream.test/public.json");
         services.AddElementumInfrastructure("Server=127.0.0.1;Port=1;Database=x;User=x;Password=x;");
 
-        services.AddHttpClient("GoldApi")
+        services.AddHttpClient(MetalsApiClient.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => network)
             .ConfigureHttpClient(client => client.Timeout = clientTimeout ?? client.Timeout);
         services.ConfigureAll<HttpStandardResilienceOptions>(options =>

@@ -68,7 +68,7 @@ public class LayerDependencyTests
 
         Assert.True(
             leaks.Count == 0,
-            $"Ports and ResilientElementumDbContext must return materialized collections, not IQueryable: {string.Join(", ", leaks)}");
+            $"Ports and ResilientPriceHistoryRepository must return materialized collections, not IQueryable: {string.Join(", ", leaks)}");
     }
 
     [Fact]
