@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
@@ -34,6 +35,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddElementumDbContext(connectionString, configureResilience);
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
         services.AddSingleton<IDistributedLockProvider, EfCoreDistributedLockProvider>();
 
