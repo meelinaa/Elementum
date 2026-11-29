@@ -52,7 +52,7 @@
 |-----------|-------|-------------|
 | **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
 | **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, DTOs, mappers, and fail-fast options. |
-| **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2) and the live quotes (L1 only), EF Core distributed lock. |
+| **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2), the live prices, and the upstream quotes (L1 only), EF Core distributed lock. |
 | **Elementum.Api** | Presentation (Driving Adapter) | ASP.NET Core REST API exposing live prices, trading indicators, and historical data with IP-based Rate Limiting. |
 | **Elementum.Worker** | Presentation (Driving Adapter) | Background daemon for periodic price ingestion, candle consolidation, retention cleanup, and `System.Diagnostics.Metrics` instrumentation (`IngestionMetrics`). |
 | **Elementum.Cli** | Presentation (Driving Adapter) | Interactive console TUI client for the API: live dashboard, trading indicators, and price history charts. |
@@ -103,7 +103,8 @@ flowchart TB
 
     subgraph Infrastructure["Infrastructure"]
         HIST_CACHE["CachedGetPriceHistoryUseCase<br/>[HybridCache: L1 Memory + optional L2 Redis]"]
-        LIVE_CACHE["CachedLiveQuotesProvider<br/>[HybridCache: L1 Memory only]"]
+        LIVE_CACHE["CachedLivePricesUseCase<br/>[HybridCache: L1 Memory only, 30 s]"]
+        QUOTE_CACHE["CachedLiveQuotesProvider<br/>[HybridCache: L1 Memory only, 5 min]"]
         REPO_READ["ResilientPriceHistoryReadRepository<br/>[Polly v8 Pipeline, AsNoTracking]"]
         REPO_WRITE["ResilientPriceHistoryWriteRepository<br/>[Polly v8, Optimistic Concurrency]"]
         API_CLIENT["MetalsApiClient<br/>[Polly Standard Resilience]"]
@@ -120,7 +121,8 @@ flowchart TB
     BROWSER -->|HTTP GET /api/v1| API
     WORKER -->|Periodic Trigger| UC_INGEST
 
-    API --> UC_LIVE
+    API -->|Live prices| LIVE_CACHE
+    LIVE_CACHE -->|Cache miss| UC_LIVE
     API -->|History| HIST_CACHE
     HIST_CACHE -->|Cache miss| UC_HIST
     UC_LIVE --> APP_PORTS
@@ -133,7 +135,7 @@ flowchart TB
     Infrastructure -.->|Implements| DOMAIN_PORTS
 
     HIST_CACHE -.-> REDIS
-    LIVE_CACHE -->|Cache miss| API_CLIENT
+    QUOTE_CACHE -->|Cache miss| API_CLIENT
     REPO_READ --> MYSQL
     REPO_WRITE --> MYSQL
     LOCK_PROV --> MYSQL
@@ -147,7 +149,8 @@ flowchart TB
 - **Reproducible Daily Candles:** Every save recalculates the affected daily candles from all ticks of the day, in the same transaction. The result does not depend on the order, the time, or the number of runs. Each quote belongs to the UTC day of its own timestamp, so a quote that arrives after midnight still becomes the close of the previous day.
 - **Safe Parallel Writes:** If another process changes the same candle in the meantime, the save is repeated with the current data (optimistic concurrency). Tests with real MySQL let another process write before every single step and break the connection before and after the commit. The Worker renews its distributed lock during a run and stops the run if the lock is lost.
 - **Cache Stampede Protection:** Parallel requests for the same uncached data share one database query or one upstream call. It also completes if the client that started it disconnects. Redis is optional: if it is down, requests continue without it instead of waiting.
-- **Testable Time:** The API and Worker use the clock only through `TimeProvider`; an architecture test checks this. Midnight, retries, and expiring locks are tested with a fake clock, without real waiting times.
+- **Efficient Polling:** Live prices are calculated at most every 30 seconds, no matter how many clients ask for them. Cached answers are immutable, so all requests share one instance. ETags are calculated from the content: clients that already have the current data get an empty `304` response, and every change results in a new ETag.
+- **Testable Time:** All projects use the clock only through `TimeProvider`; an architecture test checks this. Midnight, retries, and expiring locks are tested with a fake clock, without real waiting times.
 - **Public read API (no auth, by design):** All HTTP endpoints are GET-only market quotes (Gold, Silver, Platinum, Palladium) sourced from a public upstream (`api.edelmetalle.de`). There are no accounts, personal data, or writes to authorize. Rate limiting is the abuse control.
 - **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS terminates at Caddy (`docker compose --profile edge`); the API stays HTTP internally and trusts forwarded headers only from loopback and `TRUSTED_PROXY_NETWORK` (see the [Docker README](docker/README.md)).
 

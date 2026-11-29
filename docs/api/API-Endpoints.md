@@ -51,12 +51,8 @@ Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (p
 
 Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, Platinum, Palladium) in USD and EUR.
 
-- **HTTP Caching & Headers:**
-  - `Cache-Control: public, max-age=30, stale-while-revalidate=60`
-  - `ETag: W/"<snapshot_unix_timestamp>"`
-- **Response:**
-  - `200 OK` → `LiveMarketOverviewDto`
-  - `304 Not Modified` → Returned when request header `If-None-Match` matches current ETag (empty body, zero bandwidth).
+- **HTTP Caching:** `Cache-Control: public, max-age=30, stale-while-revalidate=60` and `ETag` (see [Conditional Requests](#conditional-requests-etag)). The API calculates the prices at most every 30 seconds.
+- **Response:** `200 OK` → `LiveMarketOverviewDto`
 
 **Payload Schema (`200 OK`):**
 ```json
@@ -96,6 +92,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 
 - **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`, `XPT`, `XPD`)
 - **Query Parameter:** `currency` (optional: `EUR` [default] or `USD`; other values return `400 ValidationProblemDetails`)
+- **HTTP Caching:** same as for the live prices
 - **Response:** `200 OK` → `TradingPriceDto`
 
 **Payload Schema:**
@@ -200,7 +197,7 @@ Returns the **daily candles** of a metal, e.g. for charts. Unlike the ticks, can
 - **Query Parameters:**
   - `currency` (optional: `EUR` [default] or `USD`; other values return `400`)
   - `from` / `to` (optional, ISO `yyyy-MM-dd`). The same rules as for the ticks apply, and the range can be at most 366 days long.
-- **HTTP Caching:** `Cache-Control: public, max-age=60`
+- **HTTP Caching:** `Cache-Control: public, max-age=60` and `ETag` (see [Conditional Requests](#conditional-requests-etag))
 - **Response:** `200 OK` → `DailyCandlesDto`
 
 **Example:** `GET /api/v1/history/XAU/daily?currency=EUR&from=2026-08-17&to=2026-08-18`
@@ -220,6 +217,14 @@ Returns the **daily candles** of a metal, e.g. for charts. Unlike the ticks, can
 ```
 
 Each candle covers one UTC day, and the list is sorted by date. Days without data are missing. The candle of the current day changes with every import, and its `close` is the latest saved price.
+
+---
+
+## Conditional Requests (ETag)
+
+The live prices, the trading analysis, and the daily candles have an `ETag` header, for example `W/"0f3a…"`. It is calculated from the content, so every change results in a new value.
+
+Clients can send it back in the `If-None-Match` header of their next request. If nothing has changed, the response is `304 Not Modified` without a body.
 
 ---
 
