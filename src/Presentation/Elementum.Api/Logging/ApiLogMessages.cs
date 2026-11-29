@@ -15,7 +15,7 @@ public static partial class ApiLogMessages
 
     [LoggerMessage(
         EventId = 5003,
-        Level = LogLevel.Error,
-        Message = "Unhandled exception during HTTP request {Method} {Path}.")]
-    public static partial void UnhandledExceptionOccurred(ILogger logger, string method, string path, Exception ex);
+        Message = "HTTP request {Method} {Path} failed with status {StatusCode}.")]
+    public static partial void RequestFailed(
+        ILogger logger, LogLevel level, string method, string path, int statusCode, Exception ex);
 }

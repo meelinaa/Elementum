@@ -1,15 +1,16 @@
 using Elementum.Api.Exceptions;
 using Elementum.Application.Exceptions;
-using Microsoft.AspNetCore.Diagnostics;
+using Elementum.Domain.Exceptions;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Elementum.UnitTests.Api.Exceptions;
 
 public class GlobalExceptionHandlerTests
 {
+    private readonly FakeLogger<GlobalExceptionHandler> _logger = new();
     private ProblemDetailsContext? _capturedContext;
 
     // [R]IGHT-BICEP: handler must write mapped status, title, type, and request instance into ProblemDetails
@@ -48,6 +49,54 @@ public class GlobalExceptionHandlerTests
 
         // Assert
         Assert.Null(_capturedContext!.ProblemDetails.Detail);
+    }
+
+    // RIGHT-[B]ICEP: messages of domain errors are written for the caller, so production sends them too
+    [Fact]
+    public async Task TryHandleAsync_WhenDomainErrorInProduction_IncludesItsMessage()
+    {
+        // Arrange
+        var handler = CreateHandler(environmentName: Environments.Production);
+        var context = CreateHttpContext("GET", "/api/v1/history/ABC");
+
+        // Act
+        await handler.TryHandleAsync(context, UnknownMetalException.ForSymbol("ABC"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
+        Assert.Equal(
+            "There is no metal with the symbol 'ABC'. Supported symbols: XAU, XAG, XPT, XPD.",
+            _capturedContext!.ProblemDetails.Detail);
+    }
+
+    // [R]IGHT-BICEP: only server errors are logged as errors, so client mistakes do not trigger alerts
+    [Fact]
+    public async Task TryHandleAsync_LogLevelDependsOnStatus()
+    {
+        (Exception Exception, int Status, LogLevel Level)[] cases =
+        [
+            (new InvalidOperationException(), 500, LogLevel.Error),
+            (ExternalApiException.EmptyLiveQuoteResponse(), 502, LogLevel.Error),
+            (new TimeoutException(), 504, LogLevel.Error),
+            (new ArgumentException(), 400, LogLevel.Information),
+            (UnknownMetalException.ForSymbol("ABC"), 404, LogLevel.Information),
+            (UnsupportedCurrencyException.ForCode("GBP"), 422, LogLevel.Information),
+            (new OperationCanceledException(), 499, LogLevel.Debug)
+        ];
+
+        foreach (var (exception, status, level) in cases)
+        {
+            // Arrange
+            var handler = CreateHandler(environmentName: Environments.Production);
+
+            // Act
+            await handler.TryHandleAsync(CreateHttpContext("GET", "/api/v1/prices/live"), exception, CancellationToken.None);
+
+            // Assert
+            var entry = _logger.LatestRecord;
+            Assert.Equal((level, exception), (entry.Level, entry.Exception));
+            Assert.Equal($"HTTP request GET /api/v1/prices/live failed with status {status}.", entry.Message);
+        }
     }
 
     // RIGHT-[B]ICEP: development responses include exception message as detail for diagnostics
@@ -108,10 +157,7 @@ public class GlobalExceptionHandlerTests
         var environment = new MockHostingEnvironment { EnvironmentName = environmentName };
         var problemDetailsService = new CapturingProblemDetailsService(ctx => _capturedContext = ctx);
 
-        return new GlobalExceptionHandler(
-            problemDetailsService,
-            environment,
-            NullLogger<GlobalExceptionHandler>.Instance);
+        return new GlobalExceptionHandler(problemDetailsService, environment, _logger);
     }
 
     private static DefaultHttpContext CreateHttpContext(string method, string path)
