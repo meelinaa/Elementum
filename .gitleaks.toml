@@ -1,0 +1,22 @@
+# Rules for the secret scan in CI (gitleaks).
+
+[extend]
+# Keep all default rules.
+useDefault = true
+
+# The default rules do not know this key format.
+[[rules]]
+id = "goldapi-key"
+description = "GoldAPI access token"
+regex = '''goldapi-[a-z0-9]{10,}-io'''
+keywords = ["goldapi-"]
+
+# appsettings.json is committed, so it must never contain a real password.
+# Placeholders such as <MYSQL_PASSWORD> are allowed.
+[[rules]]
+id = "appsettings-password"
+description = "Password in an appsettings file"
+regex = '''(?i)(?:password|pwd)\s*=\s*([^;"<\s]+)'''
+secretGroup = 1
+path = '''appsettings[^/]*\.json(\.example)?$'''
+keywords = ["password", "pwd"]
