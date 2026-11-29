@@ -90,6 +90,31 @@ public class ValidationFilterTests
         Assert.Equal("The Symbol field is required.", problem.Errors["Symbol"][0]);
     }
 
+    // RIGHT-BIC[E]P: a value that could not be converted is an error, not a reason to use the default value silently
+    [Theory]
+    [InlineData("The value 'abc' is not valid for Skip.", "The value 'abc' is not valid for Skip.")]
+    [InlineData("", "The value is invalid.")]
+    public async Task OnActionExecutionAsync_WhenModelBindingFailed_ReturnsBadRequestProblemDetails(
+        string error, string expectedMessage)
+    {
+        // Arrange
+        var filter = new ValidationFilter(Mock.Of<IServiceProvider>());
+        var context = CreateActionExecutingContext(new Dictionary<string, object?>());
+        context.ModelState.SetModelValue("Skip", "abc", "abc");
+        context.ModelState.AddModelError("Skip", error);
+        context.ModelState.SetModelValue("Take", "10", "10"); // Valid, so it must not be listed
+
+        // Act
+        await filter.OnActionExecutionAsync(context, () => throw new InvalidOperationException("Must not be called."));
+
+        // Assert
+        var badRequest = Assert.IsType<BadRequestObjectResult>(context.Result);
+        var problem = Assert.IsType<ValidationProblemDetails>(badRequest.Value);
+        Assert.Equal((StatusCodes.Status400BadRequest, "/api/v1/test"), (problem.Status, problem.Instance));
+        var (field, messages) = Assert.Single(problem.Errors);
+        Assert.Equal(("Skip", expectedMessage), (field, Assert.Single(messages)));
+    }
+
     // RIGHT-[B]ICEP: null arguments are skipped gracefully without throwing NullReferenceException
     [Fact]
     public async Task OnActionExecutionAsync_WhenArgumentIsNull_InvokesNextWithoutError()

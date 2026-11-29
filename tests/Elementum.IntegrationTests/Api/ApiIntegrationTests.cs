@@ -209,6 +209,30 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Contains("skip=0", page2.PrevPageUrl);
     }
 
+    // RIGHT-BIC[E]P: invalid values are rejected. Before, they were ignored or caused an unhandled exception
+    [Theory]
+    [InlineData("skip=abc", "Skip")]
+    [InlineData("skip=-1", "Skip")]
+    [InlineData("skip=99999999999", "Skip")]
+    [InlineData("take=abc", "Take")]
+    [InlineData("take=0", "Take")]
+    [InlineData("take=1.5", "Take")]
+    [InlineData("from=31.12.2025", "From")]
+    [InlineData("from=1999-12-31", "From")]
+    [InlineData("to=0001-01-15", "To")]
+    [InlineData("to=9999-12-31", "To")]
+    public async Task GetPriceHistory_WhenValueIsInvalid_Returns400ForIt(string query, string expectedField)
+    {
+        // Act
+        var response = await _client.GetAsync($"/api/v1/history/XAU?{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal([expectedField], problem?.Errors.Keys);
+        Assert.Equal("/api/v1/history/XAU", problem?.Instance);
+    }
+
     // [R]IGHT-BICEP: Scalar API documentation endpoint returns HTML UI
     [Fact]
     public async Task ScalarApiDocs_WhenDevelopment_ReturnsHtmlPage()

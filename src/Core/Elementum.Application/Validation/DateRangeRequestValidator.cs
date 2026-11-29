@@ -1,4 +1,3 @@
-using System.Globalization;
 using Elementum.Application.Requests;
 using FluentValidation;
 
@@ -35,6 +34,16 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
             .WithMessage("From cannot be after To.")
             .When(x => BeValidIsoDate(x.From) && BeValidIsoDate(x.To));
 
+        RuleFor(x => x.From)
+            .Must(NotBeTooOld!)
+            .WithMessage($"From cannot be before {HistoryQueryLimits.MinDate:yyyy-MM-dd}.")
+            .When(x => BeValidIsoDate(x.From));
+
+        RuleFor(x => x.To)
+            .Must(NotBeTooOld!)
+            .WithMessage($"To cannot be before {HistoryQueryLimits.MinDate:yyyy-MM-dd}.")
+            .When(x => BeValidIsoDate(x.To));
+
         RuleFor(x => x.To)
             .Must(NotBeInTheFuture!)
             .WithMessage("To cannot be in the future.")
@@ -46,43 +55,14 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
             .When(x => BeValidIsoDate(x.From) && string.IsNullOrWhiteSpace(x.To));
     }
 
-    private static bool BeValidIsoDate(string? dateStr)
-    {
-        if (string.IsNullOrWhiteSpace(dateStr))
-            return false;
+    private static bool BeValidIsoDate(string? value) => HistoryQueryLimits.TryParseDate(value) is not null;
 
-        return DateOnly.TryParseExact(
-            dateStr.Trim(),
-            HistoryQueryLimits.DateFormat,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out _);
-    }
+    private static bool HaveValidChronologicalRange(DateRangeRequest request) =>
+        HistoryQueryLimits.TryParseDate(request.From) <= HistoryQueryLimits.TryParseDate(request.To);
 
-    private static bool HaveValidChronologicalRange(DateRangeRequest req)
-    {
-        if (DateOnly.TryParseExact(req.From!.Trim(), HistoryQueryLimits.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) &&
-            DateOnly.TryParseExact(req.To!.Trim(), HistoryQueryLimits.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
-        {
-            return start <= end;
-        }
+    private static bool NotBeTooOld(string value) =>
+        HistoryQueryLimits.TryParseDate(value) >= HistoryQueryLimits.MinDate;
 
-        return false;
-    }
-
-    private bool NotBeInTheFuture(string dateStr)
-    {
-        if (DateOnly.TryParseExact(
-                dateStr.Trim(),
-                HistoryQueryLimits.DateFormat,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out var date))
-        {
-            var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
-            return date <= today;
-        }
-
-        return false;
-    }
+    private bool NotBeInTheFuture(string value) =>
+        HistoryQueryLimits.TryParseDate(value) <= DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
 }

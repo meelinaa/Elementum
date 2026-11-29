@@ -90,4 +90,22 @@ public class DateRangeRequestValidatorTests
         Assert.Equal(expectedValid, result.IsValid);
         Assert.All(result.Errors, error => Assert.Contains("future", error.ErrorMessage));
     }
+
+    // RIGHT-[B]ICEP: 2000-01-01 is the first valid day. Before, dates near year 1 caused an unhandled exception
+    [Theory]
+    [InlineData("2000-01-01", "2000-01-01", true)]
+    [InlineData(null, "2000-01-01", true)]
+    [InlineData("1999-12-31", "2000-01-01", false)]
+    [InlineData("1999-12-31", null, false)]
+    [InlineData(null, "1999-12-31", false)]
+    [InlineData(null, "0001-01-15", false)]
+    public void Validate_WhenDateIsTooOld_FailsValidation(string? from, string? to, bool expectedValid)
+    {
+        // Act
+        var result = _validator.Validate(new DateRangeRequest(from, to));
+
+        // Assert
+        Assert.Equal(expectedValid, result.IsValid);
+        Assert.All(result.Errors, error => Assert.EndsWith("cannot be before 2000-01-01.", error.ErrorMessage));
+    }
 }
