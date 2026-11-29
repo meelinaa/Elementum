@@ -73,7 +73,7 @@ public static class ApiServiceCollectionExtensions
             options.AddOperationTransformer<ErrorResponsesOperationTransformer>();
         });
 
-        // RFC 7807 ProblemDetails for validation errors and exception handler integration.
+        // RFC 9457 ProblemDetails for validation errors and exception handler integration.
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 

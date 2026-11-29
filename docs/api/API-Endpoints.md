@@ -148,7 +148,7 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
       "metalId": 1,
       "currency": "USD",
       "symbol": "XAUUSD",
-      "referenceTimestamp": "1723900000",
+      "referenceTimestamp": 1723900000,
       "entryDate": "2026-08-18",
       "price": 2500.50,
       "chp": 0.62,
@@ -160,20 +160,24 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
     }
   ],
   "skip": 0,
-  "take": 500,
-  "totalCount": 1,
-  "hasMore": false,
+  "take": 1,
+  "totalCount": 3,
+  "hasMore": true,
   "from": "2026-07-22",
-  "to": "2026-08-21"
+  "to": "2026-08-21",
+  "nextPageUrl": "/api/v1/history/XAU?from=2026-07-22&to=2026-08-21&skip=1&take=1&currency=USD",
+  "prevPageUrl": null
 }
 ```
+
+`nextPageUrl` is `null` on the last page and `prevPageUrl` on the first. The example shows `?currency=USD&take=1`.
 
 ---
 
 ## Rate Limiting & Error Responses
 
 ### HTTP 429 Too Many Requests
-If a client IP exceeds the configured request limit (e.g. >100 req / min), the API immediately responds with status `429` and an RFC 7807 `ProblemDetails` document:
+If a client IP exceeds the configured request limit (e.g. >100 req / min), the API immediately responds with status `429` and a `ProblemDetails` document (RFC 9457, formerly RFC 7807). Health probes are not limited.
 
 ```json
 {
@@ -188,12 +192,32 @@ If a client IP exceeds the configured request limit (e.g. >100 req / min), the A
 ### HTTP 400 Validation Error
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.5.1",
   "title": "One or more validation errors occurred.",
   "status": 400,
+  "instance": "/api/v1/history/XAU",
   "errors": {
-    "symbol": ["The Symbol field is required."]
+    "Currency": ["Currency must be USD or EUR."]
   }
+}
+```
+
+### HTTP 502, 503, and 504 Upstream Errors
+These affect live prices and trading, which need current data from the metals API:
+
+| Status | Title | Meaning |
+|--------|-------|---------|
+| `502` | `Upstream service error` | The metals API failed or sent an empty, invalid, or implausible response. |
+| `503` | `Service unavailable` | The circuit breaker is open after several failures in a row (`Retry-After: 5`). |
+| `504` | `Gateway timeout` | The metals API did not answer in time, or the request took too long (`Retry-After: 5`). The request limit also applies to the price history. |
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.6.3",
+  "title": "Upstream service error",
+  "status": 502,
+  "instance": "GET /api/v1/prices/live",
+  "traceId": "00-62192b2cd0e8c6c80cc919a471b9e876-477e12c27fc20233-00"
 }
 ```
 

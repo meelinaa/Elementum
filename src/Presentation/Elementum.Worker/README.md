@@ -22,26 +22,21 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 
 ---
 
-## Configuration (`appsettings.Development.json`)
+## Configuration
 
-Copy `appsettings.Development.json.example` to `appsettings.Development.json` (gitignored, like `.env`). Examples use placeholders only — never commit real passwords:
+`appsettings.json` is committed and contains all settings without secrets: logging, upstream URL, and schedule (`WorkerSchedule`). Only the database connection is missing. Copy `appsettings.Development.json.example` to `appsettings.Development.json` (not committed) and set the user and password:
 
 ```json
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Server=localhost;Port=3307;Database=Elementum-Database;User=<MYSQL_USER>;Password=<MYSQL_PASSWORD>;"
-  },
-  "WorkerSchedule": {
-    "IngestionIntervalMinutes": 60,
-    "DailyRollupHour": 22,
-    "RetentionDays": 7
-  },
-  "MetalsApi": {
-    "BaseUrl": "https://api.edelmetalle.de/public.json",
-    "Currency": "USD"
+    "DefaultConnection": "Server=127.0.0.1;Port=3307;Database=Elementum-Database;User=<MYSQL_USER>;Password=<MYSQL_PASSWORD>;"
   }
 }
 ```
+
+Environment variables override these files, for example `ConnectionStrings__DefaultConnection` or `WorkerSchedule__IngestionIntervalMinutes`.
+
+If the Worker cannot start, it writes the reason to the console, even if no logging is configured.
 
 ---
 
@@ -58,12 +53,13 @@ dotnet run --project src/Presentation/Elementum.Worker
    ```powershell
    dotnet publish src/Presentation/Elementum.Worker/Elementum.Worker.csproj -c Release -o bin/publish
    ```
-2. **Register Windows Service (as Administrator):**
+2. **Set the database connection:** Create `appsettings.Production.json` in the publish folder with the `ConnectionStrings` section shown above. A service runs in the Production environment, so it does not read `appsettings.Development.json`.
+3. **Register Windows Service (as Administrator):**
    ```cmd
    sc.exe create "Elementum.Worker" binpath= "C:\path\to\publish\Elementum.Worker.exe" start= auto
    sc.exe description "Elementum.Worker" "Fetches periodic metal prices into Elementum database."
    ```
-3. **Start Service:**
+4. **Start Service:**
    ```cmd
    sc.exe start "Elementum.Worker"
    ```

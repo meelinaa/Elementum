@@ -1,13 +1,13 @@
 # Elementum CLI
 
-Interactive Terminal User Interface (TUI) for **Elementum**. Provides real-time dashboard monitoring, technical trading indicators, metal catalog browsing, and historical sparklines by querying the **Elementum.Api** REST endpoints.
+Interactive Terminal User Interface (TUI) for **Elementum**. Shows live prices, trading indicators, and price history by querying the **Elementum.Api** REST endpoints.
 
 ---
 
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- Running **Elementum.Api** instance (e.g. `http://localhost:5000` or Docker container)
+- A running **Elementum.Api** on port 5093, started with `dotnet run`, `start-all`, or Docker Compose (see the [root README](../../../README.md#getting-started))
 
 ---
 
@@ -23,13 +23,16 @@ dotnet run --project src/Presentation/Elementum.Cli
 
 ## Configuration
 
+No configuration is needed if the API runs on this computer on port 5093.
+
 | Source | Description |
 |--------|-------------|
-| `appsettings.json` | `ApiBaseUrl` (e.g. `http://localhost:5000/api/v1/`) |
-| Environment Variable | `ELEMENTUM_API_BASEURL` overrides `ApiBaseUrl` |
+| `appsettings.json` | `ApiBaseUrl`, default `http://127.0.0.1:5093/api/v1/` |
+| `ELEMENTUM_API_BASEURL` | Environment variable that overrides `ApiBaseUrl` |
 
-> [!NOTE]
-> The CLI uses **fail-fast configuration resolution** (`CliConfig.ResolveApiBaseUrl`). If neither `appsettings.json` nor the environment variable provides a valid base URL, the CLI throws an `InvalidOperationException` on startup.
+The default uses `127.0.0.1` because Docker Compose publishes the API only on this address. On Windows, every new connection via `localhost` would take about 2 seconds.
+
+If the URL is missing or is not an `http(s)` URL, the CLI shows a short message (`CliConfigurationException`) and exits with code 1.
 
 ---
 
@@ -37,11 +40,11 @@ dotnet run --project src/Presentation/Elementum.Cli
 
 | Menu Item | Description |
 |-----------|-------------|
-| **Dashboard** | Real-time market overview with prices in USD and EUR, % changes, and intraday highs/lows. |
-| **Trading** | Technical analysis view with OHLC, bid/ask spreads, volatility %, and Bullish/Bearish indicators. |
-| **History** | Historical price ticks and trend sparklines. |
-| **Info** | External API policies and data disclaimers. |
-| **Exit** | Terminate the application. |
+| **Dashboard** | Current prices in USD and EUR and the change in percent for all four metals. |
+| **Trading** | Open, high, low, previous close, change, daily range in percent, and a bullish/bearish status for one metal. |
+| **History** | Sparkline and price bars for one metal: daily, weekly, monthly, or yearly. The Worker keeps price ticks for 7 days by default, so the longer views only show these days. |
+| **Info** | Short description of the project and the supported metals. |
+| **Exit** | Closes the application. |
 
 ---
 
@@ -49,10 +52,12 @@ dotnet run --project src/Presentation/Elementum.Cli
 
 | Key | Action |
 |-----|--------|
-| `↑` / `↓` | Move selection in menu or lists |
-| `Enter` / `→` | Open selected view |
-| `Esc` / `←` | Return to previous menu / Exit |
-| `R` | Reload current view (re-fetches from API) |
+| `↑` / `↓` | Move the selection in the main menu |
+| `Enter` / `→` | Open the selected view |
+| `1`–`4` | Select a metal (Trading, History) or a period (History) |
+| `C` | Switch the currency between EUR and USD in a view |
+| `R` | Reload the current view from the API |
+| `Esc` / `←` | Go back. `Esc` in the main menu closes the CLI. |
 
 ---
 

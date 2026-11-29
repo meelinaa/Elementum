@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Elementum.Api.Exceptions;
 
 /// <summary>
-/// HTTP status and RFC 7807 metadata derived from an unhandled exception.
+/// HTTP status and RFC 9457 metadata derived from an unhandled exception.
 /// </summary>
 public sealed record ExceptionMappingResult(
     int StatusCode,
