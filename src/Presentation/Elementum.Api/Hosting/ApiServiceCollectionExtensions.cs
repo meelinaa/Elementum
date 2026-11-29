@@ -16,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
 
 namespace Elementum.Api.Hosting;
 
@@ -70,6 +71,17 @@ public static class ApiServiceCollectionExtensions
         });
         services.AddOpenApi(options =>
         {
+            options.AddDocumentTransformer((document, _, _) =>
+            {
+                document.Info = new OpenApiInfo
+                {
+                    Title = "Elementum Precious Metals API",
+                    Version = "v1",
+                    Description = "Live prices, trading indicators and price history for gold, silver, platinum and "
+                        + "palladium in EUR and USD. Public and read-only, with a rate limit per IP address."
+                };
+                return Task.CompletedTask;
+            });
             options.AddOperationTransformer<ErrorResponsesOperationTransformer>();
         });
 
