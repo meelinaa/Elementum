@@ -4,6 +4,7 @@ using Elementum.Api.Options;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,25 @@ public class ApiServiceCollectionExtensionsTests
         // Assert
         Assert.Contains(services, d => d.ServiceType == typeof(IConfigureOptions<MetalsApiOptions>));
         Assert.Contains(services, d => d.ServiceType == typeof(IConfigureOptions<RateLimitingOptions>));
+    }
+
+    // RIGHT-[B]ICEP: without configured origins, no other website may read the responses
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://app.example.com")]
+    public void AddElementumApiServices_AllowsOnlyConfiguredOrigins(string? allowedOrigin)
+    {
+        // Arrange
+        (string, string?)[] settings = allowedOrigin is null ? [] : [("Cors:AllowedOrigins:0", allowedOrigin)];
+
+        // Act
+        var cors = RegisterApiServices(settings).BuildServiceProvider().GetRequiredService<IOptions<CorsOptions>>().Value;
+
+        // Assert
+        var policy = cors.GetPolicy("FrontendPolicy");
+        Assert.NotNull(policy);
+        Assert.False(policy.AllowAnyOrigin);
+        Assert.Equal(allowedOrigin is null ? [] : [allowedOrigin], policy.Origins);
     }
 
     // RIGHT-[B]ICEP: by default only loopback may set X-Forwarded-For. Compose passes an empty value if nothing is configured.

@@ -32,6 +32,38 @@ public class RateLimitingOptionsTests
         Assert.Empty(errors);
     }
 
+    // RIGHT-BIC[E]P: there are no hidden default values, so every missing setting is reported
+    [Fact]
+    public void RateLimitingOptions_WhenNothingIsConfigured_ReportsEverySetting()
+    {
+        // Act
+        var errors = ValidateModel(new RateLimitingOptions());
+
+        // Assert
+        Assert.Equal(
+            [
+                nameof(RateLimitingOptions.PermitLimit),
+                nameof(RateLimitingOptions.QueueLimit),
+                nameof(RateLimitingOptions.WindowSeconds)
+            ],
+            errors.SelectMany(error => error.MemberNames).Order());
+    }
+
+    // RIGHT-[B]ICEP: 0 (no queue) is a valid queue limit, negative or extreme ones are not
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1000, true)]
+    [InlineData(-1, false)]
+    [InlineData(1001, false)]
+    public void RateLimitingOptions_ValidatesQueueLimit(int queueLimit, bool expectedValid)
+    {
+        // Act
+        var errors = ValidateModel(new RateLimitingOptions { PermitLimit = 100, WindowSeconds = 60, QueueLimit = queueLimit });
+
+        // Assert
+        Assert.Equal(expectedValid, errors.Count == 0);
+    }
+
     // RIGHT-[B]ICEP: Verifies that non-positive or extreme permit limits fail validation
     [Theory]
     [InlineData(0)]

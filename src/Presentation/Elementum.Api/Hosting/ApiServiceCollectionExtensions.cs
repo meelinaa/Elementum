@@ -105,8 +105,7 @@ public static class ApiServiceCollectionExtensions
                 // UseForwardedHeaders already replaced this with X-Forwarded-For if a trusted proxy sent the request.
                 var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-                var rateLimitOptions = httpContext.RequestServices.GetService<IOptions<RateLimitingOptions>>()?.Value
-                    ?? new RateLimitingOptions();
+                var rateLimitOptions = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 
                 return RateLimitPartition.GetFixedWindowLimiter(
                     partitionKey: clientIp,
@@ -115,15 +114,14 @@ public static class ApiServiceCollectionExtensions
                         PermitLimit = rateLimitOptions.PermitLimit,
                         Window = TimeSpan.FromSeconds(rateLimitOptions.WindowSeconds),
                         QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = rateLimitOptions.QueueLimit
+                        QueueLimit = rateLimitOptions.QueueLimit!.Value // Checked at startup
                     });
             });
         });
 
         // CORS: Development uses AllowAnyOrigin in the pipeline; Production uses this named policy.
-        var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
-        if (allowedOrigins is not { Length: > 0 })
-            allowedOrigins = ["http://localhost:3000"];
+        // Without configured origins, browsers do not let any other website read the responses.
+        var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
         services.AddCors(options =>
         {
