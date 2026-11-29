@@ -37,6 +37,7 @@ public class ExceptionMappingIntegrationTests : IClassFixture<CustomWebApplicati
     [InlineData("/api/v1/prices/trading/NONEXISTENT")]
     [InlineData("/api/v1/prices/live/trading/NONEXISTENT")]
     [InlineData("/api/v1/history/NONEXISTENT")]
+    [InlineData("/api/v1/history/NONEXISTENT/daily")]
     public async Task AnyEndpoint_WhenMetalIsUnknown_Returns404ProblemDetails(string path)
     {
         // Act

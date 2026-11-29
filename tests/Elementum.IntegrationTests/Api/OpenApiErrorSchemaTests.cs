@@ -32,7 +32,8 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         [
             "/api/v1/prices/trading/{symbol}",
             "/api/v1/prices/live/trading/{symbol}",
-            "/api/v1/history/{symbol}"
+            "/api/v1/history/{symbol}",
+            "/api/v1/history/{symbol}/daily"
         ];
         Assert.Equal(pathsWithSymbol.Append("/api/v1/prices/live").Order(), paths.EnumerateObject().Select(p => p.Name).Order());
         Assert.All(pathsWithSymbol, path =>

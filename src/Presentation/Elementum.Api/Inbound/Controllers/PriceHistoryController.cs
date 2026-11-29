@@ -69,4 +69,25 @@ public class PriceHistoryController : ControllerBase
             currency = query.NormalizedCurrency
         });
     }
+
+    /// <summary>
+    /// GET /api/v1/history/{symbol}/daily?from=&amp;to=&amp;currency= —
+    /// Returns the daily candles (open, high, low, close per UTC day) of a precious metal, e.g. for charts.
+    /// Unlike the ticks, which are deleted after a few days, candles are kept permanently.
+    /// </summary>
+    /// <param name="symbolRequest">Precious metal symbol (e.g. XAU, XAG, XPT, XPD).</param>
+    /// <param name="query">Currency (EUR if omitted) and date range (last 30 days if omitted, at most 366 days).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    [HttpGet("{symbol}/daily")]
+    public async Task<ActionResult<DailyCandlesDto>> GetDailyCandles(
+        [FromRoute] SymbolRequest symbolRequest,
+        [FromQuery] DailyCandlesQueryRequest query,
+        CancellationToken cancellationToken)
+    {
+        var candles = await _priceHistoryUseCase.GetDailyCandlesAsync(
+            symbolRequest.Symbol, query.Currency, query.From, query.To, cancellationToken);
+
+        Response.Headers.CacheControl = CacheControl;
+        return Ok(candles);
+    }
 }

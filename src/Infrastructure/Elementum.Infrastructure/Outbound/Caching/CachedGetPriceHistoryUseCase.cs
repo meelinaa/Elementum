@@ -33,24 +33,38 @@ public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
     }
 
     /// <inheritdoc />
-    public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
+    public ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
         string? from = null,
         string? to = null,
         int skip = 0,
         int? take = null,
-        CancellationToken ct = default)
-    {
-        var normalized = (symbol ?? string.Empty).Trim().ToUpperInvariant();
-        var cur = (currency ?? string.Empty).Trim().ToUpperInvariant();
-        var fromKey = (from ?? string.Empty).Trim();
-        var toKey = (to ?? string.Empty).Trim();
-        var effectiveSkip = skip < 0 ? 0 : skip;
-        var effectiveTake = take ?? 0;
-        var cacheKey = $"prices:symbol:{normalized}:{cur}:{fromKey}:{toKey}:{effectiveSkip}:{effectiveTake}";
+        CancellationToken ct = default) =>
+        GetOrQueryAsync(
+            $"history:{Normalize(symbol)}:{Normalize(currency)}:{from?.Trim()}:{to?.Trim()}:{skip}:{take}",
+            (inner, token) => inner.GetBySymbolAsync(symbol, currency, from, to, skip, take, token),
+            ct);
 
-        return await _cache.GetOrCreateAsync(
+    /// <inheritdoc />
+    public ValueTask<DailyCandlesDto> GetDailyCandlesAsync(
+        string symbol,
+        string? currency = null,
+        string? from = null,
+        string? to = null,
+        CancellationToken ct = default) =>
+        GetOrQueryAsync(
+            $"candles:{Normalize(symbol)}:{Normalize(currency)}:{from?.Trim()}:{to?.Trim()}",
+            (inner, token) => inner.GetDailyCandlesAsync(symbol, currency, from, to, token),
+            ct);
+
+    private static string? Normalize(string? value) => value?.Trim().ToUpperInvariant();
+
+    private ValueTask<T> GetOrQueryAsync<T>(
+        string cacheKey,
+        Func<IGetPriceHistoryUseCase, CancellationToken, ValueTask<T>> query,
+        CancellationToken ct) =>
+        _cache.GetOrCreateAsync(
             cacheKey,
             async token =>
             {
@@ -59,9 +73,8 @@ public class CachedGetPriceHistoryUseCase : IGetPriceHistoryUseCase
                 // needs a scope of its own.
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var inner = scope.ServiceProvider.GetRequiredKeyedService<IGetPriceHistoryUseCase>(InnerServiceKey);
-                return await inner.GetBySymbolAsync(normalized, currency, from, to, skip, take, token);
+                return await query(inner, token);
             },
             CacheOptions,
             cancellationToken: ct);
-    }
 }

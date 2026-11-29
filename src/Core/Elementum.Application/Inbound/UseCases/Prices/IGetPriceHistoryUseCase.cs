@@ -22,4 +22,16 @@ public interface IGetPriceHistoryUseCase
         int skip = 0,
         int? take = null,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Daily candles of one metal in one currency (EUR if omitted). Omitted <paramref name="from"/>/<paramref name="to"/>
+    /// default to the last 30 days. Unlike the ticks, candles are kept permanently.
+    /// </summary>
+    /// <exception cref="UnknownMetalException">There is no metal with this symbol.</exception>
+    ValueTask<DailyCandlesDto> GetDailyCandlesAsync(
+        string symbol,
+        string? currency = null,
+        string? from = null,
+        string? to = null,
+        CancellationToken ct = default);
 }

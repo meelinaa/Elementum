@@ -1,8 +1,10 @@
+using Elementum.Application.DTOs;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
+using Elementum.Domain.ValueObjects;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
 
@@ -176,11 +178,62 @@ public class GetPriceHistoryUseCaseTests
         Assert.Equal(0, page.TotalCount);
         Assert.False(page.HasMore);
     }
+
     // RIGHT-BIC[E]P: an unknown symbol is an error and never reaches the repository. An empty page would hide the mistake
     [Fact]
-    public async Task GetBySymbolAsync_WhenMetalIsUnknown_ThrowsBeforeAnyQuery()
+    public async Task Queries_WhenMetalIsUnknown_ThrowBeforeAnyQuery()
     {
         await Assert.ThrowsAsync<UnknownMetalException>(() => _useCase.GetBySymbolAsync("ABC").AsTask());
+        await Assert.ThrowsAsync<UnknownMetalException>(() => _useCase.GetDailyCandlesAsync("ABC").AsTask());
+
+        _repositoryMock.VerifyNoOtherCalls();
+    }
+
+    // [R]IGHT-BICEP: every value of the candle ends up in the right field
+    [Fact]
+    public async Task GetDailyCandlesAsync_ReturnsCandlesOfMetalAndCurrency()
+    {
+        // Arrange
+        var first = new DateOnly(2026, 8, 1);
+        var last = new DateOnly(2026, 8, 17);
+        _repositoryMock.Setup(r => r.GetDailySummariesBySymbolAsync("XAU", "USD", first, last, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([DailyPriceSummary.Create(1, "USD", first, new OhlcCandle(open: 2m, high: 4m, low: 1m, close: 3m))]);
+
+        // Act
+        var result = await _useCase.GetDailyCandlesAsync(" xau ", " usd ", "2026-08-01", "2026-08-17");
+
+        // Assert
+        Assert.Equal(("XAU", "USD", first, last), (result.Symbol, result.Currency, result.From, result.To));
+        Assert.Equal(
+            new DailyCandleDto { Date = first, Open = 2m, High = 4m, Low = 1m, Close = 3m }, Assert.Single(result.Items));
+    }
+
+    // RIGHT-[B]ICEP: the defaults are EUR and the last 30 days
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task GetDailyCandlesAsync_WhenNothingIsGiven_UsesDefaults(string? currency)
+    {
+        // Arrange
+        var today = new DateOnly(2026, 8, 17);
+        _repositoryMock.Setup(r => r.GetDailySummariesBySymbolAsync(
+                "XPD", "EUR", today.AddDays(-30), today, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // Act
+        var result = await _useCase.GetDailyCandlesAsync("XPD", currency);
+
+        // Assert
+        Assert.Equal(("EUR", today.AddDays(-30), today), (result.Currency, result.From, result.To));
+        Assert.Empty(result.Items);
+        _repositoryMock.VerifyAll();
+    }
+
+    // RIGHT-BIC[E]P: an unsupported currency is an error, not a reason to use EUR
+    [Fact]
+    public async Task GetDailyCandlesAsync_WhenCurrencyUnsupported_ThrowsUnsupportedCurrencyException()
+    {
+        await Assert.ThrowsAsync<UnsupportedCurrencyException>(() => _useCase.GetDailyCandlesAsync("XAU", "GBP").AsTask());
 
         _repositoryMock.VerifyNoOtherCalls();
     }

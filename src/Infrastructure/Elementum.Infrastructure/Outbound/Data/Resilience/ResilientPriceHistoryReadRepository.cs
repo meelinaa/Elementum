@@ -45,6 +45,15 @@ public sealed class ResilientPriceHistoryReadRepository : IPriceHistoryReadRepos
         CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.GetDailySummariesAsync(fromDate, toDate, innerCt), ct);
 
+    public Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesBySymbolAsync(
+        string symbol,
+        string currency,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken ct = default) =>
+        ExecuteAsync(
+            innerCt => _inner.GetDailySummariesBySymbolAsync(symbol, currency, fromDate, toDate, innerCt), ct);
+
     public Task<IReadOnlyList<DateOnly>> GetDaysWithTicksAsync(CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.GetDaysWithTicksAsync(innerCt), ct);
 

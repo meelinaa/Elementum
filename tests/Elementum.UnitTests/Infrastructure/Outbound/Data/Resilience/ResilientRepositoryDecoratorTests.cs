@@ -52,6 +52,26 @@ public class ResilientRepositoryDecoratorTests
         mock.Verify(x => x.GetDailySummariesAsync(Day, Day, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // [R]IGHT-BICEP: both decorators pass on every parameter, especially the dates in the right order
+    [Fact]
+    public async Task ResilientDecorators_GetDailySummariesBySymbolAsync_DelegateToInner()
+    {
+        // Arrange
+        var mock = new Mock<IPriceHistoryReadRepository>();
+        var expected = new List<DailyPriceSummary>();
+        mock.Setup(x => x.GetDailySummariesBySymbolAsync("XAU", "EUR", Day, Day.AddDays(1), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expected);
+
+        var decorator = new ResilientElementumDbContext(
+            new ResilientPriceHistoryReadRepository(mock.Object, _noopPipeline), Mock.Of<IPriceHistoryWriteRepository>());
+
+        // Act
+        var result = await decorator.GetDailySummariesBySymbolAsync("XAU", "EUR", Day, Day.AddDays(1));
+
+        // Assert
+        Assert.Same(expected, result);
+    }
+
     // [R]IGHT-BICEP: Write decorator forwards SavePricesAsync to inner repository through resilience pipeline
     [Fact]
     public async Task ResilientWriteRepository_SavePricesAsync_DelegatesToInner()

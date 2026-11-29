@@ -62,6 +62,33 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         };
     }
 
+    /// <inheritdoc />
+    public async ValueTask<DailyCandlesDto> GetDailyCandlesAsync(
+        string symbol,
+        string? currency = null,
+        string? from = null,
+        string? to = null,
+        CancellationToken ct = default)
+    {
+        var metal = MetalCatalog.Get(symbol);
+        var currencyCode = string.IsNullOrWhiteSpace(currency)
+            ? DomainConstants.Currencies.Eur
+            : Currency.FromCode(currency).Code;
+        var (firstDate, lastDate) = ResolveRange(from, to);
+
+        var summaries = await _repository.GetDailySummariesBySymbolAsync(
+            metal.Symbol, currencyCode, firstDate, lastDate, ct);
+
+        return new DailyCandlesDto
+        {
+            Symbol = metal.Symbol,
+            Currency = currencyCode,
+            From = firstDate,
+            To = lastDate,
+            Items = summaries.Select(s => s.ToDailyCandleDto()).ToList()
+        };
+    }
+
     private (DateOnly From, DateOnly To) ResolveRange(string? from, string? to) =>
         HistoryQueryLimits.ResolveRange(from, to, DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime));
 }
