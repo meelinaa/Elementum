@@ -84,6 +84,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
                 .HasDatabaseName("IX_price_history_metal_id_currency_reference_timestamp");
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate })
                 .HasDatabaseName("IX_price_history_metal_id_currency_entry_date");
+            e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_price_history_entry_date");
             e.HasOne(x => x.Metal).WithMany(m => m.PriceHistory).HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
 
             e.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
@@ -114,6 +115,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.ToTable("daily_price_summaries");
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate }).IsUnique();
+            e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_daily_price_summaries_entry_date");
             e.HasOne(x => x.Metal).WithMany(m => m.DailySummaries).HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
 
             e.Property(x => x.MetalId).HasColumnName("metal_id").IsRequired();
