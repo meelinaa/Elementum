@@ -219,52 +219,6 @@ public class PriceHistoryRepositoryTests
         Assert.Equal(4420m, candle.ClosePrice);
     }
 
-    // [R]IGHT-BICEP: latest tick is MAX(ReferenceTimestamp) per metal, not the highest auto-increment Id
-    [Fact]
-    public async Task GetPriceHistoryAllLatest_WhenNewerIdHasOlderTimestamp_ReturnsMaxReferenceTimestamp()
-    {
-        var (db, repo) = CreateTestSetup();
-        var date = new DateOnly(2026, 8, 21);
-        db.PriceHistory.Add(Tick(1, date, 2500m, timestamp: 200L));
-        db.PriceHistory.Add(Tick(2, date, 30m, currency: "USD", symbol: "XAG", timestamp: 50L));
-        await db.SaveChangesAsync();
-        db.PriceHistory.Add(Tick(1, date, 2400m, timestamp: 100L));
-        db.PriceHistory.Add(Tick(2, date, 32m, currency: "USD", symbol: "XAG", timestamp: 80L));
-        await db.SaveChangesAsync();
-
-        var latest = (await repo.GetPriceHistoryAllLatest(CancellationToken.None)).ToList();
-
-        Assert.Equal(2, latest.Count);
-        Assert.Equal(2500m, Assert.Single(latest, r => r.MetalId == 1).Price);
-        Assert.Equal(200L, latest.Single(r => r.MetalId == 1).ReferenceTimestamp);
-        Assert.Equal(32m, Assert.Single(latest, r => r.MetalId == 2).Price);
-        Assert.Equal(80L, latest.Single(r => r.MetalId == 2).ReferenceTimestamp);
-    }
-
-    // [R]IGHT-BICEP: currency filter is applied in the repository, not via IQueryable composition in Application
-    [Fact]
-    public async Task GetPriceHistoryByMetalSymbolAsync_WhenCurrencyProvided_ReturnsOnlyMatchingCurrency()
-    {
-        // Arrange
-        var (db, repo) = CreateTestSetup();
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        db.PriceHistory.AddRange(
-            Tick(1, today, 2500m, timestamp: 1000L),
-            Tick(1, today, 2300m, currency: "EUR", timestamp: 1001L)
-        );
-        await db.SaveChangesAsync();
-
-        // Act
-        var usd = await repo.GetPriceHistoryByMetalSymbolAsync("XAU", "eur", CancellationToken.None);
-        var all = await repo.GetPriceHistoryByMetalSymbolAsync("XAU", currency: null, CancellationToken.None);
-
-        // Assert
-        Assert.Single(usd);
-        Assert.Equal("EUR", usd[0].Currency);
-        Assert.Equal(2300m, usd[0].Price);
-        Assert.Equal(2, all.Count);
-    }
-
     // RIGHT-[B]ICEP: date-range query is inclusive and respects currency
     [Fact]
     public async Task GetPriceHistoryByMetalSymbolAndDateRangeAsync_FiltersByInclusiveRangeAndCurrency()

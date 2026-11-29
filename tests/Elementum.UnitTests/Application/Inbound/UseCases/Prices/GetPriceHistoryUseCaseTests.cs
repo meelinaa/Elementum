@@ -17,60 +17,6 @@ public class GetPriceHistoryUseCaseTests
         _useCase = new GetPriceHistoryUseCase(_repositoryMock.Object);
     }
 
-    // [R]IGHT-BICEP: Verifies that GetLatestAllAsync returns all mapped price history DTOs
-    [Fact]
-    public async Task GetLatestAllAsync_ReturnsMappedDtos()
-    {
-        // Arrange
-        var entities = new List<PriceHistory>
-        {
-            PriceHistory.Create(1, "USD", new DateOnly(2026, 8, 17), 2500m, "XAU", referenceTimestamp: 1000L)
-        };
-
-        _repositoryMock.Setup(r => r.GetPriceHistoryAllLatest(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(entities);
-
-        // Act
-        var result = await _useCase.GetLatestAllAsync();
-
-        // Assert
-        Assert.Single(result);
-        Assert.Equal(2500m, result.First().Price);
-    }
-
-    // [R]IGHT-BICEP: Verifies that GetLatestBySymbolAsync returns mapped DTO for the specific metal
-    [Fact]
-    public async Task GetLatestBySymbolAsync_ReturnsSingleDto()
-    {
-        // Arrange
-        var entity = PriceHistory.Create(1, "USD", new DateOnly(2026, 8, 17), 2500m, "XAU", referenceTimestamp: 1000L);
-
-        _repositoryMock.Setup(r => r.GetPriceHistoryByMetalSymbolLatest("XAU", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(entity);
-
-        // Act
-        var result = await _useCase.GetLatestBySymbolAsync("XAU");
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal(2500m, result.Price);
-    }
-
-    // RIGHT-[B]ICEP: Verifies that querying a non-existent metal returns null
-    [Fact]
-    public async Task GetLatestBySymbolAsync_WhenNotFound_ReturnsNull()
-    {
-        // Arrange
-        _repositoryMock.Setup(r => r.GetPriceHistoryByMetalSymbolLatest("UNKNOWN", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PriceHistory?)null);
-
-        // Act
-        var result = await _useCase.GetLatestBySymbolAsync("UNKNOWN");
-
-        // Assert
-        Assert.Null(result);
-    }
-
     // [R]IGHT-BICEP: Verifies that GetBySymbolAsync maps a paged date-range query with currency
     [Fact]
     public async Task GetBySymbolAsync_WhenCurrencyProvided_PassesFilterToRepository()
@@ -142,7 +88,7 @@ public class GetPriceHistoryUseCaseTests
 
     // RIGHT-[B]ICEP: take above MaxTake is clamped, not rejected
     [Fact]
-    public async Task GetByDateRangeAsync_WhenTakeExceedsCap_ClampsToMaxTake()
+    public async Task GetBySymbolAsync_WhenTakeExceedsCap_ClampsToMaxTake()
     {
         var first = new DateOnly(2026, 8, 1);
         var last = new DateOnly(2026, 8, 17);
@@ -151,7 +97,8 @@ public class GetPriceHistoryUseCaseTests
                 "XAU", first, last, null, 0, HistoryQueryLimits.MaxTake, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Array.Empty<PriceHistory>(), 0));
 
-        var page = await _useCase.GetByDateRangeAsync("XAU", first, last, take: HistoryQueryLimits.MaxTake + 500);
+        var page = await _useCase.GetBySymbolAsync(
+            "XAU", from: "2026-08-01", to: "2026-08-17", take: HistoryQueryLimits.MaxTake + 500);
 
         Assert.Equal(HistoryQueryLimits.MaxTake, page.Take);
         _repositoryMock.Verify(
@@ -162,7 +109,7 @@ public class GetPriceHistoryUseCaseTests
 
     // [R]IGHT-BICEP: hasMore is true when skip + page size is below the unpaged total
     [Fact]
-    public async Task GetByDateRangeAsync_WhenMoreRowsExist_SetsHasMore()
+    public async Task GetBySymbolAsync_WhenMoreRowsExist_SetsHasMore()
     {
         var first = new DateOnly(2026, 8, 1);
         var last = new DateOnly(2026, 8, 17);
@@ -175,16 +122,16 @@ public class GetPriceHistoryUseCaseTests
                 "XAU", first, last, null, 0, 1, It.IsAny<CancellationToken>()))
             .ReturnsAsync((entities, 5));
 
-        var page = await _useCase.GetByDateRangeAsync("XAU", first, last, skip: 0, take: 1);
+        var page = await _useCase.GetBySymbolAsync("XAU", from: "2026-08-01", to: "2026-08-17", skip: 0, take: 1);
 
         Assert.True(page.HasMore);
         Assert.Equal(5, page.TotalCount);
         Assert.Single(page.Items);
     }
 
-    // [R]IGHT-BICEP: Verifies that GetByDateRangeAsync maps the inclusive date-range query
+    // [R]IGHT-BICEP: Verifies that GetBySymbolAsync maps the inclusive date-range query
     [Fact]
-    public async Task GetByDateRangeAsync_ReturnsMappedDtos()
+    public async Task GetBySymbolAsync_WhenRangeGiven_ReturnsMappedDtos()
     {
         // Arrange
         var first = new DateOnly(2026, 8, 1);
@@ -199,30 +146,12 @@ public class GetPriceHistoryUseCaseTests
             .ReturnsAsync((entities, 1));
 
         // Act
-        var result = await _useCase.GetByDateRangeAsync("XAU", first, last);
+        var result = await _useCase.GetBySymbolAsync("XAU", from: "2026-08-01", to: "2026-08-17");
 
         // Assert
         var item = Assert.Single(result.Items);
         Assert.Equal(2500m, item.Price);
         Assert.False(result.HasMore);
-    }
-
-    // [R]IGHT-BICEP: Verifies that GetTradingLatestAsync computes and exposes technical indicators
-    [Fact]
-    public async Task GetTradingLatestAsync_ReturnsTradingPriceDto()
-    {
-        // Arrange
-        var entity = PriceHistory.Create(1, "USD", new DateOnly(2026, 8, 17), 2500m, "XAU", referenceTimestamp: 1000L);
-
-        _repositoryMock.Setup(r => r.GetPriceHistoryByMetalSymbolLatest("XAU", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(entity);
-
-        // Act
-        var result = await _useCase.GetTradingLatestAsync("XAU");
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal(2500m, result.Price);
     }
 
     // RIGHT-[B]ICEP: when requested currency has zero records for a valid metal, returns empty items and zero TotalCount

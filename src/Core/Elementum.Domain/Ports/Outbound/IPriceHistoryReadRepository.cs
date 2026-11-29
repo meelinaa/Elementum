@@ -18,12 +18,6 @@ public interface IPriceHistoryReadRepository
     /// <summary>Returns the full metals catalog.</summary>
     Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default);
 
-    /// <summary>Returns price history ticks for a metal symbol, optionally filtered by currency (USD/EUR).</summary>
-    Task<IReadOnlyList<PriceHistory>> GetPriceHistoryByMetalSymbolAsync(
-        string symbol,
-        string? currency = null,
-        CancellationToken ct = default);
-
     /// <summary>
     /// Returns a page of price history ticks for a metal in an inclusive date range, optionally filtered by currency.
     /// <paramref name="skip"/>/<paramref name="take"/> are applied after the filter; TotalCount is the unpaged match count.
@@ -36,12 +30,6 @@ public interface IPriceHistoryReadRepository
         int skip,
         int take,
         CancellationToken ct = default);
-
-    /// <summary>Returns the most recent price history entry for a metal by symbol.</summary>
-    Task<PriceHistory?> GetPriceHistoryByMetalSymbolLatest(string symbol, CancellationToken ct);
-
-    /// <summary>Returns the latest price history ticks per metal, selected by MAX(ReferenceTimestamp) rather than MAX(Id).</summary>
-    Task<IReadOnlyList<PriceHistory>> GetPriceHistoryAllLatest(CancellationToken ct);
 
     /// <summary>
     /// Returns daily candle summaries for all metals and currencies in the inclusive date range.

@@ -43,30 +43,6 @@ public static class PriceHistoryMapper
         };
     }
 
-    /// <summary>Maps a <see cref="PriceHistory"/> entity to <see cref="TradingPriceDto"/>.</summary>
-    public static TradingPriceDto ToTradingPriceDto(this PriceHistory entity)
-    {
-        ArgumentNullException.ThrowIfNull(entity);
-
-        return new TradingPriceDto
-        {
-            Id = entity.Id,
-            Symbol = entity.Metal?.Symbol ?? entity.Symbol ?? string.Empty,
-            MetalName = entity.Metal?.Name ?? string.Empty,
-            Exchange = "EDELMETALLE",
-            Currency = entity.Currency ?? string.Empty,
-            EntryDate = entity.EntryDate,
-            ReferenceTimestamp = entity.ReferenceTimestamp == 0 ? null : entity.ReferenceTimestamp,
-            Price = entity.Price,
-            PrevClosePrice = entity.PrevClosePrice,
-            OpenPrice = entity.OpenPrice,
-            LowPrice = entity.LowPrice,
-            HighPrice = entity.HighPrice,
-            Ch = entity.Ch,
-            Chp = entity.Chp
-        };
-    }
-
     /// <summary>
     /// Maps an incoming <see cref="EdelmetalleApiResponse"/> into a collection of domain <see cref="PriceHistory"/> entities.
     /// </summary>
