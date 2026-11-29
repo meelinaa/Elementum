@@ -9,12 +9,12 @@ namespace Elementum.Application.Validation;
 /// </summary>
 public class HistoryQueryRequestValidator : AbstractValidator<HistoryQueryRequest>
 {
-    public HistoryQueryRequestValidator()
+    public HistoryQueryRequestValidator(TimeProvider timeProvider)
     {
         RuleFor(x => x).Custom((request, context) =>
         {
             AddFailures(context, new CurrencyRequestValidator().Validate(new CurrencyRequest(request.Currency)));
-            AddFailures(context, new DateRangeRequestValidator().Validate(new DateRangeRequest(request.From, request.To)));
+            AddFailures(context, new DateRangeRequestValidator(timeProvider).Validate(new DateRangeRequest(request.From, request.To)));
             AddFailures(context, new HistoryPageRequestValidator().Validate(new HistoryPageRequest
             {
                 Skip = request.Skip,

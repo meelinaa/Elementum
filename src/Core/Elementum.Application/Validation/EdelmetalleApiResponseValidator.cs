@@ -12,12 +12,12 @@ public class EdelmetalleApiResponseValidator : AbstractValidator<EdelmetalleApiR
     private const long MinValidUnixTimestamp = 1700000000; // Late 2023 baseline
     private const int MaxFutureSecondsTolerance = 300;     // Max 5 minutes clock skew tolerance
 
-    public EdelmetalleApiResponseValidator()
+    public EdelmetalleApiResponseValidator(TimeProvider timeProvider)
     {
         RuleFor(x => x.Timestamp)
             .GreaterThan(MinValidUnixTimestamp)
             .WithMessage("Timestamp must be a valid Unix timestamp after 2023.")
-            .LessThanOrEqualTo(_ => DateTimeOffset.UtcNow.ToUnixTimeSeconds() + MaxFutureSecondsTolerance)
+            .LessThanOrEqualTo(_ => timeProvider.GetUtcNow().ToUnixTimeSeconds() + MaxFutureSecondsTolerance)
             .WithMessage("Timestamp cannot be in the future.");
 
         RuleFor(x => x.GoldUsd)

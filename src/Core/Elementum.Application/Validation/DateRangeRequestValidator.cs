@@ -10,8 +10,12 @@ namespace Elementum.Application.Validation;
 /// </summary>
 public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
 {
-    public DateRangeRequestValidator()
+    private readonly TimeProvider _timeProvider;
+
+    public DateRangeRequestValidator(TimeProvider timeProvider)
     {
+        _timeProvider = timeProvider;
+
         When(x => !string.IsNullOrWhiteSpace(x.From), () =>
         {
             RuleFor(x => x.From)
@@ -66,7 +70,7 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
         return false;
     }
 
-    private static bool NotBeInTheFuture(string dateStr)
+    private bool NotBeInTheFuture(string dateStr)
     {
         if (DateOnly.TryParseExact(
                 dateStr.Trim(),
@@ -75,7 +79,7 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
                 DateTimeStyles.None,
                 out var date))
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
             return date <= today;
         }
 

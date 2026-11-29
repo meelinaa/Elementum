@@ -1,11 +1,13 @@
 using Elementum.Application.Requests;
 using Elementum.Application.Validation;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Application.Validation;
 
 public class HistoryQueryRequestValidatorTests
 {
-    private readonly HistoryQueryRequestValidator _validator = new();
+    private readonly HistoryQueryRequestValidator _validator =
+        new(new FakeTimeProvider(new DateTimeOffset(2026, 8, 17, 12, 0, 0, TimeSpan.Zero)));
 
     // [R]IGHT-BICEP: omitted currency, dates, and take is a valid history query
     [Fact]
@@ -32,5 +34,14 @@ public class HistoryQueryRequestValidatorTests
 
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.PropertyName == nameof(HistoryQueryRequest.From));
+    }
+
+    // RIGHT-BIC[E]P: "today" comes from the injected clock
+    [Fact]
+    public void Validate_WhenToIsInTheFuture_FailsOnTo()
+    {
+        var result = _validator.Validate(new HistoryQueryRequest { To = "2026-08-18" });
+
+        Assert.Equal(nameof(HistoryQueryRequest.To), Assert.Single(result.Errors).PropertyName);
     }
 }

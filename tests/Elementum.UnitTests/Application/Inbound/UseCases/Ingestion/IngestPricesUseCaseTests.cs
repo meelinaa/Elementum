@@ -19,7 +19,7 @@ public class IngestPricesUseCaseTests
     private readonly Mock<IPriceHistoryReadRepository> _readRepositoryMock = new();
     private readonly Mock<ILogger<IngestPricesUseCase>> _loggerMock = new();
     private readonly WorkerScheduleOptions _options = new() { DailyRollupHour = 0, RetentionDays = 14 };
-    private readonly EdelmetalleApiResponseValidator _validator = new();
+    private readonly EdelmetalleApiResponseValidator _validator = new(TimeProvider.System);
     private readonly IngestPricesUseCase _useCase;
 
     public IngestPricesUseCaseTests()

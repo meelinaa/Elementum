@@ -1,11 +1,13 @@
 using Elementum.Application.Requests;
 using Elementum.Application.Validation;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Application.Validation;
 
 public class DateRangeRequestValidatorTests
 {
-    private readonly DateRangeRequestValidator _validator = new();
+    private readonly DateRangeRequestValidator _validator =
+        new(new FakeTimeProvider(new DateTimeOffset(2026, 8, 17, 23, 59, 59, TimeSpan.Zero)));
 
     // [R]IGHT-BICEP: Verifies that a valid chronological start-to-end date range passes validation
     [Fact]
@@ -73,19 +75,19 @@ public class DateRangeRequestValidatorTests
         Assert.False(result.IsValid);
     }
 
-    // RIGHT-BIC[E]P: Verifies that dates in the future fail validation
-    [Fact]
-    public void Validate_WhenLastDateInFuture_FailsValidation()
+    // RIGHT-[B]ICEP: The current UTC day is valid, the next one is in the future. Without To, this applies to From
+    [Theory]
+    [InlineData("2024-01-01", "2026-08-17", true)]
+    [InlineData("2024-01-01", "2026-08-18", false)]
+    [InlineData("2026-08-17", null, true)]
+    [InlineData("2026-08-18", null, false)]
+    public void Validate_WhenDateIsInTheFuture_FailsValidation(string from, string? to, bool expectedValid)
     {
-        // Arrange
-        var future = DateOnly.FromDateTime(DateTime.UtcNow.AddYears(1)).ToString("yyyy-MM-dd");
-        var request = new DateRangeRequest("2024-01-01", future);
-
         // Act
-        var result = _validator.Validate(request);
+        var result = _validator.Validate(new DateRangeRequest(from, to));
 
         // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.ErrorMessage.Contains("future"));
+        Assert.Equal(expectedValid, result.IsValid);
+        Assert.All(result.Errors, error => Assert.Contains("future", error.ErrorMessage));
     }
 }
