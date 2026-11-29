@@ -10,7 +10,7 @@ namespace Elementum.Domain.Ports.Outbound;
 public interface IPriceHistoryReadRepository
 {
     /// <summary>Returns the full metals catalog.</summary>
-    Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Metal>> GetMetalsAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Returns a page of price history ticks for a metal in an inclusive date range, optionally filtered by currency.

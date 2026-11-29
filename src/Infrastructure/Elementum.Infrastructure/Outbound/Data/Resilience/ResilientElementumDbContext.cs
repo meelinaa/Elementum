@@ -32,7 +32,7 @@ public sealed class ResilientElementumDbContext : IPriceHistoryRepository
     }
 
     // Read Port Delegation
-    public Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<Metal>> GetMetalsAsync(CancellationToken ct = default) =>
         _readRepo.GetMetalsAsync(ct);
 
     public Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(

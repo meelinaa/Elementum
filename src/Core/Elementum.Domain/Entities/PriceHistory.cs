@@ -3,7 +3,7 @@ using Elementum.Domain.Exceptions;
 namespace Elementum.Domain.Entities;
 
 /// <summary>
-/// Domain entity and aggregate root representing precious metal price history and daily quotes.
+/// Domain entity and aggregate root for one price tick: the price of a metal in one currency at the time of the quote.
 /// Encapsulates invariants to prevent invalid price states.
 /// </summary>
 public class PriceHistory
@@ -15,14 +15,8 @@ public class PriceHistory
     public long ReferenceTimestamp { get; private set; }
     public DateOnly EntryDate { get; private set; }
     public decimal Price { get; private set; }
-    public decimal? PrevClosePrice { get; private set; }
-    public decimal? OpenPrice { get; private set; }
-    public decimal? LowPrice { get; private set; }
-    public decimal? HighPrice { get; private set; }
-    public decimal? Ch { get; private set; }
-    public decimal? Chp { get; private set; }
 
-    public Metals? Metal { get; private set; }
+    public Metal? Metal { get; private set; }
 
     private PriceHistory() { }
 
@@ -35,80 +29,31 @@ public class PriceHistory
         DateOnly entryDate,
         decimal price,
         string symbol = "",
-        decimal? openPrice = null,
-        decimal? highPrice = null,
-        decimal? lowPrice = null,
-        decimal? prevClosePrice = null,
-        decimal? ch = null,
-        decimal? chp = null,
         long referenceTimestamp = 0,
-        Metals? metal = null)
+        Metal? metal = null)
     {
-        ValidateInvariants(metalId, currency, price, highPrice, lowPrice);
+        DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
 
-        return new PriceHistory
+        var tick = new PriceHistory
         {
             MetalId = metalId,
-            Currency = currency.Trim().ToUpperInvariant(),
+            Currency = ValueObjects.Currency.FromCode(currency).Code,
             EntryDate = entryDate,
-            Price = price,
             Symbol = symbol,
-            OpenPrice = openPrice,
-            HighPrice = highPrice,
-            LowPrice = lowPrice,
-            PrevClosePrice = prevClosePrice,
-            Ch = ch,
-            Chp = chp,
             ReferenceTimestamp = referenceTimestamp,
             Metal = metal
         };
+        tick.UpdatePrice(price);
+        return tick;
     }
 
     /// <summary>
-    /// Updates prices on an existing <see cref="PriceHistory"/> entity.
+    /// Changes the price, e.g. when the same quote is saved again with a corrected price.
     /// </summary>
-    public void UpdatePrices(
-        decimal price,
-        decimal? highPrice = null,
-        decimal? lowPrice = null,
-        decimal? openPrice = null,
-        decimal? prevClosePrice = null,
-        decimal? ch = null,
-        decimal? chp = null,
-        long referenceTimestamp = 0,
-        string symbol = "")
+    public void UpdatePrice(decimal price)
     {
-        ValidateInvariants(MetalId, Currency, price, highPrice, lowPrice);
-
-        Price = price;
-        HighPrice = highPrice;
-        LowPrice = lowPrice;
-        OpenPrice = openPrice;
-        PrevClosePrice = prevClosePrice;
-        Ch = ch;
-        Chp = chp;
-
-        if (referenceTimestamp > 0)
-            ReferenceTimestamp = referenceTimestamp;
-        if (!string.IsNullOrEmpty(symbol))
-            Symbol = symbol;
-    }
-
-    private static void ValidateInvariants(
-        int metalId,
-        string currency,
-        decimal price,
-        decimal? highPrice,
-        decimal? lowPrice)
-    {
-        DomainThrowHelper.ThrowIfNegativeOrZero(metalId, nameof(metalId));
-        DomainThrowHelper.ThrowIfNullOrWhiteSpace(currency, nameof(currency));
-
-        ValueObjects.Currency.FromCode(currency);
-
         DomainThrowHelper.ThrowIfNegativeOrZero(price, nameof(price));
 
-        if (highPrice.HasValue && lowPrice.HasValue && highPrice.Value < lowPrice.Value)
-            throw PriceRangeInvalidException.For(lowPrice.Value, highPrice.Value);
+        Price = price;
     }
 }

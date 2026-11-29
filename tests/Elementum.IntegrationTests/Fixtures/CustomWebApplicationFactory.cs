@@ -119,10 +119,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         if (!db.Metals.Any())
         {
-            var gold = new Metals { Id = 1, Symbol = "XAU", Name = "Gold" };
-            var silver = new Metals { Id = 2, Symbol = "XAG", Name = "Silver" };
-            var platinum = new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" };
-            var palladium = new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" };
+            var gold = new Metal { Id = 1, Symbol = "XAU", Name = "Gold" };
+            var silver = new Metal { Id = 2, Symbol = "XAG", Name = "Silver" };
+            var platinum = new Metal { Id = 3, Symbol = "XPT", Name = "Platinum" };
+            var palladium = new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" };
 
             db.Metals.AddRange(gold, silver, platinum, palladium);
             db.SaveChanges();
@@ -140,12 +140,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today,
                     price: 2500.50m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2485.00m,
-                    highPrice: 2510.00m,
-                    lowPrice: 2475.00m,
-                    prevClosePrice: 2480.00m,
-                    ch: 20.50m,
-                    chp: 0.82m,
                     referenceTimestamp: nowTimestamp),
                 PriceHistory.Create(
                     metalId: 1,
@@ -153,12 +147,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today.AddDays(-1),
                     price: 2480.00m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2460.00m,
-                    highPrice: 2490.00m,
-                    lowPrice: 2450.00m,
-                    prevClosePrice: 2455.00m,
-                    ch: 25.00m,
-                    chp: 1.02m,
                     referenceTimestamp: nowTimestamp - 86400),
                 PriceHistory.Create(
                     metalId: 1,
@@ -166,12 +154,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today.AddDays(-2),
                     price: 2455.00m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2440.00m,
-                    highPrice: 2465.00m,
-                    lowPrice: 2435.00m,
-                    prevClosePrice: 2430.00m,
-                    ch: 25.00m,
-                    chp: 1.03m,
                     referenceTimestamp: nowTimestamp - 172800));
 
             db.SaveChanges();

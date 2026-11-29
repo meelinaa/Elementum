@@ -90,7 +90,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             .ToListAsync(ct);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<Metal>> GetMetalsAsync(CancellationToken ct = default) =>
         await _db.Metals
             .AsNoTrackingWithIdentityResolution()
             .ToListAsync(ct);
@@ -170,15 +170,7 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             var key = (price.MetalId, price.Currency, price.ReferenceTimestamp);
             if (ticks.TryGetValue(key, out var existing))
             {
-                existing.UpdatePrices(
-                    price: price.Price,
-                    highPrice: price.HighPrice,
-                    lowPrice: price.LowPrice,
-                    openPrice: price.OpenPrice,
-                    prevClosePrice: price.PrevClosePrice,
-                    ch: price.Ch,
-                    chp: price.Chp,
-                    symbol: price.Symbol);
+                existing.UpdatePrice(price.Price);
                 changedDays.Add(existing.EntryDate);
             }
             else

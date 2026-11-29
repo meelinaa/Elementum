@@ -1,6 +1,6 @@
 namespace Elementum.Application.DTOs;
 
-public sealed record MetalsDto
+public sealed record MetalDto
 {
     public int Id { get; init; }
     public string Symbol { get; init; } = string.Empty;

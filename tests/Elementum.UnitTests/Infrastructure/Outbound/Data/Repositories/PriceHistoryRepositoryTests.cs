@@ -22,8 +22,8 @@ public class PriceHistoryRepositoryTests
             .Options;
 
         var context = new ElementumDbContext(options);
-        context.Metals.Add(new Metals { Id = 1, Symbol = "XAU", Name = "Gold" });
-        context.Metals.Add(new Metals { Id = 2, Symbol = "XAG", Name = "Silver" });
+        context.Metals.Add(new Metal { Id = 1, Symbol = "XAU", Name = "Gold" });
+        context.Metals.Add(new Metal { Id = 2, Symbol = "XAG", Name = "Silver" });
         context.SaveChanges();
 
         var aggregator = new DailyCandleAggregator();

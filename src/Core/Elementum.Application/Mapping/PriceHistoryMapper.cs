@@ -12,16 +12,16 @@ namespace Elementum.Application.Mapping;
 /// </summary>
 public static class PriceHistoryMapper
 {
-    /// <summary>Maps a <see cref="Metals"/> entity to <see cref="MetalsDto"/>.</summary>
-    public static MetalsDto ToDto(this Metals entity)
+    /// <summary>Maps a <see cref="Metal"/> entity to <see cref="MetalDto"/>.</summary>
+    public static MetalDto ToDto(this Metal entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        return new MetalsDto
+        return new MetalDto
         {
             Id = entity.Id,
-            Symbol = entity.Symbol ?? string.Empty,
-            Name = entity.Name ?? string.Empty
+            Symbol = entity.Symbol,
+            Name = entity.Name
         };
     }
 
@@ -34,12 +34,11 @@ public static class PriceHistoryMapper
         {
             Id = entity.Id,
             MetalId = entity.MetalId,
-            Currency = entity.Currency ?? string.Empty,
+            Currency = entity.Currency,
             Symbol = entity.Symbol,
             ReferenceTimestamp = entity.ReferenceTimestamp,
             EntryDate = entity.EntryDate,
             Price = entity.Price,
-            Chp = entity.Chp,
             Metal = entity.Metal?.ToDto()
         };
     }

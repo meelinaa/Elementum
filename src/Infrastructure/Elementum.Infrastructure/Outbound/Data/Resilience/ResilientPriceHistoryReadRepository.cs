@@ -23,7 +23,7 @@ public sealed class ResilientPriceHistoryReadRepository : IPriceHistoryReadRepos
         _pipeline = pipeline;
     }
 
-    public Task<IReadOnlyList<Metals>> GetMetalsAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<Metal>> GetMetalsAsync(CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.GetMetalsAsync(innerCt), ct);
 
     public Task<(IReadOnlyList<PriceHistory> Items, int TotalCount)> GetPriceHistoryByMetalSymbolAndDateRangeAsync(

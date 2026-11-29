@@ -81,7 +81,7 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
     {
         await using var db = MySqlTestContext.Create(_connectionString);
 
-        db.Metals.Add(new Metals { Symbol = "XAU", Name = "Gold again" });
+        db.Metals.Add(new Metal { Symbol = "XAU", Name = "Gold again" });
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
 
         Assert.IsType<MySqlException>(ex.InnerException);

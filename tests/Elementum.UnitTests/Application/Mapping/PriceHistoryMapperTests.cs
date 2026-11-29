@@ -20,12 +20,12 @@ public class PriceHistoryMapperTests
         ExchangeRateEurUsd = 1.15m
     };
 
-    // [R]IGHT-BICEP: Verifies that Metals entity correctly maps to MetalDto
+    // [R]IGHT-BICEP: Verifies that Metal entity correctly maps to MetalDto
     [Fact]
-    public void ToDto_MapsMetalsCorrectly()
+    public void ToDto_MapsMetalCorrectly()
     {
         // Arrange
-        var entity = new Metals { Id = 1, Symbol = "XAU", Name = "Gold" };
+        var entity = new Metal { Id = 1, Symbol = "XAU", Name = "Gold" };
 
         // Act
         var dto = entity.ToDto();
@@ -41,14 +41,13 @@ public class PriceHistoryMapperTests
     public void ToPriceHistoryDto_MapsPriceHistoryCorrectly()
     {
         // Arrange
-        var metal = new Metals { Id = 1, Symbol = "XAU", Name = "Gold" };
+        var metal = new Metal { Id = 1, Symbol = "XAU", Name = "Gold" };
         var entity = PriceHistory.Create(
             metalId: 1,
             currency: "USD",
             entryDate: new DateOnly(2026, 8, 17),
             price: 2500.50m,
             symbol: "XAU",
-            chp: 1.2m,
             referenceTimestamp: 1723900000L,
             metal: metal);
 
@@ -61,7 +60,6 @@ public class PriceHistoryMapperTests
         Assert.Equal("USD", dto.Currency);
         Assert.Equal(1723900000L, dto.ReferenceTimestamp);
         Assert.Equal(2500.50m, dto.Price);
-        Assert.Equal(1.2m, dto.Chp);
         Assert.NotNull(dto.Metal);
         Assert.Equal("Gold", dto.Metal.Name);
     }
