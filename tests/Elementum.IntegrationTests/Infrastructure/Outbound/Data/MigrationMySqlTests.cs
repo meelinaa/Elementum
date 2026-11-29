@@ -40,6 +40,35 @@ public sealed class MigrationMySqlTests
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
+    // RIGHT-BIC[E]P: API and Worker start at the same time and may both find the metals table empty
+    [Fact]
+    public async Task ApplyMigrationsAndSeedAsync_WhenHostsStartAtTheSameTime_SeedsOnceWithoutCrash()
+    {
+        // Several rounds and hosts, because the race needs a matching moment.
+        for (var round = 0; round < 3; round++)
+        {
+            // Arrange: the schema exists, the catalog is still empty
+            await MySqlTestContext.DropAllTablesAsync(_connectionString);
+            await using var db = MySqlTestContext.Create(_connectionString);
+            await db.Database.MigrateAsync();
+
+            // Act
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => StartHostAsync()));
+
+            // Assert
+            Assert.Equal(["XAU", "XAG", "XPT", "XPD"], await db.Metals.OrderBy(m => m.Id).Select(m => m.Symbol).ToListAsync());
+        }
+
+        async Task StartHostAsync()
+        {
+            await using var provider = new ServiceCollection()
+                .AddLogging()
+                .AddDbContext<ElementumDbContext>(options => options.UseMySql(_connectionString, MySqlTestContext.ServerVersion))
+                .BuildServiceProvider();
+            await provider.ApplyMigrationsAndSeedAsync();
+        }
+    }
+
     // [R]IGHT-BICEP: MigrateAsync creates the lock and price tables from the migrations assembly
     [Fact]
     public async Task MigrateAsync_CreatesExpectedTables()
