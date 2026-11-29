@@ -1,4 +1,4 @@
-# Visual Studio temporäre Dateien
+# Temporary files of Visual Studio
 .vs/
 [Bb]in/
 [Oo]bj/
@@ -7,7 +7,7 @@
 *.shellmnt
 *.sln.docstates
 
-# Falls du Node.js/React nutzt
+# Node.js
 node_modules/
 .env
 
