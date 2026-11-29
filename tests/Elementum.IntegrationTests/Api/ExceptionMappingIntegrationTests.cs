@@ -106,6 +106,26 @@ public class UpstreamFailureExceptionMappingIntegrationTests : IClassFixture<Ups
         Assert.Equal("Upstream service error", problem.Title);
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", problem.Type);
     }
+
+    // RIGHT-BIC[E]P: the real error status must not turn into 500 because the client does not accept JSON
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/html")]
+    public async Task GetLivePrices_WhenClientDoesNotAcceptJson_StillReturns502ProblemDetails(string accept)
+    {
+        // Arrange
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/prices/live");
+        request.Headers.Add("Accept", accept);
+
+        // Act
+        var response = await _client.SendAsync(request);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("Upstream service error", problem?.Title);
+    }
 }
 
 public class UpstreamTimeoutExceptionMappingIntegrationTests : IClassFixture<UpstreamTimeoutWebApplicationFactory>

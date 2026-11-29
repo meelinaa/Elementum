@@ -22,9 +22,6 @@ public static class ApiApplicationPipelineExtensions
         // Propagate or generate X-Correlation-ID for distributed tracing in logs.
         app.UseMiddleware<CorrelationIdMiddleware>();
 
-        // Enforce request timeout policies registered in DI.
-        app.UseRequestTimeouts();
-
         // One-line HTTP request logs with optional CorrelationId enrichment.
         app.UseSerilogRequestLogging(options =>
         {
@@ -49,6 +46,10 @@ public static class ApiApplicationPipelineExtensions
 
         // Map unhandled exceptions to ProblemDetails via registered IExceptionHandler.
         app.UseExceptionHandler();
+
+        // Enforce request timeout policies registered in DI. This must stay inside the exception handler:
+        // the other way round, the handler mistakes the timeout for a client abort and answers 499 instead of 504.
+        app.UseRequestTimeouts();
 
         // API reference for visitors: on in Development, elsewhere only if the setting below is true.
         if (app.Configuration.GetValue("ApiDocs:Enabled", app.Environment.IsDevelopment()))
