@@ -2,13 +2,11 @@ using System.ComponentModel;
 
 namespace Elementum.Contracts;
 
-/// <summary>
-/// Current prices of all metals.
-/// Marked as immutable, so HybridCache can hand out the same instance instead of copying it for every request.
-/// </summary>
-[ImmutableObject(true)]
+/// <summary>Current prices of all metals.</summary>
+[ImmutableObject(true)] // HybridCache can share one instance instead of copying it for every request
 public sealed record LiveMarketOverviewDto
 {
+    /// <summary>One entry for each metal.</summary>
     public IReadOnlyList<LiveMetalPriceDto> Items { get; init; } = [];
 
     /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>

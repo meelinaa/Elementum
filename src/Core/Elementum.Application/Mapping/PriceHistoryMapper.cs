@@ -8,7 +8,6 @@ namespace Elementum.Application.Mapping;
 /// <summary>
 /// Central mapper: Transforms domain and persistence entities to application-level DTOs,
 /// and maps external upstream vendor payloads into domain entities.
-/// Uses <see cref="ArgumentNullException.ThrowIfNull"/> for guard clauses.
 /// </summary>
 public static class PriceHistoryMapper
 {

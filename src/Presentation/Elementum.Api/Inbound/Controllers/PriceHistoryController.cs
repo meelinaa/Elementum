@@ -10,6 +10,7 @@ namespace Elementum.Api.Inbound.Controllers;
 
 /// <summary>
 /// Driving / Primary Adapter: REST API controller for historical price data.
+/// The comments of the actions are part of the API reference (summary = title, remarks = description).
 /// </summary>
 [ApiController]
 [Route("api/v1/history")]
@@ -25,17 +26,11 @@ public class PriceHistoryController : ControllerBase
         _priceHistoryUseCase = priceHistoryUseCase;
     }
 
-    /// <summary>
-    /// GET /api/v1/history/{symbol}?from=&amp;to=&amp;take=&amp;skip=&amp;currency= —
-    /// Returns a bounded historical tick page for a precious metal.
-    /// <para>
-    /// <b>Currency Behavior:</b> When <c>currency</c> is omitted, historical records across <b>both EUR and USD</b> are returned.
-    /// Specifying <c>currency=EUR</c> or <c>currency=USD</c> strictly filters by that currency.
-    /// </para>
-    /// </summary>
-    /// <param name="symbolRequest">Precious metal symbol (e.g. XAU, XAG, XPT, XPD).</param>
-    /// <param name="query">Pagination and date-range filters (from, to, skip, take, currency).</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <summary>Saved prices of one metal</summary>
+    /// <remarks>
+    /// Returns the single prices (ticks) in pages, with links to the next and the previous page. They are deleted after
+    /// a few days, so use the daily candles for longer periods.
+    /// </remarks>
     [HttpGet("{symbol}", Order = 10)]
     [RequestTimeout("DataCruncher")]
     public async Task<ActionResult<PriceHistoryPageDto>> GetPriceHistoryByMetalSymbol(
@@ -45,7 +40,7 @@ public class PriceHistoryController : ControllerBase
     {
         var page = await _priceHistoryUseCase.GetBySymbolAsync(
             symbolRequest.Symbol,
-            query.NormalizedCurrency,
+            query.GetNormalizedCurrency(),
             query.From,
             query.To,
             query.Skip,
@@ -67,18 +62,15 @@ public class PriceHistoryController : ControllerBase
             to = page.To.ToString(HistoryQueryLimits.DateFormat, CultureInfo.InvariantCulture),
             skip,
             take = page.Take,
-            currency = query.NormalizedCurrency
+            currency = query.GetNormalizedCurrency()
         });
     }
 
-    /// <summary>
-    /// GET /api/v1/history/{symbol}/daily?from=&amp;to=&amp;currency= —
-    /// Returns the daily candles (open, high, low, close per UTC day) of a precious metal, e.g. for charts.
-    /// Unlike the ticks, which are deleted after a few days, candles are kept permanently.
-    /// </summary>
-    /// <param name="symbolRequest">Precious metal symbol (e.g. XAU, XAG, XPT, XPD).</param>
-    /// <param name="query">Currency (EUR if omitted) and date range (last 30 days if omitted, at most 366 days).</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <summary>Daily candles of one metal</summary>
+    /// <remarks>
+    /// The open, high, low and close of every UTC day, e.g. for charts. Unlike the single prices, candles are kept
+    /// permanently. Supports ETags like the current prices.
+    /// </remarks>
     [HttpGet("{symbol}/daily")]
     [ETag]
     public async Task<ActionResult<DailyCandlesDto>> GetDailyCandles(

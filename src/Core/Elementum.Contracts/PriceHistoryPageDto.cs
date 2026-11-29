@@ -2,24 +2,34 @@ using System.ComponentModel;
 
 namespace Elementum.Contracts;
 
-/// <summary>
-/// Bounded history page: items plus pagination metadata and HATEOAS navigation links.
-/// Marked as immutable, so HybridCache can hand out the same instance instead of copying it for every request.
-/// </summary>
-[ImmutableObject(true)]
+/// <summary>One page of saved prices (ticks).</summary>
+[ImmutableObject(true)] // HybridCache can share one instance instead of copying it for every request
 public sealed record PriceHistoryPageDto
 {
+    /// <summary>The ticks of this page, oldest first.</summary>
     public IReadOnlyList<PriceHistoryDto> Items { get; init; } = [];
+
+    /// <summary>Number of skipped ticks.</summary>
     public int Skip { get; init; }
+
+    /// <summary>Highest possible number of ticks on this page.</summary>
     public int Take { get; init; }
+
+    /// <summary>Number of ticks on all pages.</summary>
     public int TotalCount { get; init; }
+
+    /// <summary>True if there is another page.</summary>
     public bool HasMore { get; init; }
+
+    /// <summary>First day of the date range (UTC).</summary>
     public DateOnly From { get; init; }
+
+    /// <summary>Last day of the date range (UTC).</summary>
     public DateOnly To { get; init; }
 
-    /// <summary>HATEOAS relative URI to the next page of results, or null if on the last page.</summary>
+    /// <summary>Relative link to the next page, or null on the last page.</summary>
     public string? NextPageUrl { get; init; }
 
-    /// <summary>HATEOAS relative URI to the previous page of results, or null if on the first page.</summary>
+    /// <summary>Relative link to the previous page, or null on the first page.</summary>
     public string? PrevPageUrl { get; init; }
 }

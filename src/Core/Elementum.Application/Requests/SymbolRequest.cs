@@ -5,6 +5,7 @@ namespace Elementum.Application.Requests;
 /// </summary>
 public record SymbolRequest
 {
+    /// <summary>XAU (gold), XAG (silver), XPT (platinum) or XPD (palladium), in upper or lower case.</summary>
     public string Symbol { get; init; } = string.Empty;
 
     public SymbolRequest() { }
