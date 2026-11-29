@@ -32,8 +32,8 @@ public sealed class ViewRendererTests : IDisposable
         {
             Items =
             [
-                new() { Symbol = "XAU", Name = "Gold", PriceUsd = 2500.5m, PriceEur = 2280.3m, ChpEur = 0.45m, ChpUsd = 1.62m },
-                new() { Symbol = "XAG", Name = "Silver", PriceUsd = 30.2m, PriceEur = 27.5m, ChpEur = -0.15m }
+                new() { Symbol = "XAU", Name = "Gold", PriceUsd = 2500.5m, PriceEur = 2280.3m, ChangePercentEur = 0.45m, ChangePercentUsd = 1.62m },
+                new() { Symbol = "XAG", Name = "Silver", PriceUsd = 30.2m, PriceEur = 27.5m, ChangePercentEur = -0.15m }
             ]
         };
 
@@ -93,8 +93,8 @@ public sealed class ViewRendererTests : IDisposable
             HighPrice = 2290m,
             LowPrice = 2260m,
             PrevClosePrice = 2295.6m,
-            Ch = 10.3m,
-            Chp = 0.45m,
+            Change = 10.3m,
+            ChangePercent = 0.45m,
             DifferencePrevClose = -15.3m,
             VolatilityRange = 30m,
             VolatilityPercent = 1.33m,
@@ -120,7 +120,7 @@ public sealed class ViewRendererTests : IDisposable
               ├─────────────────────────────────┬────────────────────────────────┤
               │  HIGH:              2,290.00 €  │  LOW:              2,260.00 €  │
               │  OPEN:              2,270.00 €  │  EUR/USD:              1.0942  │
-              │  CH:                  +10.30 €  │  CHP:                 +0.45 %  │
+              │  CHANGE:              +10.30 €  │  CHANGE %:            +0.45 %  │
               └─────────────────────────────────┴────────────────────────────────┘
 
               ┌──────────────────────────────────────────────────────────────────┐
@@ -158,7 +158,7 @@ public sealed class ViewRendererTests : IDisposable
         TradingRenderer.Render(new TradingPriceDto(), Metal.All[0], "€", lastUpdate: null);
 
         Assert.Contains("  │  HIGH:                       —  │  LOW:                       —  │", _console.Text);
-        Assert.Contains("  │  CH:                         —  │  CHP:                       —  │", _console.Text);
+        Assert.Contains("  │  CHANGE:                     —  │  CHANGE %:                  —  │", _console.Text);
         Assert.DoesNotContain("Last update", _console.Text);
     }
 

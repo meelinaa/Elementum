@@ -8,8 +8,8 @@ public sealed record LiveMetalPriceDto
     public decimal PriceEur { get; init; }
     public decimal? OpenPriceUsd { get; init; }
     public decimal? OpenPriceEur { get; init; }
-    public decimal? ChpUsd { get; init; }
-    public decimal? ChpEur { get; init; }
+    public decimal? ChangePercentUsd { get; init; }
+    public decimal? ChangePercentEur { get; init; }
     public decimal? HighPriceUsd { get; init; }
     public decimal? HighPriceEur { get; init; }
     public decimal? LowPriceUsd { get; init; }

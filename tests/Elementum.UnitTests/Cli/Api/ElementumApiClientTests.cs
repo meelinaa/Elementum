@@ -30,7 +30,7 @@ public class ElementumApiClientTests
     {
         // Arrange
         _handler.Answers = ["""
-            {"items": [{"symbol": "XAU", "name": "Gold", "priceUsd": 2400.5, "priceEur": 2200.1, "chpUsd": null}],
+            {"items": [{"symbol": "XAU", "name": "Gold", "priceUsd": 2400.5, "priceEur": 2200.1, "changePercentUsd": null}],
              "timestamp": 1700000000}
             """];
 
@@ -40,7 +40,7 @@ public class ElementumApiClientTests
         // Assert
         Assert.Equal(1700000000, overview.Timestamp);
         var gold = Assert.Single(overview.Items);
-        Assert.Equal(("XAU", "Gold", 2400.5m, 2200.1m, null), (gold.Symbol, gold.Name, gold.PriceUsd, gold.PriceEur, gold.ChpUsd));
+        Assert.Equal(("XAU", "Gold", 2400.5m, 2200.1m, null), (gold.Symbol, gold.Name, gold.PriceUsd, gold.PriceEur, gold.ChangePercentUsd));
         Assert.Equal(["/api/v1/prices/live"], _handler.Requests);
     }
 

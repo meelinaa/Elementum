@@ -9,7 +9,6 @@ namespace Elementum.Application.DTOs;
 [ImmutableObject(true)]
 public sealed record TradingPriceDto
 {
-    public int Id { get; init; }
     public string Symbol { get; init; } = string.Empty;
     public string MetalName { get; init; } = string.Empty;
     public string Exchange { get; init; } = "EDELMETALLE";
@@ -21,8 +20,8 @@ public sealed record TradingPriceDto
     public decimal? OpenPrice { get; init; }
     public decimal? LowPrice { get; init; }
     public decimal? HighPrice { get; init; }
-    public decimal? Ch { get; init; }
-    public decimal? Chp { get; init; }
+    public decimal? Change { get; init; }
+    public decimal? ChangePercent { get; init; }
     public decimal? DifferencePrevClose { get; init; }
     public decimal? VolatilityRange { get; init; }
     public decimal? VolatilityPercent { get; init; }

@@ -86,10 +86,10 @@ public class LivePricesUseCaseTests
         var gold = result.Items.Single(i => i.Symbol == "XAU");
         Assert.Equal(
             (2400m, 2550m, 2380m, 2450m, 4.17m), // 100 / 2400 = 4.17 %
-            (gold.OpenPriceUsd, gold.HighPriceUsd, gold.LowPriceUsd, gold.PrevCloseUsd, gold.ChpUsd));
+            (gold.OpenPriceUsd, gold.HighPriceUsd, gold.LowPriceUsd, gold.PrevCloseUsd, gold.ChangePercentUsd));
         Assert.Equal(
             (2200m, 2310m, 2190m, 2250m, 4.55m), // 100 / 2200 = 4.55 %
-            (gold.OpenPriceEur, gold.HighPriceEur, gold.LowPriceEur, gold.PrevCloseEur, gold.ChpEur));
+            (gold.OpenPriceEur, gold.HighPriceEur, gold.LowPriceEur, gold.PrevCloseEur, gold.ChangePercentEur));
         _repositoryMock.Verify(
             r => r.GetDailySummariesAsync(Day.AddDays(-7), Day, It.IsAny<CancellationToken>()), Times.Once);
         _repositoryMock.VerifyNoOtherCalls();
@@ -172,7 +172,7 @@ public class LivePricesUseCaseTests
         var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
         Assert.Equal(
             (2300m, 2300m, 2300m, 2300m), (result.OpenPrice, result.HighPrice, result.LowPrice, result.PrevClosePrice));
-        Assert.Equal((0m, 0m, 0m), (result.Ch, result.Chp, result.DifferencePrevClose));
+        Assert.Equal((0m, 0m, 0m), (result.Change, result.ChangePercent, result.DifferencePrevClose));
 
         // Act & Assert - only the candle of the same day
         SetupCandles(CreateCandle(Day, open: 2200m, high: 2350m, low: 2190m, close: 2250m));
