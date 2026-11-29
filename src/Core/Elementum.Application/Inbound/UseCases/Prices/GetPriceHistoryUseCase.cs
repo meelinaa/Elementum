@@ -25,6 +25,7 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         _timeProvider = timeProvider;
     }
 
+    /// <inheritdoc />
     public async ValueTask<PriceHistoryPageDto> GetBySymbolAsync(
         string symbol,
         string? currency = null,
@@ -35,61 +36,32 @@ public class GetPriceHistoryUseCase : IGetPriceHistoryUseCase
         CancellationToken ct = default)
     {
         var metal = MetalCatalog.Get(symbol);
-        var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
-        var (resolvedFrom, resolvedTo) = HistoryQueryLimits.ResolveRange(from, to, today);
-        return await GetByDateRangeAsync(metal.Symbol, resolvedFrom, resolvedTo, currency, skip, take, ct);
-    }
-
-    private async ValueTask<PriceHistoryPageDto> GetByDateRangeAsync(
-        string symbol,
-        DateOnly firstDate,
-        DateOnly lastDate,
-        string? currency,
-        int skip,
-        int? take,
-        CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(currency))
-            currency = Currency.FromCode(currency).Code;
-
+        var currencyCode = string.IsNullOrWhiteSpace(currency) ? null : Currency.FromCode(currency).Code;
+        var (firstDate, lastDate) = ResolveRange(from, to);
         var effectiveSkip = HistoryQueryLimits.ClampSkip(skip);
         var effectiveTake = HistoryQueryLimits.ClampTake(take);
 
         var (entities, totalCount) = await _repository.GetPriceHistoryByMetalSymbolAndDateRangeAsync(
-            symbol,
+            metal.Symbol,
             firstDate,
             lastDate,
-            currency,
+            currencyCode,
             effectiveSkip,
             effectiveTake,
             ct);
 
-        var items = entities.Select(e => e.ToPriceHistoryDto()).ToList();
-        var hasMore = effectiveSkip + items.Count < totalCount;
-        var curParam = string.IsNullOrWhiteSpace(currency) ? "" : $"&currency={Uri.EscapeDataString(currency)}";
-        var fromParam = $"from={firstDate:yyyy-MM-dd}";
-        var toParam = $"&to={lastDate:yyyy-MM-dd}";
-        var takeParam = $"&take={effectiveTake}";
-
-        string? nextPageUrl = hasMore
-            ? $"/api/v1/history/{Uri.EscapeDataString(symbol)}?{fromParam}{toParam}&skip={effectiveSkip + effectiveTake}{takeParam}{curParam}"
-            : null;
-
-        string? prevPageUrl = effectiveSkip > 0
-            ? $"/api/v1/history/{Uri.EscapeDataString(symbol)}?{fromParam}{toParam}&skip={Math.Max(0, effectiveSkip - effectiveTake)}{takeParam}{curParam}"
-            : null;
-
         return new PriceHistoryPageDto
         {
-            Items = items,
+            Items = entities.Select(e => e.ToPriceHistoryDto()).ToList(),
             Skip = effectiveSkip,
             Take = effectiveTake,
             TotalCount = totalCount,
-            HasMore = hasMore,
+            HasMore = effectiveSkip + entities.Count < totalCount,
             From = firstDate,
-            To = lastDate,
-            NextPageUrl = nextPageUrl,
-            PrevPageUrl = prevPageUrl
+            To = lastDate
         };
     }
+
+    private (DateOnly From, DateOnly To) ResolveRange(string? from, string? to) =>
+        HistoryQueryLimits.ResolveRange(from, to, DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime));
 }
