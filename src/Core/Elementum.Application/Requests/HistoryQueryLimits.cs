@@ -26,7 +26,7 @@ public static class HistoryQueryLimits
         return Math.Min(take.Value, MaxTake);
     }
 
-    public static int ClampSkip(int skip) => skip < 0 ? 0 : skip;
+    public static int ClampSkip(int skip) => Math.Max(skip, 0);
 
     /// <summary>
     /// Resolves optional ISO dates: omitted range defaults to the last <see cref="DefaultLookbackDays"/> days;

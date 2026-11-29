@@ -23,11 +23,14 @@ public class DateRangeRequestValidatorTests
         Assert.True(result.IsValid);
     }
 
-    // RIGHT-[B]ICEP: omitted from/to is valid — the use case applies the last-30-days default
-    [Fact]
-    public void Validate_WhenBothDatesOmitted_PassesValidation()
+    // RIGHT-[B]ICEP: omitted or blank from/to is valid — the use case applies the last-30-days default
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Validate_WhenBothDatesOmitted_PassesValidation(string? date)
     {
-        var result = _validator.Validate(new DateRangeRequest());
+        var result = _validator.Validate(new DateRangeRequest(date, date));
 
         Assert.True(result.IsValid);
     }
@@ -46,33 +49,34 @@ public class DateRangeRequestValidatorTests
         Assert.True(result.IsValid);
     }
 
-    // RIGHT-BIC[E]P: Verifies that StartDate after EndDate triggers validation failure
-    [Fact]
-    public void Validate_WhenStartAfterEnd_FailsValidation()
+    // RIGHT-BIC[E]P: If From is after To, there is only this message, even if From is also in the future
+    [Theory]
+    [InlineData("2024-01-11", "2024-01-10")]
+    [InlineData("2026-08-18", "2026-08-17")]
+    public void Validate_WhenFromIsAfterTo_ReturnsOneError(string from, string to)
     {
-        // Arrange
-        var request = new DateRangeRequest("2024-01-20", "2024-01-10");
-
         // Act
-        var result = _validator.Validate(request);
+        var result = _validator.Validate(new DateRangeRequest(from, to));
 
         // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.ErrorMessage.Contains("From cannot be after To"));
+        Assert.Equal("From cannot be after To.", Assert.Single(result.Errors).ErrorMessage);
     }
 
-    // RIGHT-BIC[E]P: Verifies that invalid date formats (non ISO-8601) fail validation
-    [Fact]
-    public void Validate_WhenInvalidDateFormat_FailsValidation()
+    // RIGHT-BIC[E]P: Each date is checked on its own, so an error in one does not hide an error in the other
+    [Theory]
+    [InlineData("20-01-2024", null, "From")]
+    [InlineData(null, "not-a-date", "To")]
+    [InlineData("2024-01-01", "2024-02-30", "To")]
+    [InlineData("2024-1-1", "2024-01-01T00:00:00", "From,To")]
+    public void Validate_WhenDateFormatIsInvalid_FailsOnEachInvalidDate(string? from, string? to, string expectedProperties)
     {
-        // Arrange
-        var request = new DateRangeRequest("20-01-2024", "not-a-date");
-
         // Act
-        var result = _validator.Validate(request);
+        var result = _validator.Validate(new DateRangeRequest(from, to));
 
         // Assert
-        Assert.False(result.IsValid);
+        Assert.Equal(
+            expectedProperties.Split(',').Select(name => (name, $"{name} must be a valid date in ISO format yyyy-MM-dd.")),
+            result.Errors.Select(error => (error.PropertyName, error.ErrorMessage)));
     }
 
     // RIGHT-[B]ICEP: The current UTC day is valid, the next one is in the future. Without To, this applies to From

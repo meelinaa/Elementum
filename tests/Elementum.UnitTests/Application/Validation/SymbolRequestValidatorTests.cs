@@ -43,23 +43,30 @@ public class SymbolRequestValidatorTests
         Assert.True(result.IsValid);
     }
 
-    // RIGHT-BIC[E]P: invalid symbols must fail with at least one validation error message
+    // RIGHT-BIC[E]P: every invalid symbol leads to exactly one message that names the problem
     [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData("A")]
-    [InlineData("TOOLONGSYMBOLNAMETHATEXCEEDS15CHARS")]
-    [InlineData("XAU$USD")]
-    public void Validate_WhenSymbolIsInvalid_FailsValidation(string symbol)
+    [InlineData("", "Symbol is required and cannot be empty.")]
+    [InlineData(" ", "Symbol is required and cannot be empty.")]
+    [InlineData("A", "Symbol must be at least 2 characters long.")]
+    [InlineData("ABCDEFGHIJKLMNOP", "Symbol cannot exceed 15 characters.")]
+    [InlineData("XAU$USD", "Symbol must be a valid alphanumeric identifier (e.g. XAU, XAG, XPT, XPD).")]
+    public void Validate_WhenSymbolIsInvalid_ReturnsOneError(string symbol, string expectedError)
     {
-        // Arrange
-        var request = new SymbolRequest(symbol);
-
         // Act
-        var result = _validator.Validate(request);
+        var result = _validator.Validate(new SymbolRequest(symbol));
 
         // Assert
-        Assert.False(result.IsValid);
-        Assert.NotEmpty(result.Errors);
+        Assert.Equal(expectedError, Assert.Single(result.Errors).ErrorMessage);
+    }
+
+    // RIGHT-[B]ICEP: a missing symbol is the same as an empty one
+    [Fact]
+    public void Validate_WhenSymbolIsMissing_ReturnsOneError()
+    {
+        // Act
+        var result = _validator.Validate(new SymbolRequest());
+
+        // Assert
+        Assert.Equal("Symbol is required and cannot be empty.", Assert.Single(result.Errors).ErrorMessage);
     }
 }

@@ -58,8 +58,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         CancellationToken cancellationToken = default)
     {
         var metal = MetalCatalog.Get(symbol);
-        var normCurrency = Currency.FromCode(
-            string.IsNullOrWhiteSpace(currency) ? DomainConstants.Currencies.Eur : currency).Code;
+        var normCurrency = Currency.FromCode(currency).Code;
 
         var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
         var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);

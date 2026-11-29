@@ -22,6 +22,7 @@ public class DailyCandlesQueryRequestValidatorTests
     [InlineData(null, "not-a-date", null, "From")]
     [InlineData(null, null, "2026-08-18", "To")]
     [InlineData(null, null, "1999-12-31", "To")]
+    [InlineData(null, "2020-01-01", "not-a-date", "To")] // The length of this range is unknown
     public void Validate_WhenValueIsInvalid_FailsOnIt(string? currency, string? from, string? to, string expectedProperty)
     {
         // Act

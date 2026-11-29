@@ -11,19 +11,13 @@ public partial class SymbolRequestValidator : AbstractValidator<SymbolRequest>
 {
     public SymbolRequestValidator()
     {
+        // Stops at the first error: an empty symbol is also too short, but that is not worth another message.
         RuleFor(x => x.Symbol)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("Symbol is required and cannot be empty.")
             .MinimumLength(2).WithMessage("Symbol must be at least 2 characters long.")
             .MaximumLength(15).WithMessage("Symbol cannot exceed 15 characters.")
-            .Must(BeValidSymbolFormat).WithMessage("Symbol must be a valid alphanumeric identifier (e.g. XAU, XAG, XPT, XPD).");
-    }
-
-    private static bool BeValidSymbolFormat(string symbol)
-    {
-        if (string.IsNullOrWhiteSpace(symbol))
-            return false;
-
-        return SymbolRegex().IsMatch(symbol.Trim());
+            .Must(symbol => SymbolRegex().IsMatch(symbol.Trim())).WithMessage("Symbol must be a valid alphanumeric identifier (e.g. XAU, XAG, XPT, XPD).");
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_:\-]+$")]

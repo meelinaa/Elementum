@@ -1,0 +1,25 @@
+using Elementum.Application.Exceptions;
+
+namespace Elementum.UnitTests.Application.Exceptions;
+
+public class ApplicationExceptionMessageTests
+{
+    // [R]IGHT-BICEP: These messages appear in the log, so they must say what is wrong and how to fix it
+    [Fact]
+    public void Message_DescribesProblem()
+    {
+        Assert.Equal(
+            "Connection string is missing. Set ConnectionStrings:DefaultConnection in appsettings.Development.json, "
+            + "or the environment variable ConnectionStrings__DefaultConnection or CONNECTION_STRING.",
+            ConfigurationException.MissingConnectionString("DefaultConnection").Message);
+        Assert.Equal(
+            "Setting RateLimiting:Window has the invalid value 'abc'. Expected: a time span.",
+            ConfigurationException.InvalidValue("RateLimiting:Window", "abc", "a time span").Message);
+        Assert.Equal(
+            "External metals API returned an empty or invalid response body.",
+            ExternalApiException.InvalidPayload().Message);
+        Assert.Equal(
+            "Only 2 of 8 prices can be saved, because the metals table is incomplete.",
+            ExternalApiException.IncompleteMetalsCatalog(2, 8).Message);
+    }
+}
