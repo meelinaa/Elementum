@@ -10,4 +10,7 @@ public sealed class ConfigurationException : ApplicationException
     public static ConfigurationException MissingConnectionString(string key) =>
         new($"Connection string is missing. Set ConnectionStrings:{key} in appsettings.Development.json, " +
             $"or the environment variable ConnectionStrings__{key} or CONNECTION_STRING.");
+
+    public static ConfigurationException InvalidValue(string key, string value, string expected) =>
+        new($"Setting {key} has the invalid value '{value}'. Expected: {expected}.");
 }

@@ -77,11 +77,14 @@ public static class ApiApplicationPipelineExtensions
         // Return a small HTML or plain body for 404/405 etc. instead of an empty response body.
         app.UseStatusCodePages();
 
+        // Health probes are exempt from rate limiting: a client that used up its limit must not make
+        // a healthy instance look dead.
+
         // Liveness: always 200 (no DB check) — used by orchestrators that only need process-up.
         app.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = _ => false
-        });
+        }).DisableRateLimiting();
 
         // Readiness: runs checks tagged "ready" (database).
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
@@ -103,7 +106,7 @@ public static class ApiApplicationPipelineExtensions
                 };
                 await context.Response.WriteAsync(JsonSerializer.Serialize(response, new JsonSerializerOptions { WriteIndented = true }));
             }
-        });
+        }).DisableRateLimiting();
 
         app.MapControllers();
     }
