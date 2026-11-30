@@ -5,6 +5,44 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  # The API stops at 0:10, and nobody calls it. The alert starts after 2 + 5 minutes.
+  - name: a service that is down causes an alert, even without requests
+    interval: 1m
+    input_series:
+      - series: dotnet_process_memory_working_set_bytes{job="elementum-api"}
+        values: "100x10 _x60"
+      - series: dotnet_process_memory_working_set_bytes{job="elementum-worker"}
+        values: "100x70"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: elementum-api
+            exp_annotations:
+              summary: elementum-api is down
+              description: It no longer sends metrics. Check whether it is running, and its log.
+
+  # Both services start one minute after Prometheus.
+  - name: the start of the services does not cause an alert
+    interval: 1m
+    input_series:
+      - series: dotnet_process_memory_working_set_bytes{job="elementum-api"}
+        values: "_x1 100x30"
+      - series: dotnet_process_memory_working_set_bytes{job="elementum-worker"}
+        values: "_x1 100x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ServiceDown
+        exp_alerts: []
+
   # The last success was at 0:00, and later imports fail. The limit is 2:15, and the alert starts 10 minutes later.
   - name: an import that fails for too long causes an alert
     interval: 1m
@@ -55,6 +93,56 @@ tests:
       - eval_time: 30h
         alertname: NoSuccessfulImport
         exp_alerts: *no-import
+
+  # The imports are successful, but the quote is always from 0:00. The limit is 96 hours.
+  - name: a frozen upstream feed causes an alert
+    interval: 1h
+    input_series:
+      - series: elementum_ingestion_last_success_time_seconds{job="elementum-worker"}
+        values: "0+3600x120"
+      - series: elementum_ingestion_quote_time_seconds{job="elementum-worker"}
+        values: "0x120"
+    alert_rule_test:
+      - eval_time: 96h
+        alertname: FrozenQuotes
+        exp_alerts: []
+      - eval_time: 96h30m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
+      - eval_time: 97h
+        alertname: FrozenQuotes
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The prices of the metals API are 4d 1h 0m 0s old
+              description: The imports are successful, but the metals API always sends the same quote.
+
+  # The maintenance fails at 0:10, 0:20 and 0:30. Meanwhile, the imports are successful.
+  - name: several failed maintenance runs cause their own alert
+    interval: 1m
+    input_series:
+      - series: elementum_ingestion_last_success_time_seconds{job="elementum-worker"}
+        values: "0+60x60"
+      - series: elementum_maintenance_runs_total{job="elementum-worker", outcome="error"}
+        values: "0x9 1x9 2x9 3x30"
+      - series: elementum_maintenance_runs_total{job="elementum-worker", outcome="success"}
+        values: "5x60"
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: MaintenanceFailed
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: MaintenanceFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The daily maintenance fails again and again
+              description: Prices are still imported, but old ones are not deleted. Check the log of the Worker.
+      - eval_time: 31m
+        alertname: NoSuccessfulImport
+        exp_alerts: []
 
   # 10 % of 20 requests per minute fail.
   - name: many server errors cause an alert

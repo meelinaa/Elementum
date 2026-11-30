@@ -26,7 +26,7 @@ public static partial class WorkerLogMessages
     [LoggerMessage(
         EventId = 1005,
         Level = LogLevel.Warning,
-        Message = "Ingestion failed or was skipped {IncompleteRuns} time(s) in a row. Retrying before the next scheduled run.")]
+        Message = "The run failed or was skipped {IncompleteRuns} time(s) in a row. Retrying before the next scheduled run.")]
     public static partial void RetryScheduled(ILogger logger, int incompleteRuns);
 
     [LoggerMessage(
@@ -44,7 +44,7 @@ public static partial class WorkerLogMessages
     [LoggerMessage(
         EventId = 1011,
         Level = LogLevel.Error,
-        Message = "Unhandled exception during metals ingestion job execution. Host process remains running.")]
+        Message = "The run failed. The Worker keeps running.")]
     public static partial void JobUnhandledError(ILogger logger, Exception ex);
 
     [LoggerMessage(

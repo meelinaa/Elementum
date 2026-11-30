@@ -27,10 +27,12 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 
 | Metric | Name in Prometheus | Meaning |
 |--------|--------------------|---------|
-| `elementum.ingestion.runs` | `elementum_ingestion_runs_total` | Finished runs by `outcome`: `success`, `error`, or `skipped` because another instance was already importing. Failed runs include those that could not update the database or request the lock. |
-| `elementum.ingestion.errors` | `elementum_ingestion_errors_total` | Failed runs by `error.type` (the type of the exception). |
+| `elementum.ingestion.runs` | `elementum_ingestion_runs_total` | Finished imports by `outcome`: `success`, `error`, or `skipped` because another instance was already importing. Failed imports include those that could not update the database or request the lock. |
+| `elementum.ingestion.errors` | `elementum_ingestion_errors_total` | Failed imports by `error.type` (the type of the exception). |
 | `elementum.ingestion.prices_saved` | `elementum_ingestion_prices_saved_total` | New prices. Does not increase if the upstream still sends the previous quote. |
-| `elementum.ingestion.last_success.time` | `elementum_ingestion_last_success_time_seconds` | Time of the last successful run (Unix time). Does not exist before the first one. |
+| `elementum.ingestion.last_success.time` | `elementum_ingestion_last_success_time_seconds` | Time of the last successful import (Unix time). Does not exist before the first one. |
+| `elementum.ingestion.quote.time` | `elementum_ingestion_quote_time_seconds` | Time of the prices in the last quote (Unix time). Does not change while the upstream feed is frozen. |
+| `elementum.maintenance.runs` | `elementum_maintenance_runs_total` | Finished daily maintenance runs by `outcome`: `success` or `error`. |
 
 In Prometheus, the labels are called `outcome` and `error_type`.
 

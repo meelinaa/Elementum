@@ -1,5 +1,6 @@
 using Elementum.Application;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Inbound.UseCases.Maintenance;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
 using Elementum.Application.Services;
@@ -24,6 +25,7 @@ public class ApplicationServiceCollectionExtensionsTests
         // Assert - verify registrations in service collection
         Assert.Contains(services, d => d.ServiceType == typeof(ILiveQuotesProvider) && d.Lifetime == ServiceLifetime.Scoped);
         Assert.Contains(services, d => d.ServiceType == typeof(IIngestPricesUseCase) && d.Lifetime == ServiceLifetime.Scoped);
+        Assert.Contains(services, d => d.ServiceType == typeof(IRunDailyMaintenanceUseCase) && d.Lifetime == ServiceLifetime.Scoped);
         Assert.Contains(services, d => d.ServiceType == typeof(IGetPriceHistoryUseCase) && d.Lifetime == ServiceLifetime.Scoped);
         Assert.Contains(services, d => d.ServiceType == typeof(ILivePricesUseCase) && d.Lifetime == ServiceLifetime.Scoped);
 

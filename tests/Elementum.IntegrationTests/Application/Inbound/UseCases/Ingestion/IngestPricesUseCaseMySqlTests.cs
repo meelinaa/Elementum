@@ -1,5 +1,6 @@
 using System.Globalization;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Inbound.UseCases.Maintenance;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
@@ -16,7 +17,9 @@ using Moq;
 
 namespace Elementum.IntegrationTests.Application.Inbound.UseCases.Ingestion;
 
-/// <summary>Ingestion over several days with the real repository, real MySQL and a fake clock.</summary>
+/// <summary>
+/// Import and maintenance over several days with the real repository, real MySQL and a fake clock.
+/// </summary>
 [Collection(MySqlCollection.Name)]
 public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
 {
@@ -46,7 +49,7 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
     private static DateTimeOffset Utc(string time) =>
         DateTimeOffset.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
 
-    /// <summary>Runs the ingestion at the given time, like the Worker in its own scope.</summary>
+    /// <summary>Runs the import and the maintenance at the given time, like the Worker in its own scope.</summary>
     /// <returns>The number of new ticks.</returns>
     private async Task<int> RunAsync(string now, string quoteTime, decimal goldEur)
     {
@@ -57,15 +60,24 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
 
         await using var db = MySqlTestContext.Create(_connectionString);
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator());
-        var useCase = new IngestPricesUseCase(
+        var import = new IngestPricesUseCase(
             new LiveQuotesProvider(apiClient.Object, new MarketQuoteValidator(_clock)),
+            repository,
+            repository,
+            Options.Create(_options),
+            _clock,
+            NullLogger<IngestPricesUseCase>.Instance);
+        var maintenance = new RunDailyMaintenanceUseCase(
             repository,
             repository,
             _maintenanceSchedule,
             Options.Create(_options),
             _clock,
-            NullLogger<IngestPricesUseCase>.Instance);
-        return await useCase.ExecuteAsync();
+            NullLogger<RunDailyMaintenanceUseCase>.Instance);
+
+        var result = await import.ExecuteAsync();
+        await maintenance.ExecuteAsync();
+        return result.NewTicks;
     }
 
     private async Task<Dictionary<DateOnly, OhlcCandle>> GetGoldEurCandlesAsync()

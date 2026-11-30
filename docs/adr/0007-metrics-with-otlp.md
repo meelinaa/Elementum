@@ -24,4 +24,4 @@ Compose contains Prometheus and a Grafana dashboard as an optional addition (`do
 
 - Only stable packages are used, and the API has no additional public endpoint.
 - Other systems that support OTLP can be used without changing the code.
-- Prometheus cannot tell by itself when a service is down, because it does not fetch anything. An alert rule therefore checks how long ago the last successful import was.
+- Prometheus cannot tell by itself when a service is down, because it does not fetch anything. Alert rules therefore check whether each service still sends metrics, and how long ago the last successful import was.

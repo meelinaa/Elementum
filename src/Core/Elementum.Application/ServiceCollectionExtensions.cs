@@ -1,4 +1,5 @@
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Inbound.UseCases.Maintenance;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Services;
 using FluentValidation;
@@ -25,6 +26,7 @@ public static class ServiceCollectionExtensions
         // The import must not use cached quotes, so it gets this class instead of the interface.
         services.AddScoped<LiveQuotesProvider>();
         services.AddScoped<IIngestPricesUseCase, IngestPricesUseCase>();
+        services.AddScoped<IRunDailyMaintenanceUseCase, RunDailyMaintenanceUseCase>();
 
         services.AddValidatorsFromAssembly(typeof(ServiceCollectionExtensions).Assembly);
 
