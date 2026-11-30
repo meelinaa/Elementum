@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using Elementum.Contracts;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,23 @@ public class UpstreamResponseIntegrationTests
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.Equal("Upstream service error", problem?.Title);
         Assert.Equal(expectedRequests, factory.Requests);
+    }
+
+    // RIGHT-BIC[E]P: the connection breaks in the middle of the response
+    [Fact]
+    public async Task GetLivePrices_WhenUpstreamResponseBreaksOff_Returns502()
+    {
+        // Arrange
+        await using var factory = new StubUpstreamWebApplicationFactory((_, _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BreakingStream()) }));
+
+        // Act
+        var response = await factory.CreateClient().GetAsync("/api/v1/prices/live");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("Upstream service error", problem?.Title);
     }
 
     // RIGHT-BIC[E]P: a short upstream hiccup stays invisible for the client
@@ -154,5 +172,20 @@ public class UpstreamResponseIntegrationTests
         Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.Equal("Gateway timeout", problem?.Title);
+    }
+
+    /// <summary>Returns the beginning of the document. Then the connection breaks.</summary>
+    private sealed class BreakingStream : MemoryStream
+    {
+        private bool _started;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_started)
+                throw new IOException("The connection was closed.");
+
+            _started = true;
+            return ValueTask.FromResult(Encoding.UTF8.GetBytes("{\"gold_usd\": 36", buffer.Span));
+        }
     }
 }

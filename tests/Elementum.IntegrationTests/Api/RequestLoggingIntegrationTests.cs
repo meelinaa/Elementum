@@ -36,9 +36,10 @@ public class RequestLoggingIntegrationTests
         Assert.Contains(events, e => e.RenderMessage(CultureInfo.InvariantCulture).StartsWith("HTTP \"GET\" \"/api/v1/prices/live\" responded 500", StringComparison.Ordinal));
     }
 
-    // RIGHT-BI[C]EP: An error passes through several classes, but it must appear in the log only once
+    // RIGHT-BI[C]EP: An error passes through several classes, but every failed request only causes one error in the log.
+    // The break of the upstream is a warning. It contains the cause, because nobody may have waited for the failed call
     [Fact]
-    public async Task FailedRequest_LogsTheExceptionOnlyOnce()
+    public async Task FailedRequests_LogOneErrorEach_AndTheBreakAsWarning()
     {
         // Arrange - the real client receives a maintenance page instead of JSON
         var sink = new CollectingSink();
@@ -47,13 +48,19 @@ public class RequestLoggingIntegrationTests
         await using var factory = baseFactory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(sink)));
 
-        // Act
-        await factory.CreateClient().GetAsync("/api/v1/prices/live");
+        var client = factory.CreateClient();
+
+        // Act - the second failure also opens the circuit breaker
+        await client.GetAsync("/api/v1/prices/live");
+        await client.GetAsync("/api/v1/prices/live");
 
         // Assert
-        var logEvent = Assert.Single(sink.Events, e => e.Exception is not null);
-        Assert.Equal(LogEventLevel.Error, logEvent.Level);
-        Assert.IsType<ExternalApiException>(logEvent.Exception);
+        var logEvents = sink.Events.Where(e => e.Exception is not null).ToList();
+        Assert.Equal(2, logEvents.Count(e => e.Level == LogEventLevel.Error));
+        var warning = Assert.Single(logEvents, e => e.Level == LogEventLevel.Warning);
+        Assert.Contains("OnCircuitOpened", warning.RenderMessage(CultureInfo.InvariantCulture));
+        Assert.Equal(3, logEvents.Count);
+        Assert.All(logEvents, e => Assert.IsType<ExternalApiException>(e.Exception));
     }
 
     // RIGHT-[B]ICEP: successful probes run every few seconds and must not flood the log, normal requests still appear

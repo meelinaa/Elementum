@@ -22,6 +22,9 @@ public class ApplicationExceptionMessageTests
             "External metals API returned an empty or invalid response body.",
             ExternalApiException.InvalidPayload().Message);
         Assert.Equal(
+            "The connection to the external metals API broke before its response was complete.",
+            ExternalApiException.IncompleteResponse(new IOException()).Message);
+        Assert.Equal(
             "Only 2 of 8 prices can be saved, because the metals table is incomplete.",
             IncompleteMetalsTableException.For(2, 8).Message);
     }

@@ -44,12 +44,19 @@ public class CachedLiveQuotesProvider : ILiveQuotesProvider
     }
 
     /// <inheritdoc />
-    public async Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken = default) =>
-        await _cache.GetOrCallAsync<ILiveQuotesProvider, MarketQuote>(
-            _scopeFactory,
-            CacheKey,
-            (inner, token) => _circuitBreaker.ExecuteAsync(
-                async pipelineToken => await inner.GetLiveQuoteAsync(pipelineToken), token),
-            CacheOptions,
-            cancellationToken);
+    /// <remarks>
+    /// The token only ends the waiting of its client. The call itself continues, even if nobody waits for it anymore, and
+    /// new clients join it. HybridCache would cancel it when its last client disconnects. Then, clients with a shorter
+    /// time limit would hide its failure from the circuit breaker, or its quote would get lost. The metals API client
+    /// ends the call after 35 seconds at the latest.
+    /// </remarks>
+    public Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken = default) =>
+        _cache.GetOrCallAsync<ILiveQuotesProvider, MarketQuote>(
+                _scopeFactory,
+                CacheKey,
+                (inner, token) => _circuitBreaker.ExecuteAsync(async t => await inner.GetLiveQuoteAsync(t), token),
+                CacheOptions,
+                CancellationToken.None)
+            .AsTask()
+            .WaitAsync(cancellationToken);
 }

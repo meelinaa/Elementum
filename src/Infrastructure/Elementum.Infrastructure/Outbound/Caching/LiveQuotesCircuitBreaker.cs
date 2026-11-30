@@ -1,3 +1,4 @@
+using Polly;
 using Polly.CircuitBreaker;
 
 namespace Elementum.Infrastructure.Outbound.Caching;
@@ -12,17 +13,20 @@ public static class LiveQuotesCircuitBreaker
     /// <summary>Name of the pipeline in DI, log messages and metrics.</summary>
     public const string PipelineName = "live-quotes";
 
-    private static readonly TimeSpan BreakDuration = TimeSpan.FromSeconds(30);
-
     /// <summary>
-    /// Two failed calls in a row cause a break. After that, one call checks whether the upstream works again. Canceled
-    /// calls do not count.
+    /// Two failed calls in a row cause a break. After that, one call checks whether the upstream works again. Clients
+    /// cannot cancel a call, so every exception is a failure, also a cancellation, e.g. because of a time limit. By
+    /// default, Polly counts a canceled call as a success.
     /// </summary>
     public static CircuitBreakerStrategyOptions CreateOptions() => new()
     {
+        ShouldHandle = new PredicateBuilder().Handle<Exception>(),
         FailureRatio = 1.0,
         MinimumThroughput = 2, // The lowest value that Polly allows
-        SamplingDuration = BreakDuration,
-        BreakDuration = BreakDuration
+
+        // If the upstream does not answer, a call only fails after up to 35 seconds. Both failures must fit into this
+        // period, but a success cannot, because its quote stays in the cache for 5 minutes.
+        SamplingDuration = TimeSpan.FromMinutes(2),
+        BreakDuration = TimeSpan.FromSeconds(30)
     };
 }

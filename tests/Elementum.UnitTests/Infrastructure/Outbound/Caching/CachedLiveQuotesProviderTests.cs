@@ -121,21 +121,116 @@ public class CachedLiveQuotesProviderTests
         Assert.Same(Quote, await decorator.GetLiveQuoteAsync());
     }
 
-    // RIGHT-BIC[E]P: If clients close their connections, the upstream is not broken
+    // RIGHT-[B]ICEP: If the upstream does not answer, a call only fails after up to 35 seconds. Two of them in a row also
+    // cause a break
     [Fact]
-    public async Task GetLiveQuoteAsync_WhenCallsAreCancelled_DoesNotPause()
+    public async Task GetLiveQuoteAsync_WhenTwoSlowCallsFail_Pauses()
     {
         // Arrange
         var decorator = CreateDecorator();
-        _innerMock.SetupSequence(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new OperationCanceledException())
-            .ThrowsAsync(new TaskCanceledException())
-            .ReturnsAsync(Quote);
+        _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            _clock.Advance(TimeSpan.FromSeconds(35));
+            return Task.FromException<MarketQuote>(new TimeoutException());
+        });
 
-        // Act & Assert
+        // Act
+        await Assert.ThrowsAsync<TimeoutException>(() => decorator.GetLiveQuoteAsync());
+        await Assert.ThrowsAsync<TimeoutException>(() => decorator.GetLiveQuoteAsync());
+
+        // Assert
+        await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+    }
+
+    // RIGHT-BIC[E]P: Clients cannot cancel a call, so a canceled one is also a failure, e.g. because of a time limit of the
+    // HTTP client
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenTwoCallsAreCanceled_Pauses()
+    {
+        // Arrange
+        var decorator = CreateDecorator();
+        _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new TaskCanceledException());
+
+        // Act
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => decorator.GetLiveQuoteAsync());
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => decorator.GetLiveQuoteAsync());
+
+        // Assert
+        await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+    }
+
+    // RIGHT-BIC[E]P: The call continues even if nobody waits for it anymore. Otherwise, its failure would not count, and
+    // every client with a shorter time limit would prevent the break
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenAllClientsDisconnect_StillCountsTheFailure()
+    {
+        // Arrange
+        _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new TimeoutException());
+        var (decorator, answer, ended) = await StartCallWithoutClientsAsync();
+
+        // Act - the first call fails, and then a second one. For a moment, clients can still join the first one
+        answer.SetException(new TimeoutException());
+        await ended.WaitAsync(MaxWait);
+        for (var i = 0; i < 1000 && _innerMock.Invocations.Count == 0; i++)
+            await Assert.ThrowsAsync<TimeoutException>(() => decorator.GetLiveQuoteAsync());
+
+        // Assert
+        await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+        Assert.Single(_innerMock.Invocations);
+    }
+
+    // RIGHT-BIC[E]P: The next client joins this call. Otherwise, every client that disconnects and tries again would
+    // start another call, and they could pile up
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenAllClientsDisconnect_NextClientJoinsTheCall()
+    {
+        // Arrange
+        var (decorator, answer, _) = await StartCallWithoutClientsAsync();
+
+        // Act
+        var request = decorator.GetLiveQuoteAsync();
+        answer.SetResult(Quote);
+
+        // Assert - no second call
+        Assert.Same(Quote, await request.WaitAsync(MaxWait));
+        _innerMock.Verify(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // RIGHT-BIC[E]P: The quote of this call is saved for the next client. Otherwise, clients with a short time limit
+    // would never get a quote if the upstream is slow
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenAllClientsDisconnect_KeepsTheQuote()
+    {
+        // Arrange
+        var (decorator, answer, ended) = await StartCallWithoutClientsAsync();
+
+        // Act
+        answer.SetResult(Quote);
+        await ended.WaitAsync(MaxWait);
+
+        // Assert - no second call
         Assert.Same(Quote, await decorator.GetLiveQuoteAsync());
+        _innerMock.Verify(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Starts a call, and then its only client disconnects. The test decides how this call ends. All other calls use
+    /// the mock.
+    /// </summary>
+    private async Task<(ILiveQuotesProvider Decorator, TaskCompletionSource<MarketQuote> Answer, Task Ended)> StartCallWithoutClientsAsync()
+    {
+        var started = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<MarketQuote>();
+        var ended = new TaskCompletionSource();
+        var providers = new Queue<ILiveQuotesProvider>([new BlockingProvider(started, answer.Task, ended)]);
+        var decorator = CreateDecorator(() => providers.TryDequeue(out var provider) ? provider : _innerMock.Object);
+        using var client = new CancellationTokenSource();
+
+        var request = decorator.GetLiveQuoteAsync(client.Token);
+        await started.Task.WaitAsync(MaxWait);
+        await client.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(MaxWait));
+        return (decorator, answer, ended.Task);
     }
 
     // RIGHT-[B]ICEP: A quote from Redis could be almost 5 minutes old and would then be cached for 5 more minutes
@@ -164,8 +259,8 @@ public class CachedLiveQuotesProviderTests
     {
         // Arrange
         var started = new TaskCompletionSource();
-        var finish = new TaskCompletionSource();
-        var decorator = CreateDecorator(() => new BlockingProvider(started, finish.Task));
+        var answer = new TaskCompletionSource<MarketQuote>();
+        var decorator = CreateDecorator(() => new BlockingProvider(started, answer.Task, ended: new TaskCompletionSource()));
         using var firstClient = new CancellationTokenSource();
 
         // Act - both clients wait for the same call, then the first one disconnects
@@ -174,25 +269,33 @@ public class CachedLiveQuotesProviderTests
         var second = decorator.GetLiveQuoteAsync();
         await firstClient.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.WaitAsync(MaxWait));
-        finish.SetResult();
+        answer.SetResult(Quote);
 
         // Assert
         Assert.Same(Quote, await second.WaitAsync(MaxWait));
     }
 
-    /// <summary>Does not work after its scope was disposed.</summary>
-    private sealed class BlockingProvider(TaskCompletionSource started, Task finish) : ILiveQuotesProvider, IDisposable
+    /// <summary>
+    /// Waits for the answer, unless the call is canceled. Does not work after its scope was disposed, which happens when
+    /// the call has ended.
+    /// </summary>
+    private sealed class BlockingProvider(TaskCompletionSource started, Task<MarketQuote> answer, TaskCompletionSource ended)
+        : ILiveQuotesProvider, IDisposable
     {
         private bool _disposed;
 
         public async Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken)
         {
             started.SetResult();
-            await finish;
+            var quote = await answer.WaitAsync(cancellationToken);
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return Quote;
+            return quote;
         }
 
-        public void Dispose() => _disposed = true;
+        public void Dispose()
+        {
+            _disposed = true;
+            ended.SetResult();
+        }
     }
 }
