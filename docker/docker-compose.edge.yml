@@ -1,0 +1,58 @@
+# =============================================================================
+# Optional reverse proxy (Caddy) for HTTPS, with a certificate from Let's Encrypt
+# or a local one.
+#
+# Start (in this folder):
+#   docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait
+# =============================================================================
+
+services:
+  api:
+    networks:
+      default:
+      edge:
+    environment:
+      # X-Forwarded-For is only accepted from the proxy, so every client has its own rate limit. This must be the
+      # address of the proxy and not its whole network: direct requests can come from the gateway of a network.
+      ReverseProxy__TrustedNetworks__1: "${EDGE_NETWORK_PREFIX:-10.91.73}.2/32"
+
+  # ---------------------------------------------------------------------------
+  # HTTPS ends here, and the API stays on HTTP. The proxy and the API have their
+  # own network, so the proxy cannot connect to MySQL or Redis.
+  # ---------------------------------------------------------------------------
+  proxy:
+    image: caddy:2-alpine
+    container_name: elementum-proxy
+    restart: unless-stopped
+    ports:
+      - "${PROXY_HTTP_PORT:-80}:80"
+      - "${PROXY_HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:-https://localhost}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: "${EDGE_NETWORK_PREFIX:-10.91.73}.2"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: "${EDGE_NETWORK_PREFIX:-10.91.73}.0/24"
+          # The API gets an address from this range, so the address of the proxy is always free.
+          ip_range: "${EDGE_NETWORK_PREFIX:-10.91.73}.128/25"
+
+volumes:
+  caddy_data:
+  caddy_config:

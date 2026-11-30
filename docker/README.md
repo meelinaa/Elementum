@@ -33,10 +33,10 @@ Without `.env`, Compose stops with a message that says what to do.
 | Service | Compose Name | Internal Port | Host Port (Default) | Description |
 |---------|--------------|---------------|---------------------|-------------|
 | **MySQL** | `mysql` | `3306` | `127.0.0.1:3307` | Database. The API creates and updates the tables when it starts, and the Worker does this in its first run (EF Core migrations). |
-| **Redis** | `redis` | `6379` | `127.0.0.1:6379` | Optional second cache level. Has no password, so it is only reachable from this computer. |
+| **Redis** | `redis` | `6379` | None | Optional second cache level of the API. Has no password, so only the other containers can reach it. |
 | **REST API** | `api` | `8080` | `127.0.0.1:5093` | `Elementum.Api` (HTTP on the Docker network; TLS via `proxy`) |
 | **Worker** | `worker` | `5094` | `127.0.0.1:5094` | `Elementum.Worker` background daemon |
-| **Reverse proxy** | `proxy` | `80` / `443` | `80` / `443` | Caddy — profile `edge` only; HTTPS termination |
+| **Reverse proxy** | `proxy` | `80` / `443` | `80` / `443` | Caddy — only with [HTTPS](#production-cors--https) |
 | **Prometheus** | `prometheus` | `9090` | `127.0.0.1:9090` | Stores the metrics — only with [Monitoring](#monitoring) |
 | **Grafana** | `grafana` | `3000` | `127.0.0.1:3001` | Dashboard — only with [Monitoring](#monitoring) |
 
@@ -51,24 +51,21 @@ On this computer, connect to the database with `127.0.0.1` instead of `localhost
 Compose runs the API with `ASPNETCORE_ENVIRONMENT=Production`. Browser origins must be listed explicitly; Development-style `AllowAnyOrigin` is not used.
 
 1. Set `CORS_ALLOWED_ORIGIN` in `.env` to the frontend origin (e.g. `https://app.example.com`). Compose maps it to `Cors__AllowedOrigins__0`.
-2. TLS terminates at the reverse proxy, not in Kestrel:
+2. For HTTPS, also start the reverse proxy (Caddy):
    ```bash
-   docker compose --profile edge up -d
+   docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait
    ```
-   Caddy (`docker/Caddyfile`) listens on 80/443 and proxies to `api:8080`. Set `SITE_ADDRESS=https://api.example.com` for public Let's Encrypt; `https://localhost` uses Caddy's local TLS.
-3. The API sets `ReverseProxy__TerminateHttps=true` so it does **not** HTTP→HTTPS-redirect on the internal port.
-4. Tell the API to trust the proxy. Otherwise, it sees all clients as one (the proxy), and they share one rate limit:
-   1. Start the stack once, then find its network:
-      ```bash
-      docker inspect elementum-proxy --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}'
-      ```
-   2. Show the subnet of this network, e.g. `172.18.0.0/16`:
-      ```bash
-      docker network inspect <network> --format '{{(index .IPAM.Config 0).Subnet}}'
-      ```
-   3. Set the subnet in `.env` as `TRUSTED_PROXY_NETWORK` and start the stack again.
+   For a public certificate from Let's Encrypt, set `SITE_ADDRESS=https://api.example.com` in `.env`. The ports 80 and 443 must be reachable from the internet. With the default, `https://localhost`, Caddy creates its own certificate, and browsers show a warning.
+3. Keep `API_BIND=127.0.0.1`. Otherwise, clients can bypass the proxy and call the API without HTTPS.
 
-Keep `API_BIND=127.0.0.1` when the proxy is used. Docker can make direct requests look as if they came from the trusted network. Clients could then forge `X-Forwarded-For` and bypass the rate limit.
+How the proxy and the API work together:
+
+- **HTTP between them:** Compose sets `ReverseProxy__TerminateHttps=true`, so the API does not redirect to HTTPS itself.
+- **Own network:** The proxy only shares a network with the API. If someone takes it over, they cannot connect to MySQL or Redis.
+- **Rate limit per client:** The proxy has a fixed address, and the API accepts `X-Forwarded-For` only from there. So every client has its own limit, and a forged header has no effect. If Docker reports that another network already uses these addresses, change `EDGE_NETWORK_PREFIX` in `.env`.
+- **No health checks from outside:** The proxy answers `/health` and everything below it with `404`.
+
+For another reverse proxy, set its address in `.env` as `TRUSTED_PROXY_NETWORK`. Otherwise, all of its clients share one rate limit.
 
 ---
 
@@ -140,14 +137,14 @@ docker compose logs -f
 
 ### Stop Services
 ```bash
-# Stop containers (preserves database data)
-docker compose down
+# Stop all containers, also those of the proxy and the monitoring. Keeps the database.
+docker compose down --remove-orphans
 
-# Stop and delete all data, e.g. to change the database credentials
-docker compose down -v
+# Delete the database, too
+docker compose down --remove-orphans -v
 ```
 
-The database is in the volume `docker_mysql_data`. Its name starts with the project name in `docker-compose.yml`, so it stays the same even if this folder is renamed.
+The database is in the volume `elementum_mysql_data`. Its name starts with the project name in `docker-compose.yml`, so it stays the same even if this folder is renamed.
 
 ### Rebuild After Code Changes
 ```bash
@@ -156,9 +153,74 @@ docker compose up -d --build
 
 ---
 
+## Backup and restore
+
+Back up the database regularly, and before every update. Daily candles cannot be calculated again, because the single prices of older days are deleted. MySQL must be running. The commands work in every shell, also in PowerShell.
+
+**Backup** to `elementum-backup.sql` in the current folder:
+
+```bash
+docker exec elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -u root --single-transaction --add-drop-database --databases $MYSQL_DATABASE > /tmp/elementum-backup.sql'
+docker cp elementum-mysql:/tmp/elementum-backup.sql elementum-backup.sql
+```
+
+**Restore** it in this folder. This replaces the whole database:
+
+```bash
+docker compose stop api worker
+docker cp elementum-backup.sql elementum-mysql:/tmp/elementum-backup.sql
+docker exec elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root < /tmp/elementum-backup.sql'
+docker compose up -d --wait
+```
+
+If the API or the Worker runs without Docker, stop it before and start it again afterwards.
+
+A backup can also be from an older version. When the API and the Worker start, they update its tables. A backup does not contain any passwords, and Git ignores files called `elementum-backup*.sql`. The smoke test checks that a backup can be restored.
+
+---
+
+## New passwords
+
+MySQL only uses the passwords in `.env` when it starts with an empty database. To change them later:
+
+1. Open MySQL. This still uses the old password:
+   ```bash
+   docker exec -it elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root'
+   ```
+2. Set the new passwords. Replace `<MYSQL_USER>` with the name in `.env`:
+   ```sql
+   ALTER USER 'root'@'localhost' IDENTIFIED BY '<new root password>';
+   ALTER USER 'root'@'%' IDENTIFIED BY '<new root password>';
+   ALTER USER '<MYSQL_USER>'@'%' IDENTIFIED BY '<new password>';
+   exit
+   ```
+3. Set the same passwords in `.env`. Then start the containers again with the same command as before, for example `docker compose up -d --wait`.
+
+If the API or the Worker runs without Docker, also change the password in its `appsettings.Development.json`.
+
+---
+
+## Updating from an older version
+
+Older versions used the project name `docker`. Their database is in the volume `docker_mysql_data`, and Elementum now uses a new one. Move the data once:
+
+1. [Back up](#backup-and-restore) the database. The old MySQL container must still be running.
+2. Remove the old containers. This keeps the old database. You can ignore errors about containers that do not exist:
+   ```bash
+   docker stop elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy
+   docker rm elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy
+   ```
+   Do not use `docker compose -p docker down` with `-v` or `--remove-orphans`. This can also affect other projects called `docker`.
+3. Start the new version as usual. It creates an empty database.
+4. [Restore](#backup-and-restore) the backup. When the API and the Worker start, they update its tables.
+
+The old volume does not change, so you can still go back. When everything works, you can delete it with `docker volume rm docker_mysql_data`.
+
+---
+
 ## Smoke test
 
-`scripts/smoke-test.sh` starts the same stack with `docker-compose.smoke.yml` in a separate Compose project and checks it over HTTP. It uses its own port and volume and a local fake upstream. It removes everything afterwards and does not touch a running Elementum stack. The CI runs it on every push.
+`scripts/smoke-test.sh` starts the same stack with the reverse proxy and `docker-compose.smoke.yml` in a separate Compose project and checks it over HTTP and HTTPS. It also restores a backup. It uses its own ports, network, and volumes and a local fake upstream. It removes everything afterwards and does not touch a running Elementum stack. The CI runs it on every push.
 
 ---
 

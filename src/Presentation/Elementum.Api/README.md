@@ -24,7 +24,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **Trusted Proxies** | `X-Forwarded-For` and `X-Forwarded-Proto` are only accepted from loopback and the networks in `ReverseProxy:TrustedNetworks` (CIDR notation). Without this, clients could forge the header and bypass the rate limit. |
 | **Fail-Fast Options** | The API does not start if a setting is missing or invalid (connection strings including Redis, API URLs, rate limit). This is checked before the migrations change the database. |
 | **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). Without configured origins, no other website can read the responses. |
-| **HTTPS** | TLS terminates at the reverse proxy (Compose profile `edge`, Caddy). API containers stay HTTP on the Docker network. |
+| **HTTPS** | Ends at the optional reverse proxy (Caddy, see the [Docker README](../../../docker/README.md#production-cors--https)). In their common network, the API only uses HTTP. |
 | **Problem Details** | Standardized JSON error format (`application/problem+json`, RFC 9457, formerly RFC 7807) for all errors. Internal errors are always `500`. Only wrong requests (`400`, `404`) include a message for the caller. Messages of other errors could reveal internal details, so they are only sent in Development. |
 | **Upstream Errors** | Empty, invalid, or implausible data from the metals API returns `502`, and a timeout `504`. After two failed calls in a row, the metals API gets a break of 30 seconds. During this time, the API returns `503`, and `Retry-After` says when the break ends. Live quotes are validated before they are cached. |
 | **Caching** | Price history for 60 seconds (memory and optional Redis), live prices for 30 seconds and upstream quotes for 5 minutes (memory only). ETags are calculated from the content. Parallel requests for the same data share one query or upstream call. A Redis outage does not slow down the requests. |
@@ -56,7 +56,7 @@ Only the connection string is missing. Copy `appsettings.Development.json.exampl
 
 Use `127.0.0.1` instead of `localhost`. Docker publishes the database port only on this address, and on Windows every new connection via `localhost` would take about 2 seconds.
 
-Environment variables override both files, for example `ConnectionStrings__DefaultConnection` or `RateLimiting__PermitLimit`. Redis is optional and is set with `ConnectionStrings__Redis`.
+Environment variables override both files, for example `ConnectionStrings__DefaultConnection` or `RateLimiting__PermitLimit`. Redis is optional and is set with `ConnectionStrings__Redis`, for example `127.0.0.1:6379`. Only the containers can reach the Redis of the Docker setup.
 
 ---
 

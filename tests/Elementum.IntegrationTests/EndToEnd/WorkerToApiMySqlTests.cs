@@ -146,7 +146,6 @@ public sealed class WorkerToApiMySqlTests : IAsyncLifetime
             "--environment=Production",
             $"--contentRoot={RepositoryFolder.GetPath("src", "Presentation", "Elementum.Worker")}",
             $"--ConnectionStrings:DefaultConnection={connectionString ?? _connectionString}",
-            "--ConnectionStrings:Redis=",
             $"--MetalsApi:BaseUrl={_upstream.Url}",
             "--run-once"
         ];

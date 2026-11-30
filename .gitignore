@@ -38,4 +38,5 @@ appsettings.*.json
 TestResults/
 StrykerOutput/
 
-
+# Backups of the database (see docker/README.md)
+elementum-backup*.sql

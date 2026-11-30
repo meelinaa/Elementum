@@ -33,21 +33,26 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - On their next start, the API and the Worker update the database. This removes the columns `ch`, `chp`, `high_price`, `low_price`, `open_price`, and `prev_close_price` from `price_history`, and `created_at` from `metals`. The import never filled the columns of `price_history`. Prices and candles are kept.
 - It also removes the exchange rate from `daily_price_summaries`. Nothing used it. It is roughly the price of a metal in US dollars divided by its price in euros.
 - A metal with prices or candles can no longer be deleted from the table `metals`. Before, this also deleted its candles.
-- Docker Compose uses a fixed version, MySQL 8.4.13. Before, it used the tag `mysql:8`, which also stands for MySQL 8.4. Existing databases are kept.
+- Docker Compose uses a fixed version, MySQL 8.4.13. Before, it used the tag `mysql:8`, which also stands for MySQL 8.4.
 
 **Configuration**
 
 - The API only starts if the `RateLimiting` settings are complete. There are no hidden default values anymore. The committed `appsettings.json` contains all of them.
-- In the Docker setup, all ports except those of the reverse proxy are only reachable from the same computer. `API_BIND=0.0.0.0` makes the API reachable from the network. Without `API_PORT` in `docker/.env`, the port of the API is 5093 (before: 8080).
+
+**Docker**
+
+- The Compose project is called `elementum` (before: `docker`). Other projects can also have the name `docker`, so in the worst case, they used the same database. **The new version therefore starts with an empty database.** The old one is kept, and the [Docker README](docker/README.md#updating-from-an-older-version) describes how to move the data.
+- All ports except those of the reverse proxy are only reachable from the same computer. `API_BIND=0.0.0.0` makes the API reachable from the network. Without `API_PORT` in `docker/.env`, the port of the API is 5093 (before: 8080). Redis does not have a port on the computer anymore, so `REDIS_PORT` has no effect.
+- The reverse proxy has its own file, `docker-compose.edge.yml` (before: `--profile edge`). `TRUSTED_PROXY_NETWORK` is only needed for other proxies.
 
 ### Added
 
 - **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
 - **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
 - **API reference:** It describes every endpoint, parameter, and value.
-- **Documentation:** Architecture decision records, this changelog, a contribution guide, and a security policy.
+- **Documentation:** Architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.
 - **License:** MIT.
-- **Checks in the CI:** A smoke test of the full Docker stack, a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
+- **Checks in the CI:** A smoke test of the full Docker stack (including HTTPS and a backup), a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
 
 ### Changed
 
@@ -68,7 +73,8 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes save prices for the same candle, it always matches all prices.
 - **Interrupted update:** If an update of the database is interrupted, the next start finishes it. Before, no further start worked without manual repairs.
 - **New metals:** They are also added to existing databases. Before, their prices would never have been saved.
-- **Redis outage:** Requests continue without Redis instead of waiting for it.
+- **Redis:** Requests continue without Redis instead of waiting for it. In the Docker setup, the API also starts without Redis, and the Worker no longer needs it.
+- **Reverse proxy:** Every client has its own rate limit without further settings. Before, the network of the proxy had to be found manually, and it could change after a restart. Then all clients shared one limit.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
 - **Single run:** The Worker also uses settings that follow `--run-once`. Before, it ignored the next argument and could delete prices that should be kept.
 - **Start:** A fresh clone starts without private settings. Errors during the start are always logged. Wrong settings, including Redis, stop the start before the database is changed. If the database is not ready yet, the Worker tries again instead of stopping.
@@ -76,6 +82,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 ### Security
 
 - `X-Forwarded-For` is only accepted from trusted proxies. Before, clients could use it to bypass the rate limit.
+- The reverse proxy can only connect to the API. Before, it was in the same network as MySQL and Redis.
 - The rate limit applies to whole IPv6 networks (`/64`). Before, a client could get a new limit for every request by using another one of its addresses.
 - `/health/ready` checks the database at most every 5 seconds, and the reverse proxy does not forward health checks. Before, anyone could cause any number of database queries.
 - Correlation IDs of clients are checked, and the log contains the encoded path. So nobody can add fake entries to the log.

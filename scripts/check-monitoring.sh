@@ -26,6 +26,7 @@ promtool() {
 
 echo "=== Checking the Compose files"
 compose config --quiet
+compose -f docker-compose.edge.yml config --quiet
 echo "ok"
 
 echo "=== Checking the Prometheus configuration"

@@ -1,5 +1,5 @@
 # =============================================================================
-# Override for scripts/smoke-test.sh: own project name, port and volumes, so the
+# Override for scripts/smoke-test.sh: own project name, ports and volumes, so the
 # test does not touch a running Elementum stack. A local fake upstream replaces
 # the real price API, so the test does not depend on it.
 # =============================================================================
@@ -30,7 +30,6 @@ services:
   redis:
     container_name: !reset null
     restart: "no"
-    ports: !override []
 
   # restart: "no" makes a crash visible instead of hiding it behind a restart.
   api:
@@ -47,3 +46,21 @@ services:
     ports: !override []
     environment:
       MetalsApi__BaseUrl: http://upstream:8080/public.json
+
+  proxy:
+    container_name: !reset null
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${SMOKE_PROXY_PORT:-15443}:443"
+    environment:
+      # The second address is for the client below.
+      SITE_ADDRESS: "https://localhost, http://proxy"
+
+  # A second client with its own address. It is only in the network of the proxy and the API.
+  client:
+    image: caddy:2-alpine
+    restart: "no"
+    init: true
+    command: ["sleep", "infinity"]
+    networks:
+      edge:
