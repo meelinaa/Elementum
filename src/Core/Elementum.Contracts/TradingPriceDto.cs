@@ -2,63 +2,66 @@ using System.ComponentModel;
 
 namespace Elementum.Contracts;
 
-/// <summary>Trading analysis of one metal in one currency. All prices are per troy ounce.</summary>
+/// <summary>
+/// Trading analysis of one metal in one currency. All prices are per troy ounce. If the prices for a value are missing,
+/// it is null.
+/// </summary>
 [ImmutableObject(true)] // HybridCache can share one instance instead of copying it for every request
 public sealed record TradingPriceDto
 {
     /// <summary>Symbol of the metal, e.g. XAU.</summary>
-    public string Symbol { get; init; } = string.Empty;
+    public required string Symbol { get; init; }
 
     /// <summary>English name of the metal, e.g. Gold.</summary>
-    public string MetalName { get; init; } = string.Empty;
+    public required string MetalName { get; init; }
 
     /// <summary>Source of the prices.</summary>
-    public string Exchange { get; init; } = string.Empty;
+    public required string Exchange { get; init; }
 
     /// <summary>Currency of all prices: EUR or USD.</summary>
-    public string Currency { get; init; } = string.Empty;
+    public required string Currency { get; init; }
 
     /// <summary>UTC day of the current price. The open, high and low belong to this day.</summary>
-    public DateOnly EntryDate { get; init; }
+    public required DateOnly EntryDate { get; init; }
 
     /// <summary>Time of the current price as Unix time (seconds, UTC).</summary>
-    public long ReferenceTimestamp { get; init; }
+    public required long ReferenceTimestamp { get; init; }
 
     /// <summary>Current price.</summary>
-    public decimal Price { get; init; }
+    public required decimal Price { get; init; }
 
-    /// <summary>
-    /// Last saved price of the latest earlier day with data, up to 7 days back. Without one, the open of the day.
-    /// </summary>
-    public decimal PrevClosePrice { get; init; }
+    /// <summary>Last saved price of the latest earlier day with data, up to 7 days back.</summary>
+    public required decimal? PrevClosePrice { get; init; }
 
-    /// <summary>First saved price of the day. Without one, the current price.</summary>
-    public decimal OpenPrice { get; init; }
+    /// <summary>First saved price of the day.</summary>
+    public required decimal? OpenPrice { get; init; }
 
     /// <summary>Lowest price of the day, including the current price.</summary>
-    public decimal LowPrice { get; init; }
+    public required decimal? LowPrice { get; init; }
 
     /// <summary>Highest price of the day, including the current price.</summary>
-    public decimal HighPrice { get; init; }
+    public required decimal? HighPrice { get; init; }
 
     /// <summary>Change since the open of the day.</summary>
-    public decimal Change { get; init; }
+    public required decimal? Change { get; init; }
 
     /// <summary>Change since the open of the day in percent.</summary>
-    public decimal ChangePercent { get; init; }
+    public required decimal? ChangePercent { get; init; }
 
     /// <summary>Change since the previous close.</summary>
-    public decimal DifferencePrevClose { get; init; }
+    public required decimal? DifferencePrevClose { get; init; }
 
     /// <summary>High of the day minus its low.</summary>
-    public decimal VolatilityRange { get; init; }
+    public required decimal? VolatilityRange { get; init; }
 
     /// <summary>High of the day minus its low, in percent of the low.</summary>
-    public decimal VolatilityPercent { get; init; }
+    public required decimal? VolatilityPercent { get; init; }
 
-    /// <summary>"BULLISH ▲" if the price is not below the previous close, otherwise "BEARISH ▼".</summary>
-    public string Status { get; init; } = string.Empty;
+    /// <summary>
+    /// Current price compared with the previous close: bullish (higher), unchanged, or bearish (lower).
+    /// </summary>
+    public required MarketStatusDto? Status { get; init; }
 
     /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
-    public decimal ExchangeRateEurUsd { get; init; }
+    public required decimal ExchangeRateEurUsd { get; init; }
 }

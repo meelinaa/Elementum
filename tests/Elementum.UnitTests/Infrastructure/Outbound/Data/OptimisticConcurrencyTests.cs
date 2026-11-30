@@ -1,5 +1,4 @@
 using Elementum.Domain.Entities;
-using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -23,7 +22,7 @@ public class OptimisticConcurrencyTests
     }
 
     private static DailyPriceSummary CreateSummary() =>
-        DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), OhlcCandle.FromSinglePrice(2500m));
+        DailyPriceSummary.Create(1, "USD", new DateOnly(2026, 8, 17), TestCandle.Flat(2500m));
 
     // RIGHT-BIC[E]P: Verifies that stale updates on DailyPriceSummary trigger DbUpdateConcurrencyException
     [Fact]
@@ -39,11 +38,11 @@ public class OptimisticConcurrencyTests
 
         // Act - Instance 1 updates the entity
         _clock.Advance(TimeSpan.FromSeconds(1));
-        summary1.UpdateCandle(OhlcCandle.FromSinglePrice(2600m));
+        summary1.UpdateCandle(TestCandle.Flat(2600m));
         await db1.SaveChangesAsync();
 
         // Instance 2 attempts to update with the stale concurrency token (UpdatedAtUtc)
-        summary2.UpdateCandle(OhlcCandle.FromSinglePrice(2400m));
+        summary2.UpdateCandle(TestCandle.Flat(2400m));
 
         // Assert - InMemory EF Core enforces Fluent API concurrency tokens
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db2.SaveChangesAsync());
@@ -69,7 +68,7 @@ public class OptimisticConcurrencyTests
         Assert.Equal(Start.UtcDateTime, summary.UpdatedAtUtc);
 
         // Act & Assert - changed candle, with the synchronous overload
-        summary.UpdateCandle(OhlcCandle.FromSinglePrice(2600m));
+        summary.UpdateCandle(TestCandle.Flat(2600m));
         db.SaveChanges();
         Assert.Equal(Start.UtcDateTime, summary.CreatedAtUtc);
         Assert.Equal(Start.UtcDateTime.AddHours(1), summary.UpdatedAtUtc);

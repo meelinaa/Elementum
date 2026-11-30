@@ -42,7 +42,7 @@ public static class DashboardRenderer
 
             Console.Write($"{prefix}│ {id} │ {name} │ {priceUsd} │ {priceEur} │ ");
             CliValueFormatter.WriteColoredValue(
-                CliValueFormatter.FormatPercentWithSign(change).PadLeft(widths[4]), change >= 0);
+                CliValueFormatter.FormatPercentWithSign(change).PadLeft(widths[4]), change);
             Console.WriteLine(" │");
         }
 

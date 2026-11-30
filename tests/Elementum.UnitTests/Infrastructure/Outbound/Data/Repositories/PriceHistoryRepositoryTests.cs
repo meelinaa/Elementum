@@ -40,7 +40,7 @@ public class PriceHistoryRepositoryTests
         PriceHistory.Create(metalId, currency, date, price, symbol, referenceTimestamp: timestamp);
 
     private static DailyPriceSummary Candle(DateOnly day, decimal price, int metalId = 1, string currency = "USD") =>
-        DailyPriceSummary.Create(metalId, currency, day, OhlcCandle.FromSinglePrice(price));
+        DailyPriceSummary.Create(metalId, currency, day, TestCandle.Flat(price));
 
     private static async Task<OhlcCandle> GetOnlyCandleAsync(ElementumDbContext db) =>
         (await db.DailyPriceSummaries.SingleAsync()).ToOhlcCandle();
@@ -206,7 +206,7 @@ public class PriceHistoryRepositoryTests
 
         var goldCandleUsd = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD");
         Assert.NotNull(goldCandleUsd);
-        Assert.Equal(OhlcCandle.FromSinglePrice(2420m), goldCandleUsd.ToOhlcCandle());
+        Assert.Equal(TestCandle.Flat(2420m), goldCandleUsd.ToOhlcCandle());
     }
 
     // RIGHT-BI[C]EP: Cross-checks aggregate daily summary output against independently calculated tick extrema
@@ -326,9 +326,9 @@ public class PriceHistoryRepositoryTests
         var alsoInRange = new DateOnly(2026, 8, 20);
         var outOfRange = new DateOnly(2026, 8, 18);
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", outOfRange, OhlcCandle.FromSinglePrice(2300m)));
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", inRange, OhlcCandle.FromSinglePrice(2400m)));
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "EUR", alsoInRange, OhlcCandle.FromSinglePrice(2100m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", outOfRange, TestCandle.Flat(2300m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "USD", inRange, TestCandle.Flat(2400m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(gold.Id, "EUR", alsoInRange, TestCandle.Flat(2100m)));
         await db.SaveChangesAsync();
 
         // Act

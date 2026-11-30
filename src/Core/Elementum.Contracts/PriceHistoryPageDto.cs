@@ -7,25 +7,25 @@ namespace Elementum.Contracts;
 public sealed record PriceHistoryPageDto
 {
     /// <summary>The ticks of this page, oldest first.</summary>
-    public IReadOnlyList<PriceHistoryDto> Items { get; init; } = [];
+    public required IReadOnlyList<PriceHistoryDto> Items { get; init; }
 
     /// <summary>Number of skipped ticks.</summary>
-    public int Skip { get; init; }
+    public required int Skip { get; init; }
 
     /// <summary>Highest possible number of ticks on this page.</summary>
-    public int Take { get; init; }
+    public required int Take { get; init; }
 
     /// <summary>Number of ticks on all pages.</summary>
-    public int TotalCount { get; init; }
+    public required int TotalCount { get; init; }
 
     /// <summary>True if there is another page.</summary>
-    public bool HasMore { get; init; }
+    public required bool HasMore { get; init; }
 
     /// <summary>First day of the date range (UTC).</summary>
-    public DateOnly From { get; init; }
+    public required DateOnly From { get; init; }
 
     /// <summary>Last day of the date range (UTC).</summary>
-    public DateOnly To { get; init; }
+    public required DateOnly To { get; init; }
 
     /// <summary>Relative link to the next page, or null on the last page.</summary>
     public string? NextPageUrl { get; init; }

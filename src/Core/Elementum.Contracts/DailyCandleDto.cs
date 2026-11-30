@@ -4,17 +4,17 @@ namespace Elementum.Contracts;
 public sealed record DailyCandleDto
 {
     /// <summary>UTC day.</summary>
-    public DateOnly Date { get; init; }
+    public required DateOnly Date { get; init; }
 
     /// <summary>First price of the day.</summary>
-    public decimal Open { get; init; }
+    public required decimal Open { get; init; }
 
     /// <summary>Highest price of the day.</summary>
-    public decimal High { get; init; }
+    public required decimal High { get; init; }
 
     /// <summary>Lowest price of the day.</summary>
-    public decimal Low { get; init; }
+    public required decimal Low { get; init; }
 
     /// <summary>Last price of the day.</summary>
-    public decimal Close { get; init; }
+    public required decimal Close { get; init; }
 }

@@ -29,9 +29,6 @@ public sealed record OhlcCandle
         Close = close;
     }
 
-    /// <summary>Creates a candle from a single price.</summary>
-    public static OhlcCandle FromSinglePrice(decimal price) => new(price, price, price, price);
-
     /// <summary>Calculates the candle of a period from all of its prices.</summary>
     /// <param name="pricesInTimeOrder">At least one price, ordered from the oldest to the newest.</param>
     public static OhlcCandle FromPrices(IReadOnlyList<decimal> pricesInTimeOrder)
@@ -55,5 +52,5 @@ public sealed record OhlcCandle
     public decimal VolatilityRange => High - Low;
 
     /// <summary>Percentage spread relative to Low.</summary>
-    public decimal VolatilityPercent => Math.Round(VolatilityRange / Low * 100m, 2);
+    public decimal VolatilityPercent => Percentage.Of(VolatilityRange, Low);
 }

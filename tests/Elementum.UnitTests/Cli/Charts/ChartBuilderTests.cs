@@ -14,7 +14,7 @@ public class ChartBuilderTests
     private static DateTime Local(string time) => DateTime.ParseExact(time, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     private static PriceHistoryDto Tick(DateTimeOffset time, decimal price) =>
-        new() { ReferenceTimestamp = time.ToUnixTimeSeconds(), Price = price };
+        SampleDtos.Tick with { ReferenceTimestamp = time.ToUnixTimeSeconds(), Price = price };
 
     private static DailyCandleDto Candle(int year, int month, int day, decimal close) =>
         new() { Date = new DateOnly(year, month, day), Open = 1m, High = 999m, Low = 1m, Close = close };

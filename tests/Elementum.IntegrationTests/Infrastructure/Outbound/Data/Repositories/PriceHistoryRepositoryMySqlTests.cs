@@ -31,7 +31,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         PriceHistory.Create(metalId, currency, day ?? Day, price, "XAU", referenceTimestamp: timestamp);
 
     private static DailyPriceSummary Candle(DateOnly day, decimal price, int metalId = 1, string currency = "USD") =>
-        DailyPriceSummary.Create(metalId, currency, day, OhlcCandle.FromSinglePrice(price));
+        DailyPriceSummary.Create(metalId, currency, day, TestCandle.Flat(price));
 
     private async Task<OhlcCandle> GetOnlyCandleAsync() => (await GetOnlySummaryAsync()).ToOhlcCandle();
 
@@ -206,7 +206,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
 
         await using var db = MySqlTestContext.Create(_connectionString);
         var tick = await db.PriceHistory.SingleAsync();
-        Assert.Equal(OhlcCandle.FromSinglePrice(tick.Price), await GetOnlyCandleAsync());
+        Assert.Equal(TestCandle.Flat(tick.Price), await GetOnlyCandleAsync());
     }
 
     private async Task SaveAsync(PriceHistory tick, params IInterceptor[] interceptors)
@@ -364,7 +364,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         // Assert
         Assert.True(other.HasActed);
         Assert.Equal(0, newTicks);
-        Assert.Equal(OhlcCandle.FromSinglePrice(2500m), await GetOnlyCandleAsync());
+        Assert.Equal(TestCandle.Flat(2500m), await GetOnlyCandleAsync());
         Assert.Equal(0, await db.PriceHistory.CountAsync());
     }
 

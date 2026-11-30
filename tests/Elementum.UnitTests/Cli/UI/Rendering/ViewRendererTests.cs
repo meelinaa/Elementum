@@ -24,18 +24,21 @@ public sealed class ViewRendererTests : IDisposable
     // [R]IGHT-BICEP: prices in both currencies, and the change in the selected one
     [Theory]
     [InlineData("EUR", "+0.45 %", "-0.15 %")]
-    [InlineData("USD", "+1.62 %", "+0.00 %")]
+    [InlineData("USD", "+1.62 %", "    n/a")]
     public void Dashboard_ShowsPricesAndChangeInSelectedCurrency(string currency, string goldChange, string silverChange)
     {
         // Arrange
-        var overview = new LiveMarketOverviewDto
+        var gold = SampleDtos.LiveMetalPrice with { PriceUsd = 2500.5m, ChangePercentUsd = 1.62m };
+        var silver = gold with
         {
-            Items =
-            [
-                new() { Symbol = "XAU", Name = "Gold", PriceUsd = 2500.5m, PriceEur = 2280.3m, ChangePercentEur = 0.45m, ChangePercentUsd = 1.62m },
-                new() { Symbol = "XAG", Name = "Silver", PriceUsd = 30.2m, PriceEur = 27.5m, ChangePercentEur = -0.15m }
-            ]
+            Symbol = "XAG",
+            Name = "Silver",
+            PriceUsd = 30.2m,
+            PriceEur = 27.5m,
+            ChangePercentEur = -0.15m,
+            ChangePercentUsd = null
         };
+        var overview = SampleDtos.LiveMarketOverview with { Items = [gold, silver] };
 
         // Act
         DashboardRenderer.Render(overview, currency, LastUpdate);
@@ -72,7 +75,7 @@ public sealed class ViewRendererTests : IDisposable
     [Fact]
     public void Dashboard_WhenEmpty_ShowsMessage()
     {
-        DashboardRenderer.Render(new LiveMarketOverviewDto(), "EUR", LastUpdate);
+        DashboardRenderer.Render(SampleDtos.LiveMarketOverview with { Items = [] }, "EUR", LastUpdate);
 
         Assert.Contains(
             "  │ No metals found.                                                   │", _console.Text);
@@ -83,22 +86,12 @@ public sealed class ViewRendererTests : IDisposable
     public void Trading_ShowsAllValues()
     {
         // Arrange
-        var analysis = new TradingPriceDto
+        var analysis = SampleDtos.TradingPrice with
         {
-            Exchange = "EDELMETALLE",
-            Currency = "EUR",
             EntryDate = new DateOnly(2026, 11, 29),
-            Price = 2280.3m,
-            OpenPrice = 2270m,
-            HighPrice = 2290m,
-            LowPrice = 2260m,
             PrevClosePrice = 2295.6m,
-            Change = 10.3m,
-            ChangePercent = 0.45m,
             DifferencePrevClose = -15.3m,
-            VolatilityRange = 30m,
-            VolatilityPercent = 1.33m,
-            Status = "BEARISH ▼",
+            Status = MarketStatusDto.Bearish,
             ExchangeRateEurUsd = 1.09419m
         };
 
@@ -149,6 +142,52 @@ public sealed class ViewRendererTests : IDisposable
 
             """.ReplaceLineEndings(),
             _console.Text);
+    }
+
+    // RIGHT-[B]ICEP: missing values are marked. Before, they looked like a price that has not changed, and were green
+    [Fact]
+    public void Trading_WhenValuesAreMissing_SaysSo()
+    {
+        // Arrange
+        var analysis = SampleDtos.TradingPrice with
+        {
+            OpenPrice = null,
+            HighPrice = null,
+            LowPrice = null,
+            PrevClosePrice = null,
+            Change = null,
+            ChangePercent = null,
+            DifferencePrevClose = null,
+            VolatilityRange = null,
+            VolatilityPercent = null,
+            Status = null
+        };
+
+        // Act
+        TradingRenderer.Render(analysis, Metal.All[0], "€", LastUpdate);
+
+        // Assert
+        Assert.Contains("│  HIGH:                     n/a  │  LOW:                     n/a  │", _console.Text);
+        Assert.Contains("│  OPEN:                     n/a  │  EUR/USD:              1.1575  │", _console.Text);
+        Assert.Contains("│  CHANGE:                   n/a  │  CHANGE %:                n/a  │", _console.Text);
+        Assert.Contains("│    2,280.30 € │           n/a │             n/a │            n/a │", _console.Text);
+        Assert.Contains($"  Status: n/a{Environment.NewLine}", _console.Text);
+        Assert.Contains("RANGE:                   n/a ", _console.Text);
+        Assert.Contains("PERCENT:                   n/a", _console.Text);
+    }
+
+    // RIGHT-[B]ICEP: the CLI creates the text of the status. The same price has no arrow
+    [Theory]
+    [InlineData(MarketStatusDto.Bullish, 1, "BULLISH ▲", "+1.00 € ▲")]
+    [InlineData(MarketStatusDto.Unchanged, 0, "UNCHANGED", "+0.00 €")]
+    [InlineData(MarketStatusDto.Bearish, -1, "BEARISH ▼", "-1.00 € ▼")]
+    public void Trading_ShowsStatus(MarketStatusDto status, decimal difference, string expectedStatus, string expectedDifference)
+    {
+        TradingRenderer.Render(
+            SampleDtos.TradingPrice with { Status = status, DifferencePrevClose = difference }, Metal.All[0], "€", LastUpdate);
+
+        Assert.Contains($"  Status: {expectedStatus}{Environment.NewLine}", _console.Text);
+        Assert.Contains($" {expectedDifference} │{Environment.NewLine}", _console.Text);
     }
 
     // [R]IGHT-BICEP: the info view shows which API and log folder this CLI uses, as the menu promises

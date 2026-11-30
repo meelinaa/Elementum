@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Elementum.Cli.Api;
 using Elementum.Cli.Exceptions;
+using Elementum.Contracts;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Cli.Api;
@@ -24,23 +26,29 @@ public class ElementumApiClientTests
         _client = new ElementumApiClient(_httpClient, _clock);
     }
 
+    private static string Json<T>(T answer) => JsonSerializer.Serialize(answer, JsonSerializerOptions.Web);
+
+    private static string TickPage(bool hasMore, params decimal[] prices) =>
+        Json(SampleDtos.TickPage with
+        {
+            Items = [.. prices.Select(price => SampleDtos.Tick with { Price = price })],
+            HasMore = hasMore
+        });
+
     // [R]IGHT-BICEP: the overview is read from the live endpoint
     [Fact]
     public async Task GetMarketOverviewAsync_ReturnsPrices()
     {
-        // Arrange
-        _handler.Answers = ["""
-            {"items": [{"symbol": "XAU", "name": "Gold", "priceUsd": 2400.5, "priceEur": 2200.1, "changePercentUsd": -0.5}],
-             "timestamp": 1700000000}
-            """];
+        // Arrange - values can be missing
+        var gold = SampleDtos.LiveMetalPrice with { OpenPriceEur = null, ChangePercentEur = null };
+        _handler.Answers = [Json(SampleDtos.LiveMarketOverview with { Items = [gold] })];
 
         // Act
         var overview = await _client.GetMarketOverviewAsync(CancellationToken.None);
 
         // Assert
-        Assert.Equal(1700000000, overview.Timestamp);
-        var gold = Assert.Single(overview.Items);
-        Assert.Equal(("XAU", "Gold", 2400.5m, 2200.1m, -0.5m), (gold.Symbol, gold.Name, gold.PriceUsd, gold.PriceEur, gold.ChangePercentUsd));
+        Assert.Equal((1787056200, 1.1575m), (overview.Timestamp, overview.ExchangeRateEurUsd));
+        Assert.Equal([gold], overview.Items);
         Assert.Equal(["/api/v1/prices/live"], _handler.Requests);
     }
 
@@ -49,13 +57,15 @@ public class ElementumApiClientTests
     public async Task GetTradingAnalysisAsync_RequestsMetalAndCurrency()
     {
         // Arrange
-        _handler.Answers = ["""{"symbol": "XAG", "price": 43.7448}"""];
+        var expected = SampleDtos.TradingPrice with { Symbol = "XAG", Status = MarketStatusDto.Bearish };
+        _handler.Answers = [Json(expected)];
 
         // Act
         var analysis = await _client.GetTradingAnalysisAsync("XAG", "USD", CancellationToken.None);
 
         // Assert
-        Assert.Equal(("XAG", 43.7448m), (analysis.Symbol, analysis.Price));
+        Assert.Equal(expected, analysis);
+        Assert.Contains("\"status\":\"bearish\"", _handler.Answers[0]);
         Assert.Equal(["/api/v1/prices/trading/XAG?currency=USD"], _handler.Requests);
     }
 
@@ -64,12 +74,7 @@ public class ElementumApiClientTests
     public async Task GetTicksAsync_LoadsAllPages()
     {
         // Arrange
-        _handler.Answers =
-        [
-            """{"items": [{"price": 1}, {"price": 2}], "hasMore": true}""",
-            """{"items": [{"price": 3}], "hasMore": true}""",
-            """{"items": [{"price": 4}], "hasMore": false}"""
-        ];
+        _handler.Answers = [TickPage(hasMore: true, 1m, 2m), TickPage(hasMore: true, 3m), TickPage(hasMore: false, 4m)];
 
         // Act
         var ticks = await _client.GetTicksAsync("XAU", "EUR", Day, CancellationToken.None);
@@ -90,7 +95,7 @@ public class ElementumApiClientTests
     public async Task GetTicksAsync_WhenPageIsEmpty_Stops()
     {
         // Arrange
-        _handler.Answers = ["""{"items": [], "hasMore": true}"""];
+        _handler.Answers = [TickPage(hasMore: true)];
 
         // Act
         var ticks = await _client.GetTicksAsync("XAU", "EUR", Day, CancellationToken.None).WaitAsync(MaxWait);
@@ -109,14 +114,14 @@ public class ElementumApiClientTests
     {
         // Arrange
         using var _ = new CultureScope(culture);
-        _handler.Answers = ["""{"items": []}""", """{"items": [{"date": "2026-11-29", "close": 1.5}]}"""];
+        _handler.Answers = [TickPage(hasMore: false), Json(SampleDtos.DailyCandles)];
 
         // Act
         await _client.GetTicksAsync("XAU", "EUR", Day, CancellationToken.None);
         var candles = await _client.GetDailyCandlesAsync("XPT", "USD", Day.AddDays(-1), Day, CancellationToken.None);
 
         // Assert
-        Assert.Equal((Day, 1.5m), candles.Select(candle => (candle.Date, candle.Close)).Single());
+        Assert.Equal(SampleDtos.DailyCandles.Items, candles);
         Assert.Equal(
             [
                 "/api/v1/history/XAU?currency=EUR&from=2026-11-29&skip=0&take=2000",
@@ -129,6 +134,9 @@ public class ElementumApiClientTests
     [Fact]
     public async Task Answers_AreCachedForFiveMinutes()
     {
+        // Arrange
+        _handler.Answers = [Json(SampleDtos.TradingPrice)];
+
         // Act & Assert
         var first = await _client.GetTradingAnalysisAsync("XAU", "EUR", CancellationToken.None);
         await _client.GetTradingAnalysisAsync("XAU", "USD", CancellationToken.None);
@@ -148,6 +156,8 @@ public class ElementumApiClientTests
     public async Task ClearCache_RemovesAllAnswers()
     {
         // Arrange
+        var (overview, analysis) = (Json(SampleDtos.LiveMarketOverview), Json(SampleDtos.TradingPrice));
+        _handler.Answers = [overview, analysis, overview, analysis];
         await _client.GetMarketOverviewAsync(CancellationToken.None);
         await _client.GetTradingAnalysisAsync("XAU", "EUR", CancellationToken.None);
 
@@ -239,12 +249,16 @@ public class ElementumApiClientTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(MaxWait));
     }
 
-    // RIGHT-BIC[E]P: another web server at this address does not cause a crash
+    // RIGHT-BIC[E]P: another web server or another version of the API does not cause a crash. Before, missing values
+    // looked like real ones, for example like a price of 0
     [Theory]
     [InlineData("")]
     [InlineData("null")]
     [InlineData("[]")]
+    [InlineData("{}")]
     [InlineData("<html><body>Welcome</body></html>")]
+    [InlineData("""{"items": null, "exchangeRateEurUsd": 1.1, "timestamp": 1787056200}""")]
+    [InlineData("""{"items": [], "exchangeRateUsdEur": 1.1, "timestamp": 1787056200}""")]
     public async Task Requests_WhenAnswerIsNotFromElementum_ThrowWithAddress(string answer)
     {
         // Arrange
@@ -259,10 +273,10 @@ public class ElementumApiClientTests
             "This does not seem to be the Elementum API. Check the address: http://localhost:5093/api/v1/", exception.Message);
     }
 
-    /// <summary>Returns the answers one after the other, and an empty object after the last one.</summary>
+    /// <summary>Returns the answers one after the other, and then the last one again and again.</summary>
     private sealed class StubHandler : HttpMessageHandler
     {
-        public string[] Answers { get; set; } = [];
+        public string[] Answers { get; set; } = [Json(SampleDtos.LiveMarketOverview)];
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public Func<CancellationToken, Task> BeforeAnswer { get; set; } = _ => Task.CompletedTask;
         public List<string> Requests { get; } = [];
@@ -272,7 +286,7 @@ public class ElementumApiClientTests
             Requests.Add(request.RequestUri!.PathAndQuery);
             await BeforeAnswer(cancellationToken);
 
-            var answer = Requests.Count <= Answers.Length ? Answers[Requests.Count - 1] : "{}";
+            var answer = Answers[Math.Min(Requests.Count, Answers.Length) - 1];
             return new HttpResponseMessage(Status) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
         }
     }

@@ -37,15 +37,16 @@ public sealed class CliNavigationTests : IDisposable
     public CliNavigationTests()
     {
         _api.Setup(api => api.GetMarketOverviewAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new LiveMarketOverviewDto { Timestamp = _clock.GetUtcNow().ToUnixTimeSeconds() });
+            .ReturnsAsync(SampleDtos.LiveMarketOverview);
         _api.Setup(api => api.GetTradingAnalysisAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string symbol, string currency, CancellationToken _) => new TradingPriceDto { Symbol = symbol, Currency = currency });
+            .ReturnsAsync((string symbol, string currency, CancellationToken _) =>
+                SampleDtos.TradingPrice with { Symbol = symbol, Currency = currency });
         _api.Setup(api => api.GetTicksAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new PriceHistoryDto { Price = 100m, ReferenceTimestamp = _clock.GetUtcNow().ToUnixTimeSeconds() }]);
+            .ReturnsAsync([SampleDtos.Tick with { Price = 100m, ReferenceTimestamp = _clock.GetUtcNow().ToUnixTimeSeconds() }]);
         _api.Setup(api => api.GetDailyCandlesAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new DailyCandleDto { Date = Today, Close = 200m }]);
+            .ReturnsAsync([SampleDtos.DailyCandle with { Date = Today, Close = 200m }]);
 
         _services = new ServiceCollection()
             .AddElementumCli(new CliSettings(new Uri("http://localhost:5093/api/v1/"), _logFolder.Path))
@@ -285,7 +286,7 @@ public sealed class CliNavigationTests : IDisposable
         // Arrange
         _api.SetupSequence(api => api.GetMarketOverviewAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(ApiRequestException.ForStatus(HttpStatusCode.BadGateway, null))
-            .ReturnsAsync(new LiveMarketOverviewDto());
+            .ReturnsAsync(SampleDtos.LiveMarketOverview);
 
         // Act & Assert
         var error = await PressAsync("d");
@@ -307,7 +308,7 @@ public sealed class CliNavigationTests : IDisposable
 
         // Act
         await PressAsync("Escape");
-        answer.SetResult(new LiveMarketOverviewDto());
+        answer.SetResult(SampleDtos.LiveMarketOverview);
         await load.WaitAsync(MaxWait);
 
         // Assert

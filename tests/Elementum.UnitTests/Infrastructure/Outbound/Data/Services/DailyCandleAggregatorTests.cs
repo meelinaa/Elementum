@@ -143,7 +143,7 @@ public sealed class DailyCandleAggregatorTests : IDisposable
         Assert.Equal(1, newTicks);
         Assert.Equal([2], await _db.PriceHistory.Select(t => t.MetalId).ToListAsync());
         Assert.Equal(
-            [(1, candle), (2, OhlcCandle.FromSinglePrice(30m))],
+            [(1, candle), (2, TestCandle.Flat(30m))],
             (await _db.DailyPriceSummaries.OrderBy(s => s.MetalId).ToListAsync()).Select(s => (s.MetalId, s.ToOhlcCandle())));
     }
 

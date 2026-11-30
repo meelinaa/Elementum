@@ -71,9 +71,7 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         var operations = document.RootElement.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject(), (path, operation) => (path.Name, Operation: operation.Value))
             .ToList();
-        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject()
-            .Where(schema => schema.Name.EndsWith("Dto", StringComparison.Ordinal))
-            .ToList();
+        var schemas = GetResponseSchemas(document);
 
         var missing = new List<string>();
         foreach (var (path, operation) in operations)
@@ -94,8 +92,9 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
                 Check($"{schema.Name}.{property.Name}", property.Value);
         }
 
-        // A value that only refers to another schema is described there
-        missing.Remove("PriceHistoryDto.metal");
+        // Values that only refer to another schema are described there, or the other way round
+        Assert.Contains("bullish (higher)", GetProperty(document, "TradingPriceDto", "status").GetRawText());
+        missing.RemoveAll(name => name is "PriceHistoryDto.metal" or "TradingPriceDto.status");
 
         Assert.Equal((5, 8), (operations.Count, schemas.Count));
         Assert.Empty(missing);
@@ -132,23 +131,69 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
             parameters.Order(StringComparer.Ordinal));
     }
 
-    // RIGHT-[B]ICEP: all values are always set, except the links of the first and the last page, and the metal of a tick
+    // RIGHT-[B]ICEP: these values can be null: those that need saved prices, the links of the first and the last page,
+    // and the metal of a tick
     [Fact]
     public async Task OpenApiDocument_OnlyOptionalValuesAreNullable()
     {
         using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
 
         var nullable =
-            from schema in document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject()
-            where schema.Name.EndsWith("Dto", StringComparison.Ordinal)
+            from schema in GetResponseSchemas(document)
             from property in schema.Value.GetProperty("properties").EnumerateObject()
             where property.Value.GetRawText().Contains("\"null\"", StringComparison.Ordinal)
-            select $"{schema.Name}.{property.Name}";
+            group property.Name by schema.Name into names
+            orderby names.Key
+            select $"{names.Key}: {string.Join(", ", names.Order())}";
 
         Assert.Equal(
-            ["PriceHistoryDto.metal", "PriceHistoryPageDto.nextPageUrl", "PriceHistoryPageDto.prevPageUrl"],
-            nullable.Order());
+            [
+                "LiveMetalPriceDto: changePercentEur, changePercentUsd, highPriceEur, highPriceUsd, lowPriceEur, "
+                    + "lowPriceUsd, openPriceEur, openPriceUsd, prevCloseEur, prevCloseUsd",
+                "PriceHistoryDto: metal",
+                "PriceHistoryPageDto: nextPageUrl, prevPageUrl",
+                "TradingPriceDto: change, changePercent, differencePrevClose, highPrice, lowPrice, openPrice, "
+                    + "prevClosePrice, status, volatilityPercent, volatilityRange"
+            ],
+            nullable);
     }
+
+    // RIGHT-BI[C]EP: the types are the same as in the responses. By default, .NET says that every number can also be a
+    // string, and adds null to the names of the status
+    [Fact]
+    public async Task OpenApiDocument_HasExactTypes()
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+
+        var numbersAsText =
+            from schema in GetResponseSchemas(document)
+            from property in schema.Value.GetProperty("properties").EnumerateObject()
+            let types = GetTypes(property.Value)
+            where types.Contains("string") && (types.Contains("number") || types.Contains("integer"))
+            select $"{schema.Name}.{property.Name}";
+        var status = document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("MarketStatusDto");
+
+        Assert.Empty(numbersAsText);
+        Assert.Equal(["null", "number"], GetTypes(GetProperty(document, "TradingPriceDto", "openPrice")).Order());
+        Assert.Equal(["string"], GetTypes(status));
+        Assert.Equal(
+            ["bearish", "unchanged", "bullish"], status.GetProperty("enum").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    /// <summary>Returns the schemas of all responses, without the names of the status.</summary>
+    private static List<JsonProperty> GetResponseSchemas(JsonDocument document) =>
+        [.. document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject()
+            .Where(schema => schema.Name.EndsWith("Dto", StringComparison.Ordinal) && schema.Name != "MarketStatusDto")];
+
+    private static JsonElement GetProperty(JsonDocument document, string schema, string property) =>
+        document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty(schema)
+            .GetProperty("properties").GetProperty(property);
+
+    /// <summary>Returns the types of a value: a single name, a list of names, or none if it refers to another schema.</summary>
+    private static string[] GetTypes(JsonElement value) =>
+        !value.TryGetProperty("type", out var type) ? []
+        : type.ValueKind == JsonValueKind.Array ? [.. type.EnumerateArray().Select(name => name.GetString()!)]
+        : [type.GetString()!];
 
     private static JsonElement Operation(JsonElement paths, string path, string method)
     {

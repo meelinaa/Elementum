@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Elementum.Domain.Entities;
-using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,7 +48,7 @@ public class ApiDocumentationTests : IClassFixture<CustomWebApplicationFactory>
             return;
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, "EUR", today, OhlcCandle.FromSinglePrice(1m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, "EUR", today, TestCandle.Flat(1m)));
         db.SaveChanges();
     }
 

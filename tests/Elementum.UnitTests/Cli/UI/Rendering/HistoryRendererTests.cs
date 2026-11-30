@@ -103,6 +103,21 @@ public class HistoryRendererTests
         Assert.Equal(5, console.Text.Split("│████").Length - 1); // From the middle to the bottom
     }
 
+    // RIGHT-[B]ICEP: a single price cannot be compared, so there is no change. Before, it was 0 % and green
+    [Fact]
+    public void RenderCharts_WhenThereIsOnlyOnePrice_HasNoChange()
+    {
+        // Arrange
+        using var culture = new CultureScope("en-US");
+        using var console = new ConsoleCapture();
+
+        // Act
+        HistoryRenderer.RenderCharts(Metal.All[0], HistoryPeriod.Daily, CreatePoints(1000m), "EUR", "€");
+
+        // Assert
+        Assert.Contains("1,000.00 € │ n/a │ ▄", console.Text);
+    }
+
     // RIGHT-[B]ICEP: without prices, there is a hint instead of empty charts
     [Fact]
     public void RenderCharts_WhenThereAreNoPrices_ShowsHint()

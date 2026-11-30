@@ -60,8 +60,8 @@ public class LivePricesUseCase : ILivePricesUseCase
 
         var quote = await _quotesProvider.GetLiveQuoteAsync(cancellationToken);
         var summaries = await GetRecentSummariesAsync(quote.TradingDay, cancellationToken);
-        var (session, prevClose) = ResolveSession(summaries, metal, normCurrency, quote);
-        var analysis = TradingAnalysisCalculator.Calculate(session, prevClose);
+        var (price, session, prevClose) = ResolveSession(summaries, metal, normCurrency, quote);
+        var analysis = TradingAnalysisCalculator.Calculate(price, session, prevClose);
 
         return new TradingPriceDto
         {
@@ -71,17 +71,17 @@ public class LivePricesUseCase : ILivePricesUseCase
             Currency = normCurrency,
             EntryDate = quote.TradingDay,
             ReferenceTimestamp = quote.Timestamp,
-            Price = session.Close,
-            OpenPrice = session.Open,
-            HighPrice = session.High,
-            LowPrice = session.Low,
+            Price = price,
+            OpenPrice = session?.Open,
+            HighPrice = session?.High,
+            LowPrice = session?.Low,
             PrevClosePrice = prevClose,
             Change = analysis.Change,
             ChangePercent = analysis.ChangePercent,
             DifferencePrevClose = analysis.DiffPrevClose,
             VolatilityRange = analysis.VolatilityRange,
             VolatilityPercent = analysis.VolatilityPercent,
-            Status = analysis.Status,
+            Status = MapStatus(analysis.Status),
             ExchangeRateEurUsd = quote.ExchangeRateEurUsd
         };
     }
@@ -95,33 +95,43 @@ public class LivePricesUseCase : ILivePricesUseCase
         MarketQuote quote,
         IReadOnlyList<DailyPriceSummary> summaries)
     {
-        var (usd, usdPrevClose) = ResolveSession(summaries, metal, DomainConstants.Currencies.Usd, quote);
-        var (eur, eurPrevClose) = ResolveSession(summaries, metal, DomainConstants.Currencies.Eur, quote);
+        var (priceUsd, usd, prevCloseUsd) = ResolveSession(summaries, metal, DomainConstants.Currencies.Usd, quote);
+        var (priceEur, eur, prevCloseEur) = ResolveSession(summaries, metal, DomainConstants.Currencies.Eur, quote);
 
         return new LiveMetalPriceDto
         {
             Symbol = metal.Symbol,
             Name = metal.Name,
-            PriceUsd = usd.Close,
-            PriceEur = eur.Close,
-            OpenPriceUsd = usd.Open,
-            OpenPriceEur = eur.Open,
-            ChangePercentUsd = TradingAnalysisCalculator.Calculate(usd, usdPrevClose).ChangePercent,
-            ChangePercentEur = TradingAnalysisCalculator.Calculate(eur, eurPrevClose).ChangePercent,
-            HighPriceUsd = usd.High,
-            HighPriceEur = eur.High,
-            LowPriceUsd = usd.Low,
-            LowPriceEur = eur.Low,
-            PrevCloseUsd = usdPrevClose,
-            PrevCloseEur = eurPrevClose
+            PriceUsd = priceUsd,
+            PriceEur = priceEur,
+            OpenPriceUsd = usd?.Open,
+            OpenPriceEur = eur?.Open,
+            ChangePercentUsd = TradingAnalysisCalculator.Calculate(priceUsd, usd, prevCloseUsd).ChangePercent,
+            ChangePercentEur = TradingAnalysisCalculator.Calculate(priceEur, eur, prevCloseEur).ChangePercent,
+            HighPriceUsd = usd?.High,
+            HighPriceEur = eur?.High,
+            LowPriceUsd = usd?.Low,
+            LowPriceEur = eur?.Low,
+            PrevCloseUsd = prevCloseUsd,
+            PrevCloseEur = prevCloseEur
         };
     }
 
+    private static MarketStatusDto? MapStatus(MarketStatus? status) => status switch
+    {
+        null => null,
+        MarketStatus.Bearish => MarketStatusDto.Bearish,
+        MarketStatus.Unchanged => MarketStatusDto.Unchanged,
+        MarketStatus.Bullish => MarketStatusDto.Bullish,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status.")
+    };
+
     /// <summary>
-    /// Returns the candle of the quote's day including the live price (its close), and the close of the latest earlier
-    /// day with a candle. If there is no earlier candle, the open of the day is used as the previous close.
+    /// Returns the live price, the candle of its day including the live price, and the close of the latest earlier day.
+    /// If no price of the day has been saved yet, its first price is unknown, so there is no candle. This is the case
+    /// between midnight and the first import of the day. Without an earlier day, there is no previous close, either.
     /// </summary>
-    private static (OhlcCandle Session, decimal PrevClose) ResolveSession(
+    private static (decimal Price, OhlcCandle? Session, decimal? PrevClose) ResolveSession(
         IReadOnlyList<DailyPriceSummary> summaries,
         MetalCatalog.Entry metal,
         string currency,
@@ -136,7 +146,6 @@ public class LivePricesUseCase : ILivePricesUseCase
         var today = candles.FirstOrDefault(s => s.EntryDate == day);
         var previous = candles.Where(s => s.EntryDate < day).MaxBy(s => s.EntryDate);
 
-        var session = today?.ToOhlcCandle().WithNextPrice(livePrice) ?? OhlcCandle.FromSinglePrice(livePrice);
-        return (session, previous?.ClosePrice ?? session.Open);
+        return (livePrice, today?.ToOhlcCandle().WithNextPrice(livePrice), previous?.ClosePrice);
     }
 }

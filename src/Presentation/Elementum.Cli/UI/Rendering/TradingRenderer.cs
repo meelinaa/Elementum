@@ -47,9 +47,9 @@ public static class TradingRenderer
         Console.WriteLine($"  │{leftOpen}│{rightRate}│");
 
         Console.Write("  │" + "  CHANGE:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(changeStr.PadLeft(15), item.Change >= 0);
+        CliValueFormatter.WriteColoredValue(changeStr.PadLeft(15), item.Change);
         Console.Write("  │" + "  CHANGE %:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(changePercentStr.PadLeft(14), item.ChangePercent >= 0);
+        CliValueFormatter.WriteColoredValue(changePercentStr.PadLeft(14), item.ChangePercent);
         Console.WriteLine("  │");
         Console.WriteLine("  └─────────────────────────────────┴────────────────────────────────┘");
 
@@ -57,19 +57,19 @@ public static class TradingRenderer
         var currentPriceStr = CliValueFormatter.FormatCurrency(item.Price, currencySymbol);
         var prevCloseStr = CliValueFormatter.FormatCurrency(item.PrevClosePrice, currencySymbol);
         var diffStr = CliValueFormatter.FormatCurrencyWithSign(item.DifferencePrevClose, currencySymbol);
-        var diffArrow = item.DifferencePrevClose >= 0 ? "▲" : "▼";
-        var diffCombined = $"{diffStr} {diffArrow}";
+        var diffArrow = item.DifferencePrevClose switch { > 0 => " ▲", < 0 => " ▼", _ => "" };
+        var diffCombined = diffStr + diffArrow;
 
         CliOutputHelper.RenderSectionTitle("Comparison — Today vs. Previous Close");
         Console.WriteLine("  │   CURRENT     │    OPEN       │    PREV CLOSE   │   DIFFERENCE   │");
         Console.WriteLine("  ├───────────────┼───────────────┼─────────────────┼────────────────┤");
         Console.Write($"  │ {currentPriceStr.PadLeft(13)} │ {openStr.PadLeft(13)} │ {prevCloseStr.PadLeft(15)} │ ");
-        CliValueFormatter.WriteColoredValue(diffCombined.PadLeft(14), item.DifferencePrevClose >= 0);
+        CliValueFormatter.WriteColoredValue(diffCombined.PadLeft(14), item.DifferencePrevClose);
         Console.WriteLine(" │");
         Console.WriteLine("  └───────────────┴───────────────┴─────────────────┴────────────────┘");
 
         Console.Write("  Status: ");
-        CliValueFormatter.WriteColoredValue(item.Status, item.Status.Contains("BULLISH", StringComparison.Ordinal));
+        CliValueFormatter.WriteColoredValue(GetStatusText(item.Status), item.DifferencePrevClose);
         Console.WriteLine();
 
         // Block 3: Volatility & Range
@@ -85,4 +85,12 @@ public static class TradingRenderer
 
         CliOutputHelper.RenderViewFooter(CliValueFormatter.FormatTime(lastUpdate, CliConstants.DisplayDateTimeFormat));
     }
+
+    private static string GetStatusText(MarketStatusDto? status) => status switch
+    {
+        MarketStatusDto.Bullish => "BULLISH ▲",
+        MarketStatusDto.Bearish => "BEARISH ▼",
+        MarketStatusDto.Unchanged => "UNCHANGED",
+        _ => CliValueFormatter.Missing
+    };
 }

@@ -136,7 +136,7 @@ public sealed class MigrationMySqlTests
         await using var db = MySqlTestContext.Create(_connectionString);
         var day = new DateOnly(2026, 8, 17);
         if (hasCandle)
-            db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", day, OhlcCandle.FromSinglePrice(2300m)));
+            db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", day, TestCandle.Flat(2300m)));
         else
             db.PriceHistory.Add(PriceHistory.Create(1, "EUR", day, 2300m, "XAUEUR", referenceTimestamp: 1786975085));
         await db.SaveChangesAsync();
