@@ -53,7 +53,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Speed:** The live prices are calculated at most every 30 seconds. Parallel requests share one database query or one upstream call. ETags are calculated from the content.
 - **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
-- **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), and a MySQL driver without known vulnerabilities.
+- **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), Serilog 11, and a MySQL driver without known vulnerabilities.
 - **Log:** Every error is logged only once, and a cancelled call is no longer an error.
 
 ### Fixed
