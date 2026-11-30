@@ -72,7 +72,7 @@ public static class WorkerHostBuilderExtensions
         services.AddElementumMetricsExport(configuration, "elementum-worker");
 
         services.AddHealthChecks()
-            .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"])
+            .AddCheck<DatabaseHealthCheck>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"])
             .AddCheck<MetalsApiHealthCheck>("metals-api", failureStatus: HealthStatus.Degraded, tags: ["ready"]);
 
         services.AddSingleton<IngestionMetrics>();

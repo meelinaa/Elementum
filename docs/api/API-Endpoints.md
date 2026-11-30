@@ -13,7 +13,7 @@ Liveness and readiness probes for Docker, Kubernetes, and orchestrators (outside
 | Method | Path | Purpose | Description |
 |--------|------|---------|-------------|
 | GET | `/health/live` | **Liveness Probe** | Always returns `200 OK` (process is alive). |
-| GET | `/health/ready` | **Readiness Probe** | Verifies database connectivity; returns component health status. |
+| GET | `/health/ready` | **Readiness Probe** | Verifies database connectivity (at most every 5 seconds); returns component health status. |
 
 **Example Readiness Response (`200 OK`):**
 ```json
@@ -229,7 +229,7 @@ Clients can send it back in the `If-None-Match` header of their next request. If
 ## Rate Limiting & Error Responses
 
 ### HTTP 429 Too Many Requests
-If a client IP exceeds the configured request limit (e.g. >100 req / min), the API immediately responds with status `429` and a `ProblemDetails` document (RFC 9457, formerly RFC 7807). Health probes are not limited.
+If a client exceeds the configured request limit (e.g. >100 req / min), the API immediately responds with status `429` and a `ProblemDetails` document (RFC 9457, formerly RFC 7807). The limit applies to an IPv4 address or an IPv6 network (`/64`). Health probes are not limited.
 
 ```json
 {

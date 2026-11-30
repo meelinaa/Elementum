@@ -32,7 +32,7 @@ public partial class CorrelationIdMiddleware(RequestDelegate next)
         });
 
         using (LogContext.PushProperty("CorrelationId", correlationId))
-        using (LogContext.PushProperty("RequestPath", context.Request.Path))
+        using (LogContext.PushProperty("RequestPath", context.Request.Path.ToUriComponent()))
         using (LogContext.PushProperty("RequestMethod", context.Request.Method))
         {
             await _next(context);

@@ -70,6 +70,8 @@ This file lists the most important changes. The format is based on [Keep a Chang
 ### Security
 
 - `X-Forwarded-For` is only accepted from trusted proxies. Before, clients could use it to bypass the rate limit.
-- Correlation IDs of clients are checked, so nobody can add fake entries to the log.
+- The rate limit applies to whole IPv6 networks (`/64`). Before, a client could get a new limit for every request by using another one of its addresses.
+- `/health/ready` checks the database at most every 5 seconds, and the reverse proxy does not forward health checks. Before, anyone could cause any number of database queries.
+- Correlation IDs of clients are checked, and the log contains the encoded path. So nobody can add fake entries to the log.
 - All GitHub Actions are pinned to a commit.
 - The CI also finds known vulnerabilities in packages that are referenced directly. Before, it only checked indirect packages. It also fails if this check does not work.

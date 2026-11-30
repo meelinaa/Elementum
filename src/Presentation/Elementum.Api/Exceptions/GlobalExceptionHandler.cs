@@ -21,7 +21,7 @@ public sealed class GlobalExceptionHandler(
     {
         var mapping = ExceptionStatusMapper.Map(exception);
         var isClientError = mapping.StatusCode < StatusCodes.Status500InternalServerError;
-        string path = httpContext.Request.Path;
+        var path = httpContext.Request.Path.ToUriComponent();
 
         // A wrong request is not an error of this application, so it should not trigger alerts. Without stack traces,
         // such requests cannot flood the log.
