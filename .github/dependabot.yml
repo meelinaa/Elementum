@@ -10,7 +10,10 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # EF Core must match the MySQL provider (see docs/adr/0002-mysql-provider.md).
+      # EF Core and its MySQL provider need the same major version, so they must be updated together
+      # (see docs/adr/0008-dotnet-11-and-ef-core-10.md).
+      - dependency-name: "Microting.EntityFrameworkCore.MySql"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.EntityFrameworkCore*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore"

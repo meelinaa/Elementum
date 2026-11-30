@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <!-- Versions below also apply to transitive packages. Needed to patch MySqlConnector, which Pomelo brings in. -->
+    <!-- Versions below also apply to transitive packages, so all projects use the same ones (for example of Serilog). -->
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
@@ -15,7 +15,6 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.23" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
@@ -23,18 +22,15 @@
     <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
 
     <!--
-      SKEW: EF Core stays on 9.0.x because Pomelo.EntityFrameworkCore.MySql has no stable
-      10.x release yet (9.0.0 is its latest version and requires EF Core 9.0.x).
-      The .NET 11 host runs EF Core 9 without issues, but support for .NET 9 and EF Core 9
-      ended on 2026-11-10. See docs/adr/0002-mysql-provider.md for the decision and a tested alternative.
+      EF Core 10 runs on .NET 11 and is supported just as long (until November 2028). The MySQL provider must have
+      the same major version. See docs/adr/0008-dotnet-11-and-ef-core-10.md.
     -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.23" />
-    <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    <!-- Comes with Pomelo. Versions before 2.6.1 have a known vulnerability (GHSA-473q-m89c-ghf8). -->
-    <PackageVersion Include="MySqlConnector" Version="2.6.2" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microting.EntityFrameworkCore.MySql" Version="10.0.14" />
 
     <!-- Application -->
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
