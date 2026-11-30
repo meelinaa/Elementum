@@ -67,7 +67,7 @@
 - **Architecture:** Hexagonal / Clean Architecture (Ports & Adapters)
 - **API & Security:** ASP.NET Core (REST), OpenAPI, IP-based Rate Limiting (`Microsoft.AspNetCore.RateLimiting`), `ProblemDetails` errors (RFC 9457, formerly RFC 7807), per-request timeouts
 - **Configuration:** Fail-Fast Options Pattern with DataAnnotations validation (`ValidateDataAnnotations().ValidateOnStart()`)
-- **Data & Persistence:** MySQL 8.4, Entity Framework Core, structured initialization & migrations
+- **Data & Persistence:** MySQL 8.4, Entity Framework Core 10 ([why not 11?](docs/adr/0008-dotnet-11-and-ef-core-10.md)), structured initialization & migrations
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid`): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
 - **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
 - **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`), and metrics with OpenTelemetry (OTLP). Optional: Prometheus with tested alert rules, and a ready-made Grafana dashboard
@@ -198,7 +198,7 @@ Elementum/
 ├── CHANGELOG.md                        # Changes, including breaking changes
 ├── CONTRIBUTING.md                     # Setup, guidelines, and checks for contributions
 ├── Directory.Build.props               # .NET version, analyzers, warnings as errors (Release), Central Package Management
-├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs .NET 11 skew documented)
+├── Directory.Packages.props            # Central Package Management — single NuGet version list
 ├── Elementum.slnx                      # Central .NET solution (solution folders mirror src/ and tests/)
 ├── global.json                         # Minimum version of the .NET SDK
 ├── LICENSE                             # MIT

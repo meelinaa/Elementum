@@ -1,6 +1,6 @@
 # 2. Keep EF Core 9 for now, with a tested alternative
 
-**Status:** accepted, next review in March 2027
+**Status:** replaced by [record 8](0008-dotnet-11-and-ef-core-10.md) on 2026-11-30
 
 ## Context
 
