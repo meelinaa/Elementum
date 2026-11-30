@@ -59,7 +59,7 @@ public class DesignRuleTests
         Assert.NotEmpty(exceptions);
         Assert.All(exceptions, type => Assert.True(
             type.IsSubclassOf(typeof(DomainException)),
-            $"{type.Name} must inherit from DomainException. Otherwise the API does not treat it as a client error."));
+            $"{type.Name} must inherit from DomainException, so all broken rules of the domain have the same base class."));
     }
 
     [Fact]

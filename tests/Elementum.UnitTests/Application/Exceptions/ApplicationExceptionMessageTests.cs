@@ -16,6 +16,9 @@ public class ApplicationExceptionMessageTests
             "Setting RateLimiting:Window has the invalid value 'abc'. Expected: a time span.",
             ConfigurationException.InvalidValue("RateLimiting:Window", "abc", "a time span").Message);
         Assert.Equal(
+            "Setting ConnectionStrings:Redis is invalid. Expected: host:port.",
+            ConfigurationException.InvalidSecretValue("ConnectionStrings:Redis", "host:port").Message);
+        Assert.Equal(
             "External metals API returned an empty or invalid response body.",
             ExternalApiException.InvalidPayload().Message);
         Assert.Equal(

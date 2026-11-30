@@ -1,3 +1,4 @@
+using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
@@ -28,6 +29,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers all Elementum Infrastructure dependencies (DbContext, Ports, External API, Resiliency, HybridCache).
     /// </summary>
+    /// <exception cref="ConfigurationException">The Redis setting is invalid.</exception>
     public static IServiceCollection AddElementumInfrastructure(
         this IServiceCollection services,
         string connectionString,
@@ -85,6 +87,7 @@ public static class ServiceCollectionExtensions
     /// Decorates <see cref="IGetPriceHistoryUseCase"/>, <see cref="ILivePricesUseCase"/> and
     /// <see cref="ILiveQuotesProvider"/> with caching.
     /// </summary>
+    /// <exception cref="ConfigurationException">The Redis setting is invalid.</exception>
     public static IServiceCollection AddElementumHybridCaching(
         this IServiceCollection services,
         string? redisConnectionString = null)
@@ -100,9 +103,12 @@ public static class ServiceCollectionExtensions
 
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
         {
+            // Not inside AddStackExchangeRedisCache, because that code only runs at the first request.
+            // This way, an invalid setting already stops the start.
+            var redisOptions = CreateRedisOptions(redisConnectionString);
             services.AddStackExchangeRedisCache(options =>
             {
-                options.ConfigurationOptions = CreateRedisOptions(redisConnectionString);
+                options.ConfigurationOptions = redisOptions;
                 options.InstanceName = "Elementum:";
             });
         }
@@ -130,7 +136,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     private static ConfigurationOptions CreateRedisOptions(string connectionString)
     {
-        var options = ConfigurationOptions.Parse(connectionString);
+        var options = ParseRedisOptions(connectionString);
         options.AbortOnConnectFail = false;
         options.BacklogPolicy = BacklogPolicy.FailFast;
 
@@ -139,6 +145,24 @@ public static class ServiceCollectionExtensions
             options.ConnectTimeout = 500;
 
         return options;
+    }
+
+    private static ConfigurationOptions ParseRedisOptions(string connectionString)
+    {
+        try
+        {
+            var options = ConfigurationOptions.Parse(connectionString);
+            if (options.EndPoints.Count > 0)
+                return options;
+        }
+        catch (ArgumentException)
+        {
+            // Not passed on: if the password contains a comma, this message contains a part of it.
+        }
+
+        throw ConfigurationException.InvalidSecretValue(
+            "ConnectionStrings:Redis (or REDIS_CONNECTION_STRING)",
+            "host:port and valid options, e.g. redis:6379,password=secret (a password cannot contain commas)");
     }
 
     /// <summary>

@@ -1,88 +1,43 @@
-using System.Collections.Frozen;
 using Elementum.Application.Exceptions;
 using Elementum.Domain.Exceptions;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 
 namespace Elementum.Api.Exceptions;
 
 /// <summary>
-/// Maps unhandled exceptions to HTTP status codes and RFC 9457 problem metadata.
+/// Maps unhandled exceptions to HTTP status codes and RFC 9457 problem metadata. The validation finds all errors of the
+/// caller, except for an unknown metal. Every other exception is an error of the server or the upstream, even if its
+/// type sounds like a wrong request (e.g. <see cref="ArgumentException"/>). As a 4xx, no alert would notice it.
 /// </summary>
+/// <remarks>
+/// If the client closes the connection, ASP.NET Core sets the status 499 before this class is used. So a cancellation
+/// that gets here has another cause and is also an error of the server.
+/// </remarks>
 public static class ExceptionStatusMapper
 {
-    private const string TitleInternalError = "An error occurred";
-    private const string TitleInvalidRequest = "Invalid request";
-    private const string TitleDomainValidation = "Domain validation error";
-    private const string TitleUpstreamError = "Upstream service error";
-    private const string TitleServiceUnavailable = "Service unavailable";
-    private const string TitleResourceNotFound = "Resource not found";
-    private const string TitleRequestCancelled = "Request cancelled";
-    private const string TitleGatewayTimeout = "Gateway timeout";
+    private static readonly ExceptionMappingResult NotFound = new(
+        StatusCodes.Status404NotFound, "Resource not found", "https://tools.ietf.org/html/rfc7231#section-6.5.4");
 
-    private static readonly FrozenDictionary<int, string> StatusTypeUris = new Dictionary<int, string>
+    private static readonly ExceptionMappingResult InternalServerError = new(
+        StatusCodes.Status500InternalServerError, "An error occurred", "https://tools.ietf.org/html/rfc7231#section-6.6.1");
+
+    private static readonly ExceptionMappingResult BadGateway = new(
+        StatusCodes.Status502BadGateway, "Upstream service error", "https://tools.ietf.org/html/rfc7231#section-6.6.3");
+
+    private static readonly ExceptionMappingResult ServiceUnavailable = new(
+        StatusCodes.Status503ServiceUnavailable, "Service unavailable", "https://tools.ietf.org/html/rfc7231#section-6.6.4");
+
+    private static readonly ExceptionMappingResult GatewayTimeout = new(
+        StatusCodes.Status504GatewayTimeout, "Gateway timeout", "https://tools.ietf.org/html/rfc7231#section-6.6.5");
+
+    public static ExceptionMappingResult Map(Exception exception) => exception switch
     {
-        [StatusCodes.Status400BadRequest] = "https://tools.ietf.org/html/rfc7231#section-6.5.1",
-        [StatusCodes.Status404NotFound] = "https://tools.ietf.org/html/rfc7231#section-6.5.4",
-        [422] = "https://tools.ietf.org/html/rfc4918#section-11.2",
-        [StatusCodes.Status500InternalServerError] = "https://tools.ietf.org/html/rfc7231#section-6.6.1",
-        [StatusCodes.Status502BadGateway] = "https://tools.ietf.org/html/rfc7231#section-6.6.3",
-        [StatusCodes.Status503ServiceUnavailable] = "https://tools.ietf.org/html/rfc7231#section-6.6.4",
-        [StatusCodes.Status504GatewayTimeout] = "https://tools.ietf.org/html/rfc7231#section-6.6.5"
-    }.ToFrozenDictionary();
-
-    public static ExceptionMappingResult Map(Exception exception) =>
-        exception switch
-        {
-            Polly.Timeout.TimeoutRejectedException => Map504(TitleGatewayTimeout),
-            TaskCanceledException { InnerException: TimeoutException } => Map504(TitleGatewayTimeout), // HttpClient.Timeout
-            TaskCanceledException => Map499(TitleRequestCancelled),
-            OperationCanceledException => Map499(TitleRequestCancelled),
-            TimeoutException => Map504(TitleGatewayTimeout),
-            Polly.CircuitBreaker.BrokenCircuitException => Map503(TitleServiceUnavailable),
-            UnknownMetalException or KeyNotFoundException => Map404(TitleResourceNotFound),
-            DomainException => Map422(TitleDomainValidation),
-            ExternalApiException => Map502(TitleUpstreamError),
-            ConfigurationException => Map500(TitleInternalError),
-            Elementum.Application.Exceptions.ApplicationException => Map502(TitleUpstreamError),
-            HttpRequestException => Map502(TitleUpstreamError),
-            ArgumentOutOfRangeException => Map400(TitleInvalidRequest),
-            ArgumentException => Map400(TitleInvalidRequest),
-            _ => Map500(TitleInternalError)
-        };
-
-    private static ExceptionMappingResult Map400(string title) =>
-        new(StatusCodes.Status400BadRequest, title, GetTypeUri(StatusCodes.Status400BadRequest));
-
-    private static ExceptionMappingResult Map404(string title) =>
-        new(StatusCodes.Status404NotFound, title, GetTypeUri(StatusCodes.Status404NotFound));
-
-    private static ExceptionMappingResult Map422(string title) =>
-        new(422, title, GetTypeUri(422));
-
-    private static ExceptionMappingResult Map503(string title) =>
-        new(StatusCodes.Status503ServiceUnavailable, title, GetTypeUri(StatusCodes.Status503ServiceUnavailable));
-
-    /// <summary>
-    /// Maps client-initiated request aborts (via <see cref="OperationCanceledException"/> or <see cref="TaskCanceledException"/>)
-    /// to non-standard HTTP 499 (Client Closed Request). Server-side timeouts are mapped to 504 instead.
-    /// <para>
-    /// <b>Rationale:</b> When a caller terminates the connection prior to response completion, mapping to HTTP 500 (Internal Server Error)
-    /// or 504 (Gateway Timeout) would corrupt service SLOs/metrics by reporting client cancellations as server failures.
-    /// HTTP 499 is the industry-standard de-facto code (originated by NGINX and recognized by AWS ALB/Cloudflare/Envoy).
-    /// Since 499 is non-RFC (not specified in IETF RFC 7231/9110), the <c>type</c> URI is intentionally left <c>null</c>.
-    /// </para>
-    /// </summary>
-    private static ExceptionMappingResult Map499(string title) =>
-        new(499, title, null);
-
-    private static ExceptionMappingResult Map500(string title) =>
-        new(StatusCodes.Status500InternalServerError, title, GetTypeUri(StatusCodes.Status500InternalServerError));
-
-    private static ExceptionMappingResult Map502(string title) =>
-        new(StatusCodes.Status502BadGateway, title, GetTypeUri(StatusCodes.Status502BadGateway));
-
-    private static ExceptionMappingResult Map504(string title) =>
-        new(StatusCodes.Status504GatewayTimeout, title, GetTypeUri(StatusCodes.Status504GatewayTimeout));
-
-    private static string? GetTypeUri(int statusCode) =>
-        StatusTypeUris.TryGetValue(statusCode, out var typeUri) ? typeUri : null;
+        UnknownMetalException => NotFound,
+        ExternalApiException or UpstreamValidationException or HttpRequestException => BadGateway,
+        BrokenCircuitException => ServiceUnavailable,
+        TimeoutRejectedException or TimeoutException => GatewayTimeout,
+        TaskCanceledException { InnerException: TimeoutException } => GatewayTimeout, // HttpClient.Timeout
+        _ => InternalServerError
+    };
 }

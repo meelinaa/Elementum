@@ -22,7 +22,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 - An unknown metal results in `404` in every endpoint.
 - Invalid query values result in `400`, for example `skip=abc` or dates before 2000.
-- A value that breaks a rule of the domain results in `422`.
+- Internal errors always result in `500`. Some of them used to look like errors of the client (`400`, `404`, `422`, or `499`), so no alert noticed them.
 
 **Platform**
 
@@ -55,7 +55,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
 - **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), Serilog 11, and a MySQL driver without known vulnerabilities.
 - **Docker images:** The build no longer needs packages from the Ubuntu servers. The images do not contain `curl` anymore, and the health check is only in the Dockerfiles.
-- **Log:** Every error is logged only once, and a cancelled call is no longer an error. In the Docker setup, every container keeps at most 30 MB of logs.
+- **Log:** Every error is logged only once. A request that the client cancels is no longer an error. In the Docker setup, every container keeps at most 30 MB of logs.
 
 ### Fixed
 
@@ -65,7 +65,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes change the same candle, no change is lost.
 - **Redis outage:** Requests continue without Redis instead of waiting for it.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
-- **First start:** A fresh clone starts without private settings. Errors during the start are always logged.
+- **First start:** A fresh clone starts without private settings. Errors during the start are always logged. A wrong Redis setting already stops the start.
 
 ### Security
 

@@ -13,4 +13,8 @@ public sealed class ConfigurationException : ApplicationException
 
     public static ConfigurationException InvalidValue(string key, string value, string expected) =>
         new($"Setting {key} has the invalid value '{value}'. Expected: {expected}.");
+
+    /// <summary>For settings that can contain a password. So neither the value nor the original error is included.</summary>
+    public static ConfigurationException InvalidSecretValue(string key, string expected) =>
+        new($"Setting {key} is invalid. Expected: {expected}.");
 }
