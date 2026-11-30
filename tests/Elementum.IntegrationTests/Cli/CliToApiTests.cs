@@ -5,7 +5,9 @@ using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Elementum.IntegrationTests.Cli;
 
@@ -86,13 +88,48 @@ public sealed class CliToApiTests : IClassFixture<CustomWebApplicationFactory>, 
         Assert.Equal([(Today.AddDays(-1), 2000m), (Today, 2150m)], candles.Select(candle => (candle.Date, candle.Close)));
     }
 
-    // RIGHT-BIC[E]P: errors of the API are shown as such
+    // RIGHT-BIC[E]P: the user sees the explanation of the API, and the log file contains its correlation ID
     [Fact]
-    public async Task Request_WhenApiReportsAnError_ThrowsApiRequestException()
+    public async Task Request_WhenItIsWrong_ContainsExplanationAndCorrelationId()
     {
         var exception = await Assert.ThrowsAsync<ApiRequestException>(
-            () => _client.GetTicksAsync("ABC", "EUR", Today, CancellationToken.None));
+            () => _client.GetTicksAsync("XAU", "GBP", Today, CancellationToken.None));
 
-        Assert.Contains("HTTP 404", exception.Message);
+        Assert.Equal("The API rejected the request (HTTP 400). Currency must be USD or EUR.", exception.Message);
+        Assert.Matches("correlation ID: [0-9a-zA-Z-]{20,}, answer: {", exception.InnerException?.Message);
+    }
+
+    // RIGHT-BIC[E]P: during the break of a broken metals API, the user sees how long it takes
+    [Fact]
+    public async Task Request_WhenMetalsApiGetsABreak_ContainsTheRemainingTime()
+    {
+        // Arrange
+        await using var factory = new UpstreamFailureWebApplicationFactory();
+        using var httpClient = factory.CreateClient();
+        httpClient.BaseAddress = new Uri(httpClient.BaseAddress!, "/api/v1/");
+        var client = new ElementumApiClient(httpClient, TimeProvider.System);
+
+        // Act
+        var messages = new List<string>();
+        for (var request = 0; request < 3; request++)
+        {
+            messages.Add((await Assert.ThrowsAsync<ApiRequestException>(
+                () => client.GetMarketOverviewAsync(CancellationToken.None))).Message);
+        }
+
+        // Assert
+        Assert.All(messages[..2], message => Assert.Contains("(HTTP 502). Wait a moment ", message));
+        Assert.Matches(@"\(HTTP 503\)\. Wait (30|2\d) seconds and press", messages[2]);
+    }
+
+    // RIGHT-[B]ICEP: the API must be able to report its own timeout before the CLI gives up. Before, the CLI was faster
+    [Fact]
+    public void RequestTimeout_IsLongerThanEveryTimeLimitOfTheApi()
+    {
+        var limits = _factory.Services.GetRequiredService<IOptions<RequestTimeoutOptions>>().Value;
+        var longest = limits.Policies.Values.Append(limits.DefaultPolicy!).Max(policy => policy.Timeout);
+
+        Assert.Equal(TimeSpan.FromSeconds(60), longest);
+        Assert.True(ElementumApiClient.RequestTimeout > longest);
     }
 }

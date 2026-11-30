@@ -63,9 +63,9 @@ The short periods end with the newest saved tick. The Worker deletes ticks after
 
 ## Errors & Log Files
 
-If a request fails, the view says why, for example that the API is not running. `R` tries again. Data is loaded in the background: if you leave a view while it is loading, the request is cancelled.
+If a request fails, the view says why, for example that the API is not running, that its certificate is not trusted, or how long to wait. `R` tries again. Data is loaded in the background: if you leave a view while it is loading, the request is cancelled. Otherwise, it stops after 65 seconds. The API always answers before that, if necessary with an error.
 
-Details are written to a log file, because messages on the console would end up in the middle of a view. The **Info** view shows the folder:
+Details are written to a log file, because messages on the console would end up in the middle of a view. They include the answer of the API and its correlation ID, with which you can find the request in the log of the API. The **Info** view shows the folder:
 
 | System | Folder |
 |--------|--------|

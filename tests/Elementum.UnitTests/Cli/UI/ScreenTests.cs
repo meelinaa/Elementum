@@ -111,7 +111,7 @@ public sealed class ScreenTests : IDisposable
         await _screen.LoadAsync<int>("TITLE", "Loading…", _ => throw error, Console.WriteLine).WaitAsync(MaxWait);
 
         // Assert
-        Assert.Contains("  There were too many requests. Wait a minute and press [R].", _console.Text);
+        Assert.Contains("  There were too many requests. Wait a moment and press [R].", _console.Text);
         Assert.Contains("  folder-of-the-logs", _console.Text);
         Assert.Equal((LogLevel.Warning, error), (_logger.LatestRecord.Level, _logger.LatestRecord.Exception));
         Assert.Contains("'TITLE'", _logger.LatestRecord.Message);
