@@ -342,7 +342,7 @@ public sealed class CliNavigationTests : IDisposable
 
         // Assert
         Assert.Equal(new Uri("http://localhost:5093/api/v1/"), client.BaseAddress);
-        Assert.Equal(TimeSpan.FromSeconds(15), client.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(65), client.Timeout);
         Assert.Equal("application/json", client.DefaultRequestHeaders.Accept.ToString());
     }
 }

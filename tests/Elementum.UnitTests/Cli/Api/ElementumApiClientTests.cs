@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Elementum.Cli.Api;
@@ -172,10 +173,11 @@ public class ElementumApiClientTests
 
     // RIGHT-BIC[E]P: every failure has a message that helps the user. The next attempt asks the API again
     [Theory]
-    [InlineData(HttpStatusCode.TooManyRequests, "There were too many requests. Wait a minute and press [R].")]
-    [InlineData(HttpStatusCode.BadGateway, "The API cannot get current data at the moment (HTTP 502). Wait a few seconds and press [R].")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, "The API cannot get current data at the moment (HTTP 503). Wait a few seconds and press [R].")]
-    [InlineData(HttpStatusCode.GatewayTimeout, "The API cannot get current data at the moment (HTTP 504). Wait a few seconds and press [R].")]
+    [InlineData(HttpStatusCode.BadRequest, "The API rejected the request (HTTP 400).")]
+    [InlineData(HttpStatusCode.TooManyRequests, "There were too many requests. Wait a moment and press [R].")]
+    [InlineData(HttpStatusCode.BadGateway, "The API cannot get current data at the moment (HTTP 502). Wait a moment and press [R].")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "The API cannot get current data at the moment (HTTP 503). Wait a moment and press [R].")]
+    [InlineData(HttpStatusCode.GatewayTimeout, "The API cannot get current data at the moment (HTTP 504). Wait a moment and press [R].")]
     [InlineData(HttpStatusCode.NotFound, "The API does not know this request (HTTP 404). Check the address: http://localhost:5093/api/v1/")]
     [InlineData(HttpStatusCode.InternalServerError, "The API reported an error (HTTP 500).")]
     public async Task Requests_WhenStatusIsNotSuccess_ThrowWithMessageForUser(HttpStatusCode status, string expectedMessage)
@@ -191,6 +193,87 @@ public class ElementumApiClientTests
         Assert.Equal(expectedMessage, exception.Message);
         _handler.Status = HttpStatusCode.OK;
         Assert.NotNull(await _client.GetMarketOverviewAsync(CancellationToken.None));
+    }
+
+    // RIGHT-[B]ICEP: the API knows best how long to wait. Before, the CLI always said "a few seconds" or "a minute"
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, 60, "There were too many requests. Wait 60 seconds and press [R].")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 2, "(HTTP 503). Wait 2 seconds and press [R].")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 1, "(HTTP 503). Wait a moment and press [R].")]
+    public async Task Requests_WhenApiSaysHowLongToWait_TellTheUser(HttpStatusCode status, int seconds, string expectedMessage)
+    {
+        // Arrange
+        _handler.Status = status;
+        _handler.ChangeResponse = response => response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiRequestException>(
+            () => _client.GetMarketOverviewAsync(CancellationToken.None));
+
+        // Assert
+        Assert.EndsWith(expectedMessage, exception.Message);
+    }
+
+    // RIGHT-BIC[E]P: the user sees what is wrong with the request. Control characters could change the terminal
+    [Theory]
+    [InlineData("""{"errors": {"To": ["'to' cannot be in the future."], "From": ["'from' is wrong."]}}""", "'to' cannot be in the future. 'from' is wrong.")]
+    [InlineData("""{"errors": {"To": null, "From": ["'from' is wrong."]}}""", "'from' is wrong.")]
+    [InlineData("""{"detail": "First line\nsecond line\u001b[31m"}""", "First line second line [31m")]
+    public async Task Requests_WhenRequestIsWrong_ShowExplanation(string answer, string expectedExplanation)
+    {
+        // Arrange
+        _handler.Status = HttpStatusCode.BadRequest;
+        _handler.Answers = [answer];
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiRequestException>(
+            () => _client.GetMarketOverviewAsync(CancellationToken.None));
+
+        // Assert
+        Assert.Equal($"The API rejected the request (HTTP 400). {expectedExplanation}", exception.Message);
+    }
+
+    // RIGHT-BIC[E]P: the log file contains everything that helps to find the cause. Before, this was lost. The answer is
+    // shortened and cannot add its own lines to the log
+    [Fact]
+    public async Task Requests_WhenStatusIsNotSuccess_KeepDetailsForTheLog()
+    {
+        // Arrange
+        _handler.Status = HttpStatusCode.InternalServerError;
+        _handler.Answers = ["<html>\r\nError" + new string('x', 2000)];
+        _handler.ChangeResponse = response => response.Headers.Add("X-Correlation-ID", "id-of-the-request");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiRequestException>(
+            () => _client.GetTradingAnalysisAsync("XAU", "EUR", CancellationToken.None));
+
+        // Assert
+        var details = Assert.IsType<HttpRequestException>(exception.InnerException);
+        Assert.Equal(HttpStatusCode.InternalServerError, details.StatusCode);
+        Assert.Equal(
+            "HTTP 500 for http://localhost:5093/api/v1/prices/trading/XAU?currency=EUR, correlation ID: id-of-the-request, "
+                + "answer: <html>  Error" + new string('x', 1000 - "<html>  Error".Length),
+            details.Message);
+    }
+
+    // RIGHT-BIC[E]P: an untrusted certificate is reported as such. Before, the API looked as if it was not running
+    [Fact]
+    public async Task Requests_WhenCertificateIsNotTrusted_SayIt()
+    {
+        // Arrange
+        var connectionError = new HttpRequestException(HttpRequestError.SecureConnectionError, "The SSL connection could not be established");
+        _handler.BeforeAnswer = _ => throw connectionError;
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiRequestException>(
+            () => _client.GetMarketOverviewAsync(CancellationToken.None));
+
+        // Assert
+        Assert.Equal(
+            "There is no secure connection to the API. Does this computer trust its certificate? "
+                + "Address: http://localhost:5093/api/v1/",
+            exception.Message);
+        Assert.Same(connectionError, exception.InnerException);
     }
 
     // RIGHT-BIC[E]P: an API that is not running is reported as such. Before, it looked like missing data
@@ -270,7 +353,9 @@ public class ElementumApiClientTests
 
         // Assert
         Assert.Equal(
-            "This does not seem to be the Elementum API. Check the address: http://localhost:5093/api/v1/", exception.Message);
+            "This does not seem to be the Elementum API, or it has a different version than this application. "
+                + "Check the address: http://localhost:5093/api/v1/",
+            exception.Message);
     }
 
     /// <summary>Returns the answers one after the other, and then the last one again and again.</summary>
@@ -279,6 +364,7 @@ public class ElementumApiClientTests
         public string[] Answers { get; set; } = [Json(SampleDtos.LiveMarketOverview)];
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public Func<CancellationToken, Task> BeforeAnswer { get; set; } = _ => Task.CompletedTask;
+        public Action<HttpResponseMessage> ChangeResponse { get; set; } = _ => { };
         public List<string> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -287,7 +373,13 @@ public class ElementumApiClientTests
             await BeforeAnswer(cancellationToken);
 
             var answer = Answers[Math.Min(Requests.Count, Answers.Length) - 1];
-            return new HttpResponseMessage(Status) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
+            var response = new HttpResponseMessage(Status)
+            {
+                Content = new StringContent(answer, Encoding.UTF8, "application/json"),
+                RequestMessage = request
+            };
+            ChangeResponse(response);
+            return response;
         }
     }
 }

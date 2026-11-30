@@ -12,8 +12,14 @@ namespace Elementum.Cli.Api;
 /// </remarks>
 public sealed class ElementumApiClient : IElementumApiClient
 {
-    /// <summary>Time limit for one request, including its answer.</summary>
-    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>
+    /// Time limit for one request, including its answer. The API stops after 60 seconds at the latest and then says why.
+    /// With a shorter limit, the user would never see this.
+    /// </summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(65);
+
+    /// <summary>Highest number of characters that are used of an error answer.</summary>
+    private const int MaxErrorLength = 1000;
 
     /// <summary>Largest page that the API returns.</summary>
     private const int TicksPerPage = 2000;
@@ -98,16 +104,20 @@ public sealed class ElementumApiClient : IElementumApiClient
         try
         {
             using var response = await _httpClient.GetAsync(endpoint, cancellationToken);
+            var answer = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
-                throw ApiRequestException.ForStatus(response.StatusCode, _httpClient.BaseAddress);
+                throw CreateError(response, answer);
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            return JsonSerializer.Deserialize<T>(json, JsonOptions)
+            return JsonSerializer.Deserialize<T>(answer, JsonOptions)
                 ?? throw ApiRequestException.InvalidAnswer(_httpClient.BaseAddress);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             throw ApiRequestException.TimedOut(_httpClient.Timeout, ex);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
+        {
+            throw ApiRequestException.NoSecureConnection(_httpClient.BaseAddress, ex);
         }
         catch (HttpRequestException ex)
         {
@@ -119,5 +129,49 @@ public sealed class ElementumApiClient : IElementumApiClient
         }
     }
 
+    private ApiRequestException CreateError(HttpResponseMessage response, string answer)
+    {
+        // With this ID, the request can be found in the log of the API.
+        var correlationId = response.Headers.TryGetValues("X-Correlation-Id", out var ids) ? ids.First() : "none";
+        var details = new HttpRequestException(
+            $"HTTP {(int)response.StatusCode} for {response.RequestMessage?.RequestUri}, "
+                + $"correlation ID: {ToSingleLine(correlationId)}, answer: {ToSingleLine(answer)}",
+            inner: null,
+            response.StatusCode);
+
+        return ApiRequestException.ForStatus(
+            response.StatusCode, _httpClient.BaseAddress, ReadExplanation(answer), response.Headers.RetryAfter?.Delta, details);
+    }
+
+    /// <summary>
+    /// Reads what is wrong with the request. Returns null if the API does not say this, or if the answer is not from the
+    /// API, for example an error page of a proxy.
+    /// </summary>
+    private static string? ReadExplanation(string answer)
+    {
+        try
+        {
+            var problem = JsonSerializer.Deserialize<ProblemAnswer>(answer, JsonSerializerOptions.Web);
+            var explanation = problem?.Errors is { } errors
+                ? string.Join(" ", errors.Values.SelectMany(texts => texts ?? []))
+                : problem?.Detail;
+            return explanation is null ? null : ToSingleLine(explanation);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Shortens the text and replaces control characters. Otherwise, the answer of another server could change the
+    /// colors of the terminal or add lines to the log file.
+    /// </summary>
+    private static string ToSingleLine(string text) =>
+        string.Concat(text.Take(MaxErrorLength).Select(character => char.IsControl(character) ? ' ' : character));
+
     private sealed record CachedAnswer(object Answer, DateTimeOffset ValidUntil);
+
+    /// <summary>The parts of an error answer (ProblemDetails) that explain what is wrong with the request.</summary>
+    private sealed record ProblemAnswer(string? Detail, Dictionary<string, string[]?>? Errors);
 }

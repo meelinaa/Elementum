@@ -58,7 +58,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 ### Changed
 
-- **CLI:** All metals, currencies, and periods in the charts, clear error messages, a menu that also works in small windows, and log files. Missing values are shown as `n/a`. It only depends on the contracts of the API. If an answer does not match them, for example because it comes from another version, it is an error. Before, missing prices were shown as 0.
+- **CLI:** All metals, currencies, and periods in the charts, error messages that say what to do and how long to wait, a menu that also works in small windows, and log files with the correlation ID of the API. Missing values are shown as `n/a`. It only depends on the contracts of the API. If an answer does not match them, for example because it comes from another version, it is an error. Before, missing prices were shown as 0.
 - **Speed:** The live prices are calculated at most every 30 seconds. Parallel requests share one database query or one upstream call. ETags are calculated from the content.
 - **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
