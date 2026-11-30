@@ -4,8 +4,9 @@ using FluentValidation;
 namespace Elementum.Application.Validation;
 
 /// <summary>
-/// Validates optional history date bounds: ISO yyyy-MM-dd when present, From &lt;= To, To not in the future.
-/// Both omitted is valid (use-case default of the last 30 days).
+/// Validates optional history date bounds: ISO yyyy-MM-dd when present, From &lt;= To, not in the future, and not too old.
+/// Both omitted is valid (use-case default of the last 30 days). Every rule applies on its own, so one problem does not
+/// hide another one.
 /// </summary>
 public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
 {
@@ -53,7 +54,7 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
         RuleFor(x => x.From)
             .Must(NotBeInTheFuture!)
             .WithMessage("From cannot be in the future.")
-            .When(x => BeValidIsoDate(x.From) && string.IsNullOrWhiteSpace(x.To));
+            .When(x => BeValidIsoDate(x.From));
     }
 
     private static bool BeValidIsoDate(string? value) => HistoryQueryLimits.TryParseDate(value) is not null;

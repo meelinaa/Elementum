@@ -12,6 +12,7 @@ using Elementum.Infrastructure.Outbound.Telemetry;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
@@ -64,6 +65,10 @@ public static class ApiServiceCollectionExtensions
         services.AddControllers(options =>
         {
             options.Filters.Add<Filters.ValidationFilter>();
+
+            // All answers are JSON. Otherwise, the API reference would also list text/plain and text/json.
+            options.OutputFormatters.RemoveType<StringOutputFormatter>();
+            options.OutputFormatters.OfType<SystemTextJsonOutputFormatter>().Single().SupportedMediaTypes.Remove("text/json");
         }).ConfigureApiBehaviorOptions(options =>
         {
             options.SuppressModelStateInvalidFilter = true;

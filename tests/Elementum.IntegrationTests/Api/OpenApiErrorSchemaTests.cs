@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Elementum.Api.Exceptions;
 using Elementum.Application.Exceptions;
@@ -36,6 +37,10 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         Assert.All(responses.Where(response => response.Name is "429" or "503" or "504"), response =>
             Assert.Equal("integer", response.Value.GetProperty("headers").GetProperty("Retry-After").GetProperty("schema").GetProperty("type").GetString()));
 
+        // All other answers are always JSON. Before, text/plain was the first type in the list
+        var success = responses.Single(response => response.Name == "200").Value.GetProperty("content");
+        Assert.Equal(["application/json"], success.EnumerateObject().Select(type => type.Name));
+
         // Every error has the same format and an example with its own status
         Assert.All(responses.Where(response => response.Name is not ("200" or "304")), response =>
         {
@@ -43,6 +48,22 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
             Assert.True(content.TryGetProperty("schema", out _));
             Assert.Equal(response.Name, content.GetProperty("example").GetProperty("status").GetRawText());
         });
+    }
+
+    // RIGHT-BI[C]EP: the real answers also have this type, even if a client prefers another one
+    [Theory]
+    [InlineData("/api/v1/prices/live", "text/plain")]
+    [InlineData("/api/v1/history/XAU", "text/plain")]
+    [InlineData("/api/v1/history/XAU", "text/json")]
+    public async Task Answer_IsAlwaysJson(string path, string preferredType)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Accept", preferredType);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
     }
 
     // RIGHT-BI[C]EP: the examples have the same title and type as the real errors

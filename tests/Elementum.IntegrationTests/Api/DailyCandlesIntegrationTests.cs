@@ -76,6 +76,7 @@ public class DailyCandlesIntegrationTests : IClassFixture<CustomWebApplicationFa
     [InlineData("XAU/daily?currency=GBP", "Currency")]
     [InlineData("XAU/daily?from=tomorrow", "From")]
     [InlineData("XAU/daily?from=2025-01-01&to=2026-01-02", "From")] // 367 days
+    [InlineData("XAU/daily?to=0001-01-15", "To")] // There is no date 29 days before it
     [InlineData("X/daily", "Symbol")]
     public async Task GetDailyCandles_WhenParameterIsInvalid_Returns400(string request, string expectedField)
     {
