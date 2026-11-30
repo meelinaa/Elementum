@@ -2,11 +2,12 @@ using Elementum.Application.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Data.Entities;
 using Elementum.Infrastructure.Outbound.Locking;
+using Elementum.Infrastructure.Outbound.Locking.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Infrastructure.Outbound.Locking;
@@ -20,6 +21,7 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
 
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 8, 17, 12, 0, 0, TimeSpan.Zero));
+    private readonly FakeLogger<EfCoreDistributedLockProvider> _logger = new();
     private readonly SaveHook _saveHook = new();
     private readonly ServiceProvider _services;
     private readonly EfCoreDistributedLockProvider _lockProvider;
@@ -35,7 +37,7 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
         _lockProvider = new EfCoreDistributedLockProvider(
             _services.GetRequiredService<IServiceScopeFactory>(),
             _clock,
-            NullLogger<EfCoreDistributedLockProvider>.Instance);
+            _logger);
     }
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
@@ -64,6 +66,10 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
             });
             return db.SaveChangesAsync();
         });
+
+    /// <summary>The log entry is the last step of a renewal.</summary>
+    private int CountFinishedRenewals() =>
+        _logger.Collector.GetSnapshot().Count(r => r.Id.Name == nameof(DistributedLockLogMessages.LockAutoRenewed));
 
     /// <summary>The heartbeat works in the background, so its result can take a moment (in real time).</summary>
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
@@ -181,10 +187,14 @@ public sealed class EfCoreDistributedLockProviderTests : IAsyncDisposable
         await using var handle = await _lockProvider.TryAcquireLockAsync(Resource, Lease);
 
         // Act & Assert - three leases in total
-        for (var i = 0; i < 6; i++)
+        for (var renewals = 1; renewals <= 6; renewals++)
         {
             _clock.Advance(Lease / 2);
-            await WaitUntilAsync(async () => (await FindRecordAsync())?.ExpiresAtUtc == UtcNow + Lease);
+
+            // Waiting for the new time in the database would not be enough: the renewal only restarts its timer after
+            // that. If the clock moved on before, this timer would report a loss.
+            await WaitUntilAsync(() => Task.FromResult(CountFinishedRenewals() == renewals));
+            Assert.Equal(UtcNow + Lease, (await FindRecordAsync())?.ExpiresAtUtc);
         }
 
         Assert.False(handle.LockLost.IsCancellationRequested);
