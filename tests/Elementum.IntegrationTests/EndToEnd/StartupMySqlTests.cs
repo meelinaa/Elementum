@@ -60,6 +60,24 @@ public sealed class StartupMySqlTests(MySqlContainerFixture fixture) : IAsyncLif
         await AssertStopsAsync(Worker, expectedMessage, args);
     }
 
+    // RIGHT-BIC[E]P: the options for a single run have no value, so they must not use up the next argument. Otherwise, a
+    // single run would ignore this setting, and could delete prices that should be kept
+    [Theory]
+    [InlineData("--run-once")]
+    [InlineData("--once")]
+    [InlineData("-1")]
+    public async Task Worker_WhenSettingFollowsSingleRunOption_UsesTheSetting(string option)
+    {
+        CopySettings(Worker);
+
+        await AssertStopsAsync(
+            Worker,
+            "WorkerSchedule:RetentionDays must be between 1 and 365 days.",
+            "--MetalsApi:BaseUrl=http://127.0.0.1:1/", // If the setting was ignored, the real upstream would be called
+            option,
+            "--WorkerSchedule:RetentionDays=0");
+    }
+
     // RIGHT-BIC[E]P: these settings are checked even before the configured logger exists, but the log still contains them
     [Theory]
     [InlineData("--ConnectionStrings:DefaultConnection=", "Connection string is missing.")]

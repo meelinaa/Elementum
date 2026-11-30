@@ -70,6 +70,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **New metals:** They are also added to existing databases. Before, their prices would never have been saved.
 - **Redis outage:** Requests continue without Redis instead of waiting for it.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
+- **Single run:** The Worker also uses settings that follow `--run-once`. Before, it ignored the next argument and could delete prices that should be kept.
 - **Start:** A fresh clone starts without private settings. Errors during the start are always logged. Wrong settings, including Redis, stop the start before the database is changed. If the database is not ready yet, the Worker tries again instead of stopping.
 
 ### Security
