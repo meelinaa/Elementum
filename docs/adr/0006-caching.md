@@ -18,11 +18,11 @@ Caching is done with Microsoft's `HybridCache`, in decorators around the use cas
 | Live prices and trading analysis | 30 seconds | yes | no |
 | History and daily candles | 60 seconds | yes | if configured |
 
-- Parallel requests for the same data share one call. This call has its own service scope, so it also completes if the request that started it is canceled.
+- Parallel requests for the same data share one call. This call has its own service scope, so it continues for the other requests if the one that started it is canceled. A call for a quote even continues if all requests are canceled, and new requests join it. So its quote is not lost, and the circuit breaker below sees every failure.
 - Cached objects are immutable, so all requests can share one instance instead of copying it.
 - Quotes do not use Redis. A quote from Redis could already be almost 5 minutes old, and the memory cache would keep it for up to 5 more minutes.
 - If Redis is down, requests continue immediately without it.
-- Errors are not cached, so a single failure does not affect later requests. But after two failed calls for a quote in a row, a circuit breaker gives the upstream a break of 30 seconds. Otherwise, almost every request would call a broken upstream again. Unlike the circuit breaker of the HTTP client, it also counts responses without a plausible quote.
+- Errors are not cached, so a single failure does not affect later requests. But after two failed calls for a quote in a row, a circuit breaker gives the upstream a break of 30 seconds. Otherwise, almost every request would call a broken upstream again. Unlike the circuit breaker of the HTTP client, it also opens if the upstream does not answer at all or does not send a plausible quote.
 
 ## Alternatives
 

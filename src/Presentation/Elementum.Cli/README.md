@@ -69,7 +69,7 @@ If a value is missing, the CLI shows `n/a`. Between midnight (UTC) and the first
 | **Monthly** | Close of each of the last 30 days | Daily candles |
 | **Yearly** | Close of each of the last 12 months. In the current month, this is the latest saved price. | Daily candles |
 
-The short periods end with the newest saved tick. The Worker deletes ticks after 7 days by default. It keeps the daily candles, so the long periods are complete.
+The short periods end with the newest saved tick of the last 8 days. The Worker deletes ticks after 7 days by default. It keeps the daily candles, so the long periods are complete.
 
 ---
 

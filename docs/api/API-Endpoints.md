@@ -49,7 +49,7 @@ Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (p
 
 ### 1. GET `/api/v1/prices/live`
 
-Returns the current prices of all four metals in USD and EUR. They come from the metals API and not from the database. They are usually a few minutes old, and the API keeps them for up to 5 more minutes. `timestamp` contains their exact time.
+Returns the current prices of all four metals in USD and EUR. They come from the metals API and not from the database. They are usually a few minutes old, and the API caches them for up to 5.5 minutes. `timestamp` contains their exact time.
 
 - **HTTP Caching:** `Cache-Control: public, max-age=30, stale-while-revalidate=60` and `ETag` (see [Conditional Requests](#conditional-requests-etag)). The API calculates the prices at most every 30 seconds.
 - **Response:** `200 OK` → `LiveMarketOverviewDto`
@@ -132,7 +132,7 @@ Returns the trading analysis of one metal: its current price, the open, high, lo
 | `volatilityRange`, `volatilityPercent` | `highPrice` - `lowPrice`, absolute and in percent of `lowPrice` |
 | `exchangeRateEurUsd` | US dollars for one euro, from the same quote |
 
-Percentages have two decimals, and a 5 is always rounded up (`0.125` to `0.13`).
+Percentages have two decimals. A 5 is always rounded away from zero (`0.125` to `0.13`, and `-0.125` to `-0.13`).
 
 **Missing values are `null`.** They would look wrong as a price that has not changed:
 
@@ -293,7 +293,7 @@ These affect live prices and trading, which need current data from the metals AP
 
 | Status | Title | Meaning |
 |--------|-------|---------|
-| `502` | `Upstream service error` | The metals API failed or sent an empty, invalid, or implausible response. |
+| `502` | `Upstream service error` | The metals API failed or sent an empty, incomplete, invalid, or implausible response. |
 | `503` | `Service unavailable` | The metals API has failed several times in a row, so it gets a short break. `Retry-After` says when it ends. |
 | `504` | `Gateway timeout` | The metals API did not answer in time, or the request took too long (`Retry-After: 5`). The request limit also applies to the price history. |
 
