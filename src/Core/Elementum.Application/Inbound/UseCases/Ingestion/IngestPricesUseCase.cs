@@ -4,6 +4,7 @@ using Elementum.Application.Mapping;
 using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Application.Services;
+using Elementum.Domain.Constants;
 using Elementum.Domain.Ports.Outbound;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -18,7 +19,8 @@ namespace Elementum.Application.Inbound.UseCases.Ingestion;
 /// </summary>
 public class IngestPricesUseCase : IIngestPricesUseCase
 {
-    private const int ExpectedPriceCount = 8; // 4 metals * 2 currencies
+    /// <summary>One price for every metal and currency.</summary>
+    private static readonly int ExpectedPriceCount = MetalCatalog.All.Count * DomainConstants.Currencies.All.Count;
 
     /// <summary>Quotes are normally about 15 minutes old. Much older ones point to a frozen upstream feed.</summary>
     private static readonly TimeSpan StaleQuoteThreshold = TimeSpan.FromHours(2);
@@ -89,8 +91,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
         if (now - quoteTime > StaleQuoteThreshold)
             IngestionLogMessages.StaleQuote(_logger, quoteTime);
 
-        // The ticks of this day are already deleted. Saving this quote would replace the complete candle of the day
-        // with a candle of one single price.
+        // The next maintenance would delete these ticks again.
         if (quote.TradingDay < oldestKeptDay)
         {
             IngestionLogMessages.OutdatedQuoteSkipped(_logger, quoteTime);
@@ -101,25 +102,29 @@ public class IngestPricesUseCase : IIngestPricesUseCase
             .ToDictionary(m => m.Symbol, m => m.Id, StringComparer.OrdinalIgnoreCase);
         var prices = quote.ToPriceHistoryEntities(metals);
         if (prices.Count < ExpectedPriceCount)
-            throw ExternalApiException.IncompleteMetalsCatalog(prices.Count, ExpectedPriceCount);
+            throw IncompleteMetalsTableException.For(prices.Count, ExpectedPriceCount);
 
-        var newTicks = await _writeRepository.SavePricesAsync(prices, quote.ExchangeRateEurUsd, cancellationToken);
-        IngestionLogMessages.QuoteSaved(_logger, quoteTime, newTicks);
+        var newTicks = await _writeRepository.SavePricesAsync(prices, cancellationToken);
+        IngestionLogMessages.QuoteProcessed(_logger, quoteTime, newTicks);
         return newTicks;
     }
 
     /// <summary>
-    /// Recalculates the candles of all days that still have ticks, then deletes old ticks. The order matters:
-    /// after deleting the ticks, a candle can no longer be calculated.
+    /// Recalculates the candles of all days that still have ticks. Days outside the retention period are finished, which
+    /// also deletes their ticks.
     /// </summary>
     private async Task RunDailyMaintenanceAsync(DateOnly oldestKeptDay, CancellationToken cancellationToken)
     {
         var days = await _readRepository.GetDaysWithTicksAsync(cancellationToken);
+        var deletedTicks = 0;
         foreach (var day in days)
-            await _writeRepository.AggregateDailySummaryAsync(day, cancellationToken);
+        {
+            if (day < oldestKeptDay)
+                deletedTicks += await _writeRepository.FinishDayAsync(day, cancellationToken);
+            else
+                await _writeRepository.AggregateDailySummaryAsync(day, cancellationToken);
+        }
 
-        var deleted = await _writeRepository.PruneHourlyDataOlderThanAsync(
-            oldestKeptDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), cancellationToken);
-        IngestionLogMessages.DailyMaintenanceCompleted(_logger, days.Count, deleted, oldestKeptDay);
+        IngestionLogMessages.DailyMaintenanceCompleted(_logger, days.Count, deletedTicks, oldestKeptDay);
     }
 }

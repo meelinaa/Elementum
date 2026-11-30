@@ -82,37 +82,35 @@ public class ResilientRepositoryDecoratorTests
         {
             PriceHistory.Create(1, "USD", Day, 2500m, "XAU")
         };
-        mock.Setup(x => x.SavePricesAsync(prices, 1.16m, It.IsAny<CancellationToken>()))
+        mock.Setup(x => x.SavePricesAsync(prices, It.IsAny<CancellationToken>()))
             .ReturnsAsync(8);
 
         var decorator = new ResilientPriceHistoryWriteRepository(mock.Object, _noopPipeline);
 
         // Act
-        var newTicks = await decorator.SavePricesAsync(prices, 1.16m);
+        var newTicks = await decorator.SavePricesAsync(prices);
 
         // Assert
         Assert.Equal(8, newTicks);
-        mock.Verify(x => x.SavePricesAsync(prices, 1.16m, It.IsAny<CancellationToken>()), Times.Once);
+        mock.Verify(x => x.SavePricesAsync(prices, It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // [R]IGHT-BICEP: Write decorator forwards PruneHourlyDataOlderThanAsync to inner repository
+    // [R]IGHT-BICEP: Write decorator forwards FinishDayAsync to inner repository
     [Fact]
-    public async Task ResilientWriteRepository_PruneHourlyDataOlderThanAsync_DelegatesToInner()
+    public async Task ResilientWriteRepository_FinishDayAsync_DelegatesToInner()
     {
         // Arrange
         var mock = new Mock<IPriceHistoryWriteRepository>();
-        var threshold = new DateTime(2026, 8, 10, 0, 0, 0, DateTimeKind.Utc);
-        mock.Setup(x => x.PruneHourlyDataOlderThanAsync(threshold, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(42);
+        mock.Setup(x => x.FinishDayAsync(Day, It.IsAny<CancellationToken>())).ReturnsAsync(42);
 
         var decorator = new ResilientPriceHistoryWriteRepository(mock.Object, _noopPipeline);
 
         // Act
-        var deleted = await decorator.PruneHourlyDataOlderThanAsync(threshold);
+        var deleted = await decorator.FinishDayAsync(Day);
 
         // Assert
         Assert.Equal(42, deleted);
-        mock.Verify(x => x.PruneHourlyDataOlderThanAsync(threshold, It.IsAny<CancellationToken>()), Times.Once);
+        mock.Verify(x => x.FinishDayAsync(Day, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // [R]IGHT-BICEP: Composite ResilientPriceHistoryRepository forwards to segregated read and write decorators

@@ -10,9 +10,9 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
-                name: "exchange_rate_usd_eur",
+            migrationBuilder.RenameColumnIfExists(
                 table: "daily_price_summaries",
+                column: "exchange_rate_usd_eur",
                 newName: "exchange_rate_eur_usd");
         }
 

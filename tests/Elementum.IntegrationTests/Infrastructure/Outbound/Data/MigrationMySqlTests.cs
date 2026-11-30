@@ -1,12 +1,16 @@
+using System.Data.Common;
 using Elementum.Application.Ports.Outbound;
+using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using MySqlConnector;
 
 namespace Elementum.IntegrationTests.Infrastructure.Outbound.Data;
 
@@ -101,6 +105,125 @@ public sealed class MigrationMySqlTests
         }
     }
 
+    // RIGHT-B[I]CEP: a new metal in the catalog must also be added to existing databases. Otherwise, its prices could
+    // never be saved
+    [Fact]
+    public async Task InitializeAsync_WhenMetalIsMissing_AddsIt()
+    {
+        // Arrange
+        await MySqlTestContext.ResetSchemaAsync(_connectionString);
+        await using var db = MySqlTestContext.Create(_connectionString);
+        await db.Metals.Where(metal => metal.Symbol == "XPT").ExecuteDeleteAsync();
+        await using var services = CreateServices();
+
+        // Act
+        await services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
+
+        // Assert
+        Assert.Equal(
+            [(1, "XAU", "Gold"), (2, "XAG", "Silver"), (3, "XPT", "Platinum"), (4, "XPD", "Palladium")],
+            (await db.Metals.OrderBy(metal => metal.Id).ToListAsync()).Select(metal => (metal.Id, metal.Symbol, metal.Name)));
+    }
+
+    // RIGHT-BIC[E]P: candles are kept permanently, so deleting a metal must not delete them or its ticks
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeletingMetal_WhenItHasCandlesOrTicks_IsRejected(bool hasCandle)
+    {
+        // Arrange
+        await MySqlTestContext.ResetSchemaAsync(_connectionString);
+        await using var db = MySqlTestContext.Create(_connectionString);
+        var day = new DateOnly(2026, 8, 17);
+        if (hasCandle)
+            db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", day, OhlcCandle.FromSinglePrice(2300m)));
+        else
+            db.PriceHistory.Add(PriceHistory.Create(1, "EUR", day, 2300m, "XAUEUR", referenceTimestamp: 1786975085));
+        await db.SaveChangesAsync();
+
+        // Act
+        var error = await Assert.ThrowsAsync<MySqlException>(() => db.Database.ExecuteSqlAsync($"DELETE FROM metals WHERE Id = 1"));
+
+        // Assert
+        Assert.Equal(MySqlErrorCode.RowIsReferenced2, error.ErrorCode);
+        Assert.Equal(1, await db.DailyPriceSummaries.CountAsync() + await db.PriceHistory.CountAsync());
+    }
+
+    // RIGHT-BIC[E]P: MySQL saves every change immediately, so an interrupted migration is only finished in part. The next
+    // start must finish it. Here, the process stops after the first, the second, ... command of all migrations
+    [Fact]
+    public async Task MigrateAsync_WhenInterruptedAfterAnyCommand_IsFinishedByTheNextStart()
+    {
+        // Arrange
+        await MySqlTestContext.DropAllTablesAsync(_connectionString);
+        var expectedSchema = await MigrateAndGetSchemaAsync();
+
+        var commands = 0;
+        while (true)
+        {
+            // Act
+            await MySqlTestContext.DropAllTablesAsync(_connectionString);
+            var interruption = new InterruptionInterceptor(++commands);
+            await using (var db = MySqlTestContext.Create(_connectionString, interruption))
+            {
+                var error = await Record.ExceptionAsync(() => db.Database.MigrateAsync());
+                if (!interruption.HasInterrupted)
+                {
+                    Assert.Null(error);
+                    break; // There are no more commands
+                }
+            }
+
+            // Assert
+            Assert.Equal(expectedSchema, await MigrateAndGetSchemaAsync());
+        }
+
+        Assert.True(commands > 30, $"The migrations should need more than {commands} commands.");
+    }
+
+    private async Task<string> MigrateAndGetSchemaAsync()
+    {
+        await using var db = MySqlTestContext.Create(_connectionString);
+        await db.Database.MigrateAsync();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+
+        var schema = "";
+        await db.Database.OpenConnectionAsync();
+        foreach (var table in (string[])["metals", "price_history", "daily_price_summaries", "distributed_locks"])
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = $"SHOW CREATE TABLE {table}";
+            await using var reader = await command.ExecuteReaderAsync();
+            await reader.ReadAsync();
+            schema += reader.GetString(1) + "\n";
+        }
+
+        return schema;
+    }
+
+    /// <summary>Stops after the given number of commands that change the database.</summary>
+    private sealed class InterruptionInterceptor(int afterCommand) : DbCommandInterceptor
+    {
+        private int _commands;
+
+        public bool HasInterrupted { get; private set; }
+
+        public override ValueTask<int> NonQueryExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.CommandSource == CommandSource.Migrations && ++_commands == afterCommand)
+            {
+                HasInterrupted = true;
+                throw new InvalidOperationException("Simulated end of the process");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
     // RIGHT-BI[C]EP: EF Core must create its SQL for the version of the real server
     [Fact]
     public async Task ServerVersion_MatchesRealServer()
@@ -167,8 +290,8 @@ public sealed class MigrationMySqlTests
         Assert.Equal(
             [
                 "close_price decimal(18,4)", "created_at_utc datetime(6)", "currency varchar(3)", "entry_date date",
-                "exchange_rate_eur_usd decimal(18,8)", "high_price decimal(18,4)", "Id int", "low_price decimal(18,4)",
-                "metal_id int", "open_price decimal(18,4)", "updated_at_utc datetime(6)"
+                "high_price decimal(18,4)", "Id int", "low_price decimal(18,4)", "metal_id int",
+                "open_price decimal(18,4)", "updated_at_utc datetime(6)"
             ],
             await GetColumnsAsync(db, "daily_price_summaries"));
     }
@@ -183,7 +306,7 @@ public sealed class MigrationMySqlTests
                 """)
             .ToListAsync();
 
-    // RIGHT-B[I]CEP: an upgrade keeps all prices and exchange rates
+    // RIGHT-B[I]CEP: an upgrade keeps all prices
     [Fact]
     public async Task MigrateAsync_WhenUpgrading_KeepsExistingData()
     {
@@ -212,7 +335,6 @@ public sealed class MigrationMySqlTests
             (tick.Currency, tick.Symbol, tick.ReferenceTimestamp, tick.EntryDate, tick.Price));
         var candle = await db.DailyPriceSummaries.SingleAsync();
         Assert.Equal(new OhlcCandle(open: 2290m, high: 2310m, low: 2280m, close: 2300.5m), candle.ToOhlcCandle());
-        Assert.Equal(1.09419533m, candle.ExchangeRateEurUsd);
     }
 
     // [R]IGHT-BICEP: the applied InitialCreate creates UNIQUE (metal_id, currency, reference_timestamp)

@@ -16,49 +16,59 @@ public class PriceHistoryRepository : IPriceHistoryRepository
 
     private readonly ElementumDbContext _db;
     private readonly IDailyCandleAggregator _candleAggregator;
-    private readonly IPriceHistoryPruner _pruner;
 
-    public PriceHistoryRepository(
-        ElementumDbContext db,
-        IDailyCandleAggregator candleAggregator,
-        IPriceHistoryPruner pruner)
+    public PriceHistoryRepository(ElementumDbContext db, IDailyCandleAggregator candleAggregator)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(candleAggregator);
-        ArgumentNullException.ThrowIfNull(pruner);
 
         _db = db;
         _candleAggregator = candleAggregator;
-        _pruner = pruner;
     }
 
     /// <inheritdoc />
     public async Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default)
     {
         if (prices is not { Count: > 0 })
             return 0;
 
-        var newTicks = 0;
-        await SaveWithConflictRetryAsync(async () =>
+        return await RetryAfterConflictAsync(async () =>
         {
-            (newTicks, var changedDays) = await StageTicksAsync(prices, cancellationToken);
-            await _candleAggregator.StageCandlesAsync(_db, changedDays, exchangeRateEurUsd, cancellationToken);
-        }, cancellationToken);
-
-        return newTicks;
+            var days = await GetAffectedDaysAsync(prices, cancellationToken);
+            var newTicks = await _candleAggregator.StageAsync(_db, days, prices, cancellationToken);
+            await _db.SaveChangesAsync(cancellationToken);
+            return newTicks;
+        });
     }
 
     /// <inheritdoc />
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
-        SaveWithConflictRetryAsync(
-            () => _candleAggregator.StageCandlesAsync(_db, [date], exchangeRateEurUsd: null, ct), ct);
+        RetryAfterConflictAsync(async () =>
+        {
+            await _candleAggregator.StageAsync(_db, [date], newPrices: [], ct);
+            return await _db.SaveChangesAsync(ct);
+        });
 
     /// <inheritdoc />
-    public Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default) =>
-        _pruner.PruneHourlyDataOlderThanAsync(_db, thresholdUtc, ct);
+    public Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default) =>
+        RetryAfterConflictAsync(async () =>
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            await _candleAggregator.StageAsync(_db, [date], newPrices: [], ct);
+
+            // Deleting the ticks changes them. With new tokens, a process that is just saving a price for this day
+            // notices it. Otherwise, its tick would remain, and the next maintenance would calculate the candle only
+            // from this tick. If the other process saves first, its new tokens cause a conflict here.
+            foreach (var candle in _db.ChangeTracker.Entries<DailyPriceSummary>().Where(e => e.State != EntityState.Added))
+                candle.Property(s => s.UpdatedAtUtc).IsModified = true;
+
+            await _db.SaveChangesAsync(ct);
+            var deletedTicks = await _db.PriceHistory.Where(t => t.EntryDate == date).ExecuteDeleteAsync(ct);
+            await transaction.CommitAsync(ct);
+            return deletedTicks;
+        });
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(
@@ -146,62 +156,42 @@ public class PriceHistoryRepository : IPriceHistoryRepository
     }
 
     /// <summary>
-    /// Adds new ticks and updates existing ones. Saving happens later, together with the candles.
+    /// Returns the days of the prices, and of existing ticks with the same key. Older versions could assign a tick to
+    /// another day, for example shortly after midnight.
     /// </summary>
-    private async Task<(int NewTicks, IReadOnlyCollection<DateOnly> ChangedDays)> StageTicksAsync(
-        IReadOnlyList<PriceHistory> prices,
-        CancellationToken ct)
+    private async Task<List<DateOnly>> GetAffectedDaysAsync(IReadOnlyList<PriceHistory> prices, CancellationToken ct)
     {
         var metalIds = prices.Select(p => p.MetalId).Distinct().ToList();
         var currencies = prices.Select(p => p.Currency).Distinct().ToList();
         var timestamps = prices.Select(p => p.ReferenceTimestamp).Distinct().ToList();
 
         // All three columns of the unique index. Without the currency, MySQL would have to read the whole table.
-        var ticks = await _db.PriceHistory
+        var existingDays = await _db.PriceHistory
             .Where(t => metalIds.Contains(t.MetalId)
                         && currencies.Contains(t.Currency)
                         && timestamps.Contains(t.ReferenceTimestamp))
-            .ToDictionaryAsync(t => (t.MetalId, t.Currency, t.ReferenceTimestamp), ct);
+            .Select(t => t.EntryDate)
+            .Distinct()
+            .ToListAsync(ct);
 
-        var newTicks = 0;
-        var changedDays = new HashSet<DateOnly>();
-        foreach (var price in prices)
-        {
-            var key = (price.MetalId, price.Currency, price.ReferenceTimestamp);
-            if (ticks.TryGetValue(key, out var existing))
-            {
-                existing.UpdatePrice(price.Price);
-                changedDays.Add(existing.EntryDate);
-            }
-            else
-            {
-                _db.PriceHistory.Add(price);
-                ticks.Add(key, price);
-                changedDays.Add(price.EntryDate);
-                newTicks++;
-            }
-        }
-
-        return (newTicks, changedDays);
+        return prices.Select(p => p.EntryDate).Union(existingDays).ToList();
     }
 
     /// <summary>
-    /// Saves the staged changes. If another process changed the same rows in the meantime, everything is staged again
-    /// with the current data, so no update gets lost. After the last attempt, the error is passed on.
+    /// If another process changed the same rows in the meantime, everything is repeated with the current data, so no
+    /// update gets lost. After the last attempt, the error is passed on.
     /// </summary>
-    private async Task SaveWithConflictRetryAsync(Func<Task> stageChanges, CancellationToken ct)
+    private async Task<T> RetryAfterConflictAsync<T>(Func<Task<T>> save)
     {
         for (var attempt = 1; ; attempt++)
         {
             // A failed attempt leaves its changes in the context, e.g. a candle that would then be added twice.
             // This also applies to attempts repeated by the resilience decorator.
             _db.ChangeTracker.Clear();
-            await stageChanges();
 
             try
             {
-                await _db.SaveChangesAsync(ct);
-                return;
+                return await save();
             }
             catch (DbUpdateException ex) when (attempt < MaxSaveAttempts && IsConflict(ex))
             {

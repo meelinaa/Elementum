@@ -23,6 +23,6 @@ public class ApplicationExceptionMessageTests
             ExternalApiException.InvalidPayload().Message);
         Assert.Equal(
             "Only 2 of 8 prices can be saved, because the metals table is incomplete.",
-            ExternalApiException.IncompleteMetalsCatalog(2, 8).Message);
+            IncompleteMetalsTableException.For(2, 8).Message);
     }
 }

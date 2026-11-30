@@ -17,7 +17,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.23")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -48,11 +48,6 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date")
                         .HasColumnName("entry_date");
-
-                    b.Property<decimal?>("ExchangeRateEurUsd")
-                        .HasPrecision(18, 8)
-                        .HasColumnType("decimal(18,8)")
-                        .HasColumnName("exchange_rate_eur_usd");
 
                     b.Property<decimal>("HighPrice")
                         .HasPrecision(18, 4)
@@ -200,7 +195,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                     b.HasOne("Elementum.Domain.Entities.Metal", "Metal")
                         .WithMany()
                         .HasForeignKey("MetalId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Metal");
@@ -211,7 +206,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                     b.HasOne("Elementum.Domain.Entities.Metal", "Metal")
                         .WithMany()
                         .HasForeignKey("MetalId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Metal");

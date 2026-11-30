@@ -43,22 +43,22 @@ public class IngestPricesUseCaseTests
                 new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" }
             ]);
         _readRepositoryMock.Setup(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Today.AddDays(-1), Today]);
+            .ReturnsAsync([Today.AddDays(-8), Today.AddDays(-7), Today]);
 
         _writeRepositoryMock
-            .Setup(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
-            .Callback((IReadOnlyList<PriceHistory> prices, decimal? rate, CancellationToken _) =>
+            .Setup(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()))
+            .Callback((IReadOnlyList<PriceHistory> prices, CancellationToken _) =>
             {
                 _savedPrices = prices;
-                _writes.Add(FormattableString.Invariant($"save with rate {rate}"));
+                _writes.Add("save");
             })
             .ReturnsAsync(8);
         _writeRepositoryMock.Setup(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .Callback((DateOnly day, CancellationToken _) => _writes.Add($"aggregate {day:yyyy-MM-dd}"))
             .Returns(Task.CompletedTask);
-        _writeRepositoryMock.Setup(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .Callback((DateTime threshold, CancellationToken _) => _writes.Add($"prune before {threshold:yyyy-MM-dd HH:mm}"))
-            .ReturnsAsync(0);
+        _writeRepositoryMock.Setup(r => r.FinishDayAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Callback((DateOnly day, CancellationToken _) => _writes.Add($"finish {day:yyyy-MM-dd}"))
+            .ReturnsAsync(192);
 
         var options = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
         {
@@ -79,7 +79,7 @@ public class IngestPricesUseCaseTests
     private void SetupQuote(DateTimeOffset quoteTime) =>
         _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(TestQuote.Create(quoteTime));
 
-    // [R]IGHT-BICEP: A valid quote is saved with its exchange rate. The result is the number of new ticks
+    // [R]IGHT-BICEP: All prices of a valid quote are saved. The result is the number of new ticks
     [Fact]
     public async Task ExecuteAsync_WhenQuoteIsValid_SavesAllPricesAndReturnsNewTicks()
     {
@@ -92,7 +92,7 @@ public class IngestPricesUseCaseTests
         // Assert
         Assert.Equal(8, newTicks);
         Assert.Equal(8, _savedPrices.Count);
-        Assert.Equal("save with rate 1.1", _writes[0]);
+        Assert.Equal("save", _writes[0]);
     }
 
     // RIGHT-[B]ICEP: Shortly after midnight, the latest quote still belongs to the previous day
@@ -113,12 +113,10 @@ public class IngestPricesUseCaseTests
 
     // [R]IGHT-BICEP: The log shows what a run has done
     [Fact]
-    public async Task ExecuteAsync_WhenSuccessful_LogsSavedQuoteAndMaintenance()
+    public async Task ExecuteAsync_WhenSuccessful_LogsQuoteAndMaintenance()
     {
         // Arrange
         SetupQuote(Now.AddMinutes(-15));
-        _writeRepositoryMock.Setup(r => r.PruneHourlyDataOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(3);
 
         // Act
         await _useCase.ExecuteAsync();
@@ -126,8 +124,8 @@ public class IngestPricesUseCaseTests
         // Assert
         Assert.Equal(
             [
-                "Saved the quote from 2026-11-29 14:45:00 UTC (8 new ticks).",
-                "Daily maintenance completed: recalculated the candles of 2 days and deleted 3 ticks from before 2026-11-22."
+                "Processed the quote from 2026-11-29 14:45:00 UTC (8 new ticks).",
+                "Daily maintenance completed: recalculated the candles of 3 days and deleted 192 ticks from before 2026-11-22."
             ],
             _logger.Collector.GetSnapshot().Select(record => record.Message));
     }
@@ -168,7 +166,7 @@ public class IngestPricesUseCaseTests
             .ReturnsAsync([new Metal { Id = 1, Symbol = "XAU", Name = "Gold" }]);
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());
+        var ex = await Assert.ThrowsAsync<IncompleteMetalsTableException>(() => _useCase.ExecuteAsync());
         Assert.Contains("2 of 8 prices", ex.Message, StringComparison.Ordinal);
         Assert.Empty(_writes);
     }
@@ -190,8 +188,7 @@ public class IngestPricesUseCaseTests
         Assert.Equal(expectWarning, _logger.Collector.GetSnapshot().Any(record => record.Id.Id == StaleQuoteEventId));
     }
 
-    // RIGHT-[B]ICEP: The ticks of days before the retention period are already deleted.
-    // Saving such a quote would replace the complete candle of its day with a candle of one single price
+    // RIGHT-[B]ICEP: The next maintenance would delete the ticks of a quote from before the retention period again
     [Theory]
     [InlineData("2026-11-22T00:00:00Z", 8)]
     [InlineData("2026-11-21T23:59:59Z", 0)]
@@ -209,12 +206,13 @@ public class IngestPricesUseCaseTests
         Assert.Equal(
             expectedNewTicks == 0,
             _logger.Collector.GetSnapshot().Any(record => record.Id.Id == OutdatedQuoteSkippedEventId));
-        Assert.Contains("prune before 2026-11-22 00:00", _writes);
+        Assert.Contains("finish 2026-11-21", _writes);
     }
 
-    // RIGHT-BICE[P]: The maintenance needs the ticks, so all candles are recalculated before ticks are deleted
+    // RIGHT-[B]ICEP: Days before the retention period are finished, which also deletes their ticks. All others are only
+    // recalculated, including the first day of the period
     [Fact]
-    public async Task ExecuteAsync_WhenMaintenanceIsDue_RecalculatesAllDaysThenPrunes()
+    public async Task ExecuteAsync_WhenMaintenanceIsDue_FinishesOldDaysAndRecalculatesTheOthers()
     {
         // Arrange
         SetupQuote(Now);
@@ -224,7 +222,7 @@ public class IngestPricesUseCaseTests
 
         // Assert
         Assert.Equal(
-            ["save with rate 1.1", "aggregate 2026-11-28", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"],
+            ["save", "finish 2026-11-21", "aggregate 2026-11-22", "aggregate 2026-11-29"],
             _writes);
     }
 
@@ -240,7 +238,7 @@ public class IngestPricesUseCaseTests
         _writes.Clear();
         _clock.Advance(new TimeSpan(6, 59, 0));
         await _useCase.ExecuteAsync();
-        Assert.Equal(["save with rate 1.1"], _writes);
+        Assert.Equal(["save"], _writes);
 
         // Act & Assert - 22:00
         _writes.Clear();
@@ -265,6 +263,6 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.Equal(["save with rate 1.1", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"], _writes);
+        Assert.Equal(["save", "aggregate 2026-11-29"], _writes);
     }
 }

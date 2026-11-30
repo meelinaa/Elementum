@@ -15,7 +15,7 @@ dotnet tool restore
 - **Architecture:** Dependencies only point inwards. The domain does not depend on any other project, and the application layer only depends on the domain and the contracts. The CLI only uses the contracts. Architecture tests check these rules. The most important decisions and their reasons are in the [decision records](docs/adr/README.md). Please add a record for a new decision of this kind.
 - **Time:** Use `TimeProvider` and never the system clock. An architecture test checks this.
 - **API:** The XML comments of endpoints, parameters, and values are part of the API reference, so they must not be missing. Also update [API-Endpoints.md](docs/api/API-Endpoints.md). A test compares its examples with the real responses.
-- **Database:** Every change of the model needs a migration. Set `ConnectionStrings__DefaultConnection` (no database connection is made) and run:
+- **Database:** Every change of the model needs a migration. Then change its `Up` method, so every step can be repeated (see `RepeatableChanges` and [record 9](docs/adr/0009-repeatable-migrations.md)). Set `ConnectionStrings__DefaultConnection` (no database connection is made) and run:
   ```bash
   dotnet ef migrations add <Name> --project src/Infrastructure/Elementum.Infrastructure --output-dir Outbound/Data/Migrations
   ```

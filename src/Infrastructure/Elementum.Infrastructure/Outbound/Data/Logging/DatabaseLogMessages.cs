@@ -22,12 +22,6 @@ public static partial class DatabaseLogMessages
     [LoggerMessage(
         EventId = 3205,
         Level = LogLevel.Information,
-        Message = "Seeding master metals catalog (Gold, Silver, Platinum, Palladium)...")]
-    public static partial void SeedingMetalsCatalog(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 3206,
-        Level = LogLevel.Information,
-        Message = "Metals master catalog seeded successfully.")]
-    public static partial void MetalsCatalogSeeded(ILogger logger);
+        Message = "Added {Name} ({Symbol}) to the metals.")]
+    public static partial void MetalAdded(ILogger logger, string name, string symbol);
 }

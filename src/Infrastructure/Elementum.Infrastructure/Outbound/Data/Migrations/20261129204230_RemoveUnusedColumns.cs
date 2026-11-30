@@ -14,33 +14,13 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "ch",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "chp",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "high_price",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "low_price",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "open_price",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "prev_close_price",
-                table: "price_history");
-
-            migrationBuilder.DropColumn(
-                name: "created_at",
-                table: "metals");
+            migrationBuilder.DropColumnIfExists("price_history", "ch");
+            migrationBuilder.DropColumnIfExists("price_history", "chp");
+            migrationBuilder.DropColumnIfExists("price_history", "high_price");
+            migrationBuilder.DropColumnIfExists("price_history", "low_price");
+            migrationBuilder.DropColumnIfExists("price_history", "open_price");
+            migrationBuilder.DropColumnIfExists("price_history", "prev_close_price");
+            migrationBuilder.DropColumnIfExists("metals", "created_at");
 
             migrationBuilder.AlterColumn<string>(
                 name: "Symbol",

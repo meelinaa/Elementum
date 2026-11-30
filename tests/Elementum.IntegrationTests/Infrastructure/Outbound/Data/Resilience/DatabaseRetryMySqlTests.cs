@@ -34,8 +34,7 @@ public sealed class DatabaseRetryMySqlTests(MySqlContainerFixture fixture) : IAs
             [PriceHistory.Create(1, "USD", Day, 2500m, "XAUUSD", referenceTimestamp: 1_787_200_000)]),
         [nameof(IPriceHistoryWriteRepository.AggregateDailySummaryAsync)] = services =>
             Writer(services).AggregateDailySummaryAsync(Day.AddDays(-1)),
-        [nameof(IPriceHistoryWriteRepository.PruneHourlyDataOlderThanAsync)] = services =>
-            Writer(services).PruneHourlyDataOlderThanAsync(Day.AddDays(-2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc))
+        [nameof(IPriceHistoryWriteRepository.FinishDayAsync)] = services => Writer(services).FinishDayAsync(Day.AddDays(-2))
     };
 
     public Task InitializeAsync() => MySqlTestContext.ResetSchemaAsync(fixture.ConnectionString);

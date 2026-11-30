@@ -62,13 +62,12 @@ public sealed class ResilientPriceHistoryRepository : IPriceHistoryRepository
     // Write Port Delegation
     public Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default) =>
-        _writeRepo.SavePricesAsync(prices, exchangeRateEurUsd, cancellationToken);
+        _writeRepo.SavePricesAsync(prices, cancellationToken);
 
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         _writeRepo.AggregateDailySummaryAsync(date, ct);
 
-    public Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default) =>
-        _writeRepo.PruneHourlyDataOlderThanAsync(thresholdUtc, ct);
+    public Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default) =>
+        _writeRepo.FinishDayAsync(date, ct);
 }

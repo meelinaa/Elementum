@@ -203,7 +203,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IDailyCandleAggregator, DailyCandleAggregator>();
-        services.AddScoped<IPriceHistoryPruner, PriceHistoryPruner>();
         services.AddScoped<PriceHistoryRepository>();
 
         // Polly creates this pipeline only once. It also logs and counts every retry.

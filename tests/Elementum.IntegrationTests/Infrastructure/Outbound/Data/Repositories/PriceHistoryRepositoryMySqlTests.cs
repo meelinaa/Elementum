@@ -25,7 +25,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
     public Task DisposeAsync() => Task.CompletedTask;
 
     private static PriceHistoryRepository CreateRepository(ElementumDbContext db) =>
-        new(db, new DailyCandleAggregator(), new PriceHistoryPruner());
+        new(db, new DailyCandleAggregator());
 
     private static PriceHistory Tick(decimal price, long timestamp, DateOnly? day = null, int metalId = 1, string currency = "USD") =>
         PriceHistory.Create(metalId, currency, day ?? Day, price, "XAU", referenceTimestamp: timestamp);
@@ -33,11 +33,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
     private static DailyPriceSummary Candle(DateOnly day, decimal price, int metalId = 1, string currency = "USD") =>
         DailyPriceSummary.Create(metalId, currency, day, OhlcCandle.FromSinglePrice(price));
 
-    private async Task<OhlcCandle> GetOnlyCandleAsync()
-    {
-        await using var db = MySqlTestContext.Create(_connectionString);
-        return (await db.DailyPriceSummaries.SingleAsync()).ToOhlcCandle();
-    }
+    private async Task<OhlcCandle> GetOnlyCandleAsync() => (await GetOnlySummaryAsync()).ToOhlcCandle();
 
     // RIGHT-B[I]CEP: MySQL upsert keeps a single tick per (metal, currency, timestamp) and counts only new ticks
     [Fact]
@@ -82,15 +78,24 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         Assert.Equal(new OhlcCandle(open: 2500m, high: 2510m, low: 2500m, close: 2510m), await GetOnlyCandleAsync());
     }
 
-    // [R]IGHT-BICEP: the exchange rate of the quote is stored with eight decimals
+    // RIGHT-B[I]CEP: the upstream often sends the same quote again. Nothing has changed then, so nothing is saved. Even a
+    // price with more decimals than the column must not look like a change
     [Fact]
-    public async Task SavePricesAsync_StoresExchangeRate()
+    public async Task SavePricesAsync_WhenNothingHasChanged_DoesNotSaveTheCandle()
+    {
+        await SaveAsync(Tick(43.74485m, timestamp: 1000L));
+        var first = await GetOnlySummaryAsync();
+
+        await SaveAsync(Tick(43.74485m, timestamp: 1000L));
+
+        var second = await GetOnlySummaryAsync();
+        Assert.Equal((43.7449m, first.UpdatedAtUtc), (second.ClosePrice, second.UpdatedAtUtc));
+    }
+
+    private async Task<DailyPriceSummary> GetOnlySummaryAsync()
     {
         await using var db = MySqlTestContext.Create(_connectionString);
-        await CreateRepository(db).SavePricesAsync([Tick(2500m, timestamp: 1000L)], exchangeRateEurUsd: 1.0941953257175367m);
-
-        await using var check = MySqlTestContext.Create(_connectionString);
-        Assert.Equal(1.09419533m, (await check.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
+        return await db.DailyPriceSummaries.SingleAsync();
     }
 
     // RIGHT-B[I]CEP: ticks in both currencies have the same time. Even then, every tick is on exactly one page
@@ -129,7 +134,7 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
 
         await CreateRepository(db).SavePricesAsync([.. CreateTickSet(timestamp: 1_787_200_000).Take(priceCount)]);
 
-        Assert.Equal(3, queries.Selects); // Existing ticks, candles of the day, all ticks of the day
+        Assert.Equal(3, queries.Selects); // Days of existing ticks, candles of the day, all ticks of the day
     }
 
     // RIGHT-BIC[E]P: another process may save a tick of the same day at any moment. Nothing must get lost,
@@ -151,16 +156,63 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
             await CreateRepository(seed).SavePricesAsync([Tick(2500m, timestamp: 1000L)]);
         }
 
-        var other = new OtherProcessInterceptor(_connectionString, beforeStep, Tick(2600m, timestamp: 2000L));
+        var other = new OtherProcessInterceptor(
+            _connectionString, beforeStep, repository => repository.SavePricesAsync([Tick(2600m, timestamp: 2000L)]));
         await using var db = MySqlTestContext.Create(_connectionString, other);
 
         var newTicks = await CreateRepository(db).SavePricesAsync([Tick(2400m, timestamp: 3000L)]);
 
-        Assert.True(other.HasSaved);
+        Assert.True(other.HasActed);
         Assert.Equal(1, newTicks);
         Assert.Equal(
             new OhlcCandle(open: candleExists ? 2500m : 2600m, high: 2600m, low: 2400m, close: 2400m),
             await GetOnlyCandleAsync());
+    }
+
+    // RIGHT-BIC[E]P: the other process saves the newest price, but its candle stays the same. Even then, our save must
+    // notice that its calculation is outdated, or the close would be wrong
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task SavePricesAsync_WhenOtherTickDoesNotChangeTheCandle_StillIncludesIt(int beforeStep)
+    {
+        await SaveAsync(Tick(2500m, timestamp: 1000L));
+
+        await SaveAsync(
+            Tick(2600m, timestamp: 2000L),
+            new OtherProcessInterceptor(
+                _connectionString, beforeStep, repository => repository.SavePricesAsync([Tick(2500m, timestamp: 3000L)])));
+
+        Assert.Equal(new OhlcCandle(open: 2500m, high: 2600m, low: 2500m, close: 2500m), await GetOnlyCandleAsync());
+    }
+
+    // RIGHT-BIC[E]P: both processes save the same tick, but the other one has a corrected price. Whichever price remains,
+    // the candle must match it
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task SavePricesAsync_WhenOtherProcessCorrectsTheTick_CandleMatchesTheTick(int beforeStep)
+    {
+        await SaveAsync(Tick(2500m, timestamp: 1000L));
+
+        await SaveAsync(
+            Tick(2500m, timestamp: 1000L),
+            new OtherProcessInterceptor(
+                _connectionString, beforeStep, repository => repository.SavePricesAsync([Tick(2600m, timestamp: 1000L)])));
+
+        await using var db = MySqlTestContext.Create(_connectionString);
+        var tick = await db.PriceHistory.SingleAsync();
+        Assert.Equal(OhlcCandle.FromSinglePrice(tick.Price), await GetOnlyCandleAsync());
+    }
+
+    private async Task SaveAsync(PriceHistory tick, params IInterceptor[] interceptors)
+    {
+        await using var db = MySqlTestContext.Create(_connectionString, interceptors);
+        await CreateRepository(db).SavePricesAsync([tick]);
     }
 
     // RIGHT-BICE[P]: real parallel writers, set up like in production, lose nothing (conflicts and deadlocks included)
@@ -225,23 +277,95 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         Assert.Equal([Day.AddDays(-2), Day], await CreateRepository(db).GetDaysWithTicksAsync());
     }
 
-    // RIGHT-[B]ICEP: ExecuteDeleteAsync removes only ticks strictly older than the cutoff date
+    // RIGHT-[B]ICEP: finishing a day calculates its candle for the last time, and only deletes the ticks of this day
     [Fact]
-    public async Task PruneHourlyDataOlderThanAsync_DeletesRowsOlderThanCutoffViaExecuteDelete()
+    public async Task FinishDayAsync_RecalculatesTheCandleAndDeletesTheTicksOfTheDay()
     {
+        // Arrange - the ticks were saved without a candle
         await using var db = MySqlTestContext.Create(_connectionString);
-        var cutoff = Day.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
-
         db.PriceHistory.AddRange(
             Tick(2000m, timestamp: 1L, day: Day.AddDays(-1)),
             Tick(2100m, timestamp: 2L),
-            Tick(2200m, timestamp: 3L, day: Day.AddDays(1)));
+            Tick(2200m, timestamp: 3L),
+            Tick(2300m, timestamp: 4L, day: Day.AddDays(1)));
         await db.SaveChangesAsync();
 
-        var deleted = await CreateRepository(db).PruneHourlyDataOlderThanAsync(cutoff);
+        // Act
+        var deleted = await CreateRepository(db).FinishDayAsync(Day);
 
-        Assert.Equal(1, deleted);
-        Assert.Equal([Day, Day.AddDays(1)], await db.PriceHistory.Select(t => t.EntryDate).Order().ToListAsync());
+        // Assert
+        Assert.Equal(2, deleted);
+        Assert.Equal(new OhlcCandle(open: 2100m, high: 2200m, low: 2100m, close: 2200m), await GetOnlyCandleAsync());
+        Assert.Equal(
+            [Day.AddDays(-1), Day.AddDays(1)], await db.PriceHistory.Select(t => t.EntryDate).Order().ToListAsync());
+    }
+
+    // RIGHT-B[I]CEP: a finished candle never changes again
+    [Fact]
+    public async Task FinishDayAsync_AfterThat_TheCandleStaysTheSame()
+    {
+        // Arrange
+        await SaveAsync(Tick(2500m, timestamp: 1000L));
+        await SaveAsync(Tick(2600m, timestamp: 2000L));
+        await using var db = MySqlTestContext.Create(_connectionString);
+        var repository = CreateRepository(db);
+        await repository.FinishDayAsync(Day);
+
+        // Act
+        var newTicks = await repository.SavePricesAsync([Tick(1m, timestamp: 3000L)]);
+        await repository.AggregateDailySummaryAsync(Day);
+        var deleted = await repository.FinishDayAsync(Day);
+
+        // Assert
+        Assert.Equal((0, 0), (newTicks, deleted));
+        Assert.Equal(new OhlcCandle(open: 2500m, high: 2600m, low: 2500m, close: 2600m), await GetOnlyCandleAsync());
+    }
+
+    // RIGHT-BIC[E]P: another process saves a price at any moment while the day is being finished. The candle must
+    // include it. If its tick remained, the next maintenance would calculate the candle only from this tick
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task FinishDayAsync_WhenOtherProcessSavesInBetween_IncludesItsPrice(int beforeStep)
+    {
+        // Arrange
+        await SaveAsync(Tick(2500m, timestamp: 1000L));
+        var other = new OtherProcessInterceptor(
+            _connectionString, beforeStep, repository => repository.SavePricesAsync([Tick(2600m, timestamp: 2000L)]));
+        await using var db = MySqlTestContext.Create(_connectionString, other);
+
+        // Act
+        var deleted = await CreateRepository(db).FinishDayAsync(Day);
+
+        // Assert
+        Assert.True(other.HasActed);
+        Assert.Equal(2, deleted);
+        Assert.Equal(new OhlcCandle(open: 2500m, high: 2600m, low: 2500m, close: 2600m), await GetOnlyCandleAsync());
+        Assert.Equal(0, await db.PriceHistory.CountAsync());
+    }
+
+    // RIGHT-BIC[E]P: another process finishes the day at any moment while we save a price. Our price is too late then
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task SavePricesAsync_WhenOtherProcessFinishesTheDay_IgnoresThePrice(int beforeStep)
+    {
+        // Arrange
+        await SaveAsync(Tick(2500m, timestamp: 1000L));
+        var other = new OtherProcessInterceptor(_connectionString, beforeStep, repository => repository.FinishDayAsync(Day));
+        await using var db = MySqlTestContext.Create(_connectionString, other);
+
+        // Act
+        var newTicks = await CreateRepository(db).SavePricesAsync([Tick(2600m, timestamp: 2000L)]);
+
+        // Assert
+        Assert.True(other.HasActed);
+        Assert.Equal(0, newTicks);
+        Assert.Equal(OhlcCandle.FromSinglePrice(2500m), await GetOnlyCandleAsync());
+        Assert.Equal(0, await db.PriceHistory.CountAsync());
     }
 
     // RIGHT-BI[C]EP: AggregateDailySummaryAsync accurately summarizes hourly ticks into an OHLC candle on MySQL
@@ -292,13 +416,15 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         }
     }
 
-    /// <summary>Lets another process save a tick before one of our steps: query 1 to 3, or the save (step 4).</summary>
-    private sealed class OtherProcessInterceptor(string connectionString, int beforeStep, PriceHistory tick)
+    /// <summary>
+    /// Lets another process act before one of our steps. Every query is a step, and so is the save: it is the last one.
+    /// </summary>
+    private sealed class OtherProcessInterceptor(string connectionString, int beforeStep, Func<PriceHistoryRepository, Task> act)
         : DbCommandInterceptor, ISaveChangesInterceptor
     {
         private int _step;
 
-        public bool HasSaved { get; private set; }
+        public bool HasActed { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
@@ -327,8 +453,8 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
                 return;
 
             await using var db = MySqlTestContext.Create(connectionString);
-            await CreateRepository(db).SavePricesAsync([tick]);
-            HasSaved = true;
+            await act(CreateRepository(db));
+            HasActed = true;
         }
     }
 }

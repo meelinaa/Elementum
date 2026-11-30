@@ -13,8 +13,9 @@ Each daily candle (open, high, low, close) used to be updated with every new pri
 
 Every save recalculates the candles of the affected days from **all** ticks of these days, in the same transaction:
 
-- The candles are read **before** the ticks. If another process changes a candle in the meantime, the concurrency token detects this, and the save is repeated with the current data.
-- The daily maintenance recalculates the candles of all days that still have ticks. Only then does it delete old ticks.
+- The candles are read **before** the ticks. Every change of a tick also changes the concurrency token of its candle, even if the candle itself stays the same. So if another process changes something in the meantime, the save is repeated with the current data.
+- The daily maintenance recalculates the candles of all days that still have ticks. After the retention period, a day is **finished**: its candles are calculated for the last time, and its ticks are deleted in the same transaction.
+- A candle without ticks never changes again. Later prices of this day are ignored, even if the retention period has been extended in the meantime.
 
 ## Alternatives
 
@@ -26,4 +27,4 @@ Every save recalculates the candles of the affected days from **all** ticks of t
 
 - The result is always the same, no matter when, how often, or in which order prices are saved.
 - Every save reads all ticks of the day. With an index, this takes about 33 ms, measured with 841,000 ticks in the table.
-- Once the ticks of a day have been deleted, its candle can no longer be calculated. The import therefore ignores quotes that are that old.
+- Once the ticks of a day have been deleted, its candle can no longer be calculated. So [backups](../../docker/README.md#backup-and-restore) are the only way to restore it.

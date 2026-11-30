@@ -10,8 +10,8 @@ public static partial class IngestionLogMessages
     [LoggerMessage(
         EventId = 2003,
         Level = LogLevel.Information,
-        Message = "Saved the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC ({NewTicks} new ticks).")]
-    public static partial void QuoteSaved(ILogger logger, DateTimeOffset quoteTime, int newTicks);
+        Message = "Processed the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC ({NewTicks} new ticks).")]
+    public static partial void QuoteProcessed(ILogger logger, DateTimeOffset quoteTime, int newTicks);
 
     [LoggerMessage(
         EventId = 2004,
@@ -22,7 +22,7 @@ public static partial class IngestionLogMessages
     [LoggerMessage(
         EventId = 2005,
         Level = LogLevel.Warning,
-        Message = "Skipped the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC, because the ticks of this day are already deleted.")]
+        Message = "Skipped the quote from {QuoteTime:yyyy-MM-dd HH:mm:ss} UTC, because it is older than the retention period.")]
     public static partial void OutdatedQuoteSkipped(ILogger logger, DateTimeOffset quoteTime);
 
     [LoggerMessage(
