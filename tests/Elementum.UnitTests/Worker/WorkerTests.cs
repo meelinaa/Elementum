@@ -138,6 +138,28 @@ public sealed class WorkerTests : IAsyncLifetime
         await AssertNextRunAfterAsync(TimeSpan.FromHours(1));
     }
 
+    // RIGHT-[B]ICEP: The delay doubles with every failed run. Without an upper limit, it would become too large for a
+    // TimeSpan after 34 runs, so the Worker would crash after an outage of more than one day
+    [Fact]
+    public async Task ExecuteAsync_WhenRunsFailForDays_KeepsTryingEveryHour()
+    {
+        // Arrange
+        _useCaseMock.Setup(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Upstream unavailable"));
+
+        // Act
+        await StartWorkerAsync();
+
+        // Assert - 6 runs in the first hour, then one per hour
+        foreach (var wait in (TimeSpan[])[.. new[] { 1, 2, 4, 8, 16 }.Select(m => TimeSpan.FromMinutes(m)), new(0, 0, 9, 0, 500)])
+            await AssertNextRunAfterAsync(wait);
+        for (var hour = 0; hour < 48; hour++)
+            await AssertNextRunAfterAsync(TimeSpan.FromHours(1));
+
+        await _clock.ReadNextWaitAsync();
+        VerifyRuns(55);
+    }
+
     // RIGHT-B[I]CEP: A successful run ends the retries. The next failure starts with one minute again
     [Fact]
     public async Task ExecuteAsync_AfterSuccessfulRetry_ReturnsToSchedule()
