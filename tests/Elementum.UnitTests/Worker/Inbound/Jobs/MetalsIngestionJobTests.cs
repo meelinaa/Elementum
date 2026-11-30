@@ -1,6 +1,8 @@
 using System.Diagnostics.Metrics;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Inbound.UseCases.Maintenance;
+using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
@@ -20,6 +22,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
 
     private readonly Mock<IDatabaseInitializer> _databaseInitializerMock = new();
     private readonly Mock<IIngestPricesUseCase> _useCaseMock = new();
+    private readonly Mock<IRunDailyMaintenanceUseCase> _maintenanceMock = new();
     private readonly Mock<IDistributedLockProvider> _lockProviderMock = new();
     private readonly Mock<IDistributedLock> _lockMock = new();
     private readonly FakeLogger<MetalsIngestionJob> _logger = new();
@@ -27,7 +30,9 @@ public sealed class MetalsIngestionJobTests : IDisposable
     private readonly MetricCollector<long> _runs;
     private readonly MetricCollector<long> _errors;
     private readonly MetricCollector<long> _pricesSaved;
+    private readonly MetricCollector<long> _maintenanceRuns;
     private readonly MetricCollector<long> _lastSuccess;
+    private readonly MetricCollector<long> _quoteTime;
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.FromUnixTimeSeconds(1786975085));
     private readonly MetalsIngestionJob _job;
 
@@ -43,15 +48,20 @@ public sealed class MetalsIngestionJobTests : IDisposable
         _runs = new MetricCollector<long>(meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.runs");
         _errors = new MetricCollector<long>(meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.errors");
         _pricesSaved = new MetricCollector<long>(meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.prices_saved");
+        _maintenanceRuns = new MetricCollector<long>(
+            meterFactory, IngestionMetrics.MeterName, "elementum.maintenance.runs");
 
         _job = new MetalsIngestionJob(
             _logger,
             _databaseInitializerMock.Object,
             _useCaseMock.Object,
+            _maintenanceMock.Object,
             new IngestionMetrics(meterFactory, _clock),
             _lockProviderMock.Object);
         _lastSuccess = new MetricCollector<long>(
             meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.last_success.time");
+        _quoteTime = new MetricCollector<long>(
+            meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.quote.time");
     }
 
     public void Dispose()
@@ -59,26 +69,37 @@ public sealed class MetalsIngestionJobTests : IDisposable
         _runs.Dispose();
         _errors.Dispose();
         _pricesSaved.Dispose();
+        _maintenanceRuns.Dispose();
         _lastSuccess.Dispose();
+        _quoteTime.Dispose();
         _services.Dispose();
     }
 
+    private void SetupImport(int newTicks = 8) =>
+        _useCaseMock.Setup(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IngestionResult(_clock.GetUtcNow().AddMinutes(-15), newTicks));
+
     private static long Sum(MetricCollector<long> collector) => collector.GetMeasurementSnapshot().Sum(m => m.Value);
 
-    private void AssertRuns(int success = 0, int error = 0, int skipped = 0)
-    {
-        var runs = _runs.GetMeasurementSnapshot()
+    private static Dictionary<string, long> SumByOutcome(MetricCollector<long> collector) =>
+        collector.GetMeasurementSnapshot()
             .GroupBy(m => (string)m.Tags["outcome"]!)
             .ToDictionary(group => group.Key, group => group.Sum(m => m.Value));
-        Assert.Equal(3, runs.Count);
-        Assert.Equal((success, error, skipped), (runs["success"], runs["error"], runs["skipped"]));
-    }
 
-    private long[] ObserveLastSuccess()
+    private void AssertRuns(int success = 0, int error = 0, int skipped = 0) =>
+        Assert.Equal(
+            new Dictionary<string, long> { ["success"] = success, ["error"] = error, ["skipped"] = skipped },
+            SumByOutcome(_runs));
+
+    private void AssertMaintenanceRuns(int success = 0, int error = 0) =>
+        Assert.Equal(
+            new Dictionary<string, long> { ["success"] = success, ["error"] = error }, SumByOutcome(_maintenanceRuns));
+
+    private static long[] Observe(MetricCollector<long> gauge)
     {
-        _lastSuccess.Clear();
-        _lastSuccess.RecordObservableInstruments();
-        return [.. _lastSuccess.GetMeasurementSnapshot().Select(m => m.Value)];
+        gauge.Clear();
+        gauge.RecordObservableInstruments();
+        return [.. gauge.GetMeasurementSnapshot().Select(m => m.Value)];
     }
 
     private void AssertSingleError(string expectedReason)
@@ -87,9 +108,13 @@ public sealed class MetalsIngestionJobTests : IDisposable
         Assert.Equal(1, error.Value);
         Assert.Equal(expectedReason, error.Tags["error.type"]);
         AssertRuns(error: 1);
+        AssertMaintenanceRuns();
         Assert.Equal(0, Sum(_pricesSaved));
-        Assert.Empty(ObserveLastSuccess());
-        Assert.Contains(_logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
+        Assert.Empty(Observe(_lastSuccess));
+        Assert.Empty(Observe(_quoteTime));
+
+        // The caller logs the error, so it is only in the log once
+        Assert.DoesNotContain(_logger.Collector.GetSnapshot(), record => record.Level >= LogLevel.Warning);
     }
 
     // RIGHT-[B]ICEP: All counters exist from the start with the value 0. Otherwise, Prometheus would miss the first error
@@ -97,6 +122,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
     public void Metrics_StartAtZero()
     {
         AssertRuns();
+        AssertMaintenanceRuns();
         Assert.Equal(0, Assert.Single(_pricesSaved.GetMeasurementSnapshot()).Value);
     }
 
@@ -107,7 +133,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
     public async Task RunAsync_WhenLockAcquired_ExecutesUseCaseAndCountsNewPrices(int newTicks)
     {
         // Arrange
-        _useCaseMock.Setup(u => u.ExecuteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(newTicks);
+        SetupImport(newTicks);
 
         // Act
         var completed = await _job.RunAsync();
@@ -119,29 +145,71 @@ public sealed class MetalsIngestionJobTests : IDisposable
         _lockMock.Verify(l => l.DisposeAsync(), Times.Once);
     }
 
-    // RIGHT-BI[C]EP: monitoring can see when the last run succeeded. A later error does not change this time
+    // RIGHT-BI[C]EP: monitoring can see when the last import succeeded, and from when its prices are. While the feed is
+    // frozen, only the first of them changes. An error changes neither
     [Fact]
-    public async Task RunAsync_RecordsTimeOfLastSuccess()
+    public async Task RunAsync_RecordsTimesOfLastSuccessAndQuote()
     {
         // Arrange
+        var quoteTime = _clock.GetUtcNow().AddMinutes(-15);
         _useCaseMock.SetupSequence(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(8)
-            .ReturnsAsync(0)
+            .ReturnsAsync(new IngestionResult(quoteTime, NewTicks: 8))
+            .ReturnsAsync(new IngestionResult(quoteTime, NewTicks: 0))
             .ThrowsAsync(new TimeoutException());
 
         // Act & Assert
-        Assert.Empty(ObserveLastSuccess());
+        Assert.Empty(Observe(_lastSuccess));
+        Assert.Empty(Observe(_quoteTime));
 
         await _job.RunAsync();
-        Assert.Equal([1786975085L], ObserveLastSuccess());
+        Assert.Equal([1786975085L], Observe(_lastSuccess));
+        Assert.Equal([1786974185L], Observe(_quoteTime));
 
         _clock.Advance(TimeSpan.FromHours(1));
         await _job.RunAsync();
-        Assert.Equal([1786978685L], ObserveLastSuccess());
+        Assert.Equal([1786978685L], Observe(_lastSuccess));
+        Assert.Equal([1786974185L], Observe(_quoteTime));
 
         _clock.Advance(TimeSpan.FromHours(1));
         await Assert.ThrowsAsync<TimeoutException>(() => _job.RunAsync());
-        Assert.Equal([1786978685L], ObserveLastSuccess());
+        Assert.Equal([1786978685L], Observe(_lastSuccess));
+        Assert.Equal([1786974185L], Observe(_quoteTime));
+    }
+
+    // [R]IGHT-BICEP: after every import, the maintenance checks whether it is due. Only real maintenance runs count
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task RunAsync_AfterImport_RunsMaintenanceIfDue(bool isDue, int expectedRuns)
+    {
+        // Arrange
+        SetupImport();
+        _maintenanceMock.Setup(m => m.ExecuteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(isDue);
+
+        // Act
+        Assert.True(await _job.RunAsync());
+
+        // Assert
+        _maintenanceMock.Verify(m => m.ExecuteAsync(It.IsAny<CancellationToken>()), Times.Once);
+        AssertMaintenanceRuns(success: expectedRuns);
+    }
+
+    // RIGHT-BIC[E]P: if only the maintenance fails, the prices are still saved. It must not look like a failed import, but
+    // the run is repeated
+    [Fact]
+    public async Task RunAsync_WhenMaintenanceFails_RecordsSuccessfulImportAndRethrows()
+    {
+        // Arrange
+        SetupImport();
+        _maintenanceMock.Setup(m => m.ExecuteAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new TimeoutException());
+
+        // Act & Assert
+        await Assert.ThrowsAsync<TimeoutException>(() => _job.RunAsync());
+        AssertRuns(success: 1);
+        AssertMaintenanceRuns(error: 1);
+        Assert.Equal((8, 0), (Sum(_pricesSaved), Sum(_errors)));
+        Assert.Equal([1786975085L], Observe(_lastSuccess));
+        _lockMock.Verify(l => l.DisposeAsync(), Times.Once);
     }
 
     // RIGHT-[B]ICEP: Verifies that job skips execution safely when another worker instance holds the lock
@@ -217,7 +285,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
             {
                 await lockLost.CancelAsync();
                 await Task.Delay(Timeout.Infinite, ct);
-                return 8;
+                return default;
             });
 
         // Act & Assert
@@ -237,7 +305,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
             {
                 await shutdown.CancelAsync();
                 await Task.Delay(Timeout.Infinite, ct);
-                return 8;
+                return default;
             });
 
         // Act & Assert

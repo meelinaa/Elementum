@@ -22,10 +22,4 @@ public static partial class MetalsIngestionJobLogMessages
         Level = LogLevel.Information,
         Message = "Metals ingestion job completed.")]
     public static partial void JobCompleted(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 1104,
-        Level = LogLevel.Error,
-        Message = "Metals ingestion job failed.")]
-    public static partial void JobFailed(ILogger logger, Exception ex);
 }

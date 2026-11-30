@@ -1,5 +1,7 @@
 using System.Threading.Channels;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Inbound.UseCases.Maintenance;
+using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
@@ -40,6 +42,7 @@ public sealed class WorkerTests : IAsyncLifetime
             .AddSingleton<IngestionMetrics>()
             .AddSingleton(_databaseInitializerMock.Object)
             .AddSingleton(_useCaseMock.Object)
+            .AddSingleton(Mock.Of<IRunDailyMaintenanceUseCase>())
             .AddSingleton(lockProviderMock.Object)
             .AddScoped<MetalsIngestionJob>()
             .BuildServiceProvider();
@@ -170,7 +173,7 @@ public sealed class WorkerTests : IAsyncLifetime
         _useCaseMock.SetupSequence(u => u.ExecuteAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Upstream unavailable"))
             .ThrowsAsync(new HttpRequestException("Upstream unavailable"))
-            .ReturnsAsync(8)
+            .ReturnsAsync(new IngestionResult(_clock.GetUtcNow(), NewTicks: 8))
             .ThrowsAsync(new HttpRequestException("Upstream unavailable"));
 
         // Act
@@ -248,7 +251,7 @@ public sealed class WorkerTests : IAsyncLifetime
                 runStarted.SetResult();
                 if (duringRun)
                     await Task.Delay(Timeout.Infinite, ct);
-                return 8;
+                return new IngestionResult(_clock.GetUtcNow(), NewTicks: 8);
             });
         await StartWorkerAsync();
         await runStarted.Task.WaitAsync(MaxWait);

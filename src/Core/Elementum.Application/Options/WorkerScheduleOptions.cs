@@ -27,4 +27,8 @@ public class WorkerScheduleOptions
     [Required(ErrorMessage = "WorkerSchedule:RetentionDays is required.")]
     [Range(1, 365, ErrorMessage = "WorkerSchedule:RetentionDays must be between 1 and 365 days.")]
     public int RetentionDays { get; set; }
+
+    /// <summary>Returns the first day (UTC) of the retention period. The ticks of all days before it are deleted.</summary>
+    public DateOnly GetOldestKeptDay(DateTimeOffset now) =>
+        DateOnly.FromDateTime(now.UtcDateTime).AddDays(-RetentionDays);
 }

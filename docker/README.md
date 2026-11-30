@@ -89,7 +89,10 @@ The API and the Worker send their metrics to Prometheus every 15 seconds (OpenTe
 
 | Alert | Meaning |
 |-------|---------|
-| `NoSuccessfulImport` | No prices were imported for more than two hours, for example because the Worker is down. |
+| `ServiceDown` | The API or the Worker no longer sends metrics. |
+| `NoSuccessfulImport` | No prices were imported for more than two hours, for example because the metals API or MySQL is down. |
+| `FrozenQuotes` | The metals API has been sending the same quote for more than four days. Weekends and holidays are shorter. |
+| `MaintenanceFailed` | The daily maintenance failed at least three times in four hours. Prices are still imported. |
 | `ApiServerErrors` | More than 5 % of the API requests fail, and at least 10 of them in 10 minutes. |
 | `ApiSlow` | The slowest 5 % of the API requests take longer than one second. |
 

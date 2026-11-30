@@ -1,3 +1,4 @@
+using System.Globalization;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Models;
@@ -16,10 +17,8 @@ namespace Elementum.UnitTests.Application.Inbound.UseCases.Ingestion;
 public class IngestPricesUseCaseTests
 {
     private const int StaleQuoteEventId = 2004;
-    private const int OutdatedQuoteSkippedEventId = 2005;
 
     private static readonly DateTimeOffset Now = new(2026, 11, 29, 15, 0, 0, TimeSpan.Zero);
-    private static readonly DateOnly Today = new(2026, 11, 29);
 
     private readonly Mock<IMetalsApiClient> _apiClientMock = new();
     private readonly Mock<IPriceHistoryWriteRepository> _writeRepositoryMock = new();
@@ -28,8 +27,6 @@ public class IngestPricesUseCaseTests
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly IngestPricesUseCase _useCase;
 
-    /// <summary>Calls to the write repository in their order.</summary>
-    private readonly List<string> _writes = [];
     private IReadOnlyList<PriceHistory> _savedPrices = [];
 
     public IngestPricesUseCaseTests()
@@ -42,36 +39,16 @@ public class IngestPricesUseCaseTests
                 new Metal { Id = 3, Symbol = "XPT", Name = "Platinum" },
                 new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" }
             ]);
-        _readRepositoryMock.Setup(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Today.AddDays(-8), Today.AddDays(-7), Today]);
-
         _writeRepositoryMock
             .Setup(r => r.SavePricesAsync(It.IsAny<IReadOnlyList<PriceHistory>>(), It.IsAny<CancellationToken>()))
-            .Callback((IReadOnlyList<PriceHistory> prices, CancellationToken _) =>
-            {
-                _savedPrices = prices;
-                _writes.Add("save");
-            })
+            .Callback((IReadOnlyList<PriceHistory> prices, CancellationToken _) => _savedPrices = prices)
             .ReturnsAsync(8);
-        _writeRepositoryMock.Setup(r => r.AggregateDailySummaryAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .Callback((DateOnly day, CancellationToken _) => _writes.Add($"aggregate {day:yyyy-MM-dd}"))
-            .Returns(Task.CompletedTask);
-        _writeRepositoryMock.Setup(r => r.FinishDayAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .Callback((DateOnly day, CancellationToken _) => _writes.Add($"finish {day:yyyy-MM-dd}"))
-            .ReturnsAsync(192);
 
-        var options = Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions
-        {
-            IngestionIntervalMinutes = 60,
-            DailyRollupHour = 22,
-            RetentionDays = 7
-        });
         _useCase = new IngestPricesUseCase(
             new LiveQuotesProvider(_apiClientMock.Object, new MarketQuoteValidator(_clock)),
             _writeRepositoryMock.Object,
             _readRepositoryMock.Object,
-            new DailyMaintenanceSchedule(options),
-            options,
+            Microsoft.Extensions.Options.Options.Create(new WorkerScheduleOptions { RetentionDays = 7 }),
             _clock,
             _logger);
     }
@@ -79,20 +56,22 @@ public class IngestPricesUseCaseTests
     private void SetupQuote(DateTimeOffset quoteTime) =>
         _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(TestQuote.Create(quoteTime));
 
-    // [R]IGHT-BICEP: All prices of a valid quote are saved. The result is the number of new ticks
+    // [R]IGHT-BICEP: All prices of a valid quote are saved. The result says from when they are, and how many are new
     [Fact]
-    public async Task ExecuteAsync_WhenQuoteIsValid_SavesAllPricesAndReturnsNewTicks()
+    public async Task ExecuteAsync_WhenQuoteIsValid_SavesAllPrices()
     {
         // Arrange
         SetupQuote(Now.AddMinutes(-15));
 
         // Act
-        var newTicks = await _useCase.ExecuteAsync();
+        var result = await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.Equal(8, newTicks);
+        Assert.Equal(new IngestionResult(Now.AddMinutes(-15), NewTicks: 8), result);
         Assert.Equal(8, _savedPrices.Count);
-        Assert.Equal("save", _writes[0]);
+        Assert.Equal(
+            ["Processed the quote from 2026-11-29 14:45:00 UTC (8 new ticks)."],
+            _logger.Collector.GetSnapshot().Select(record => record.Message));
     }
 
     // RIGHT-[B]ICEP: Shortly after midnight, the latest quote still belongs to the previous day
@@ -100,7 +79,7 @@ public class IngestPricesUseCaseTests
     public async Task ExecuteAsync_ShortlyAfterMidnight_AssignsQuoteToItsOwnDay()
     {
         // Arrange
-        var midnight = new DateTimeOffset(Today.AddDays(1), TimeOnly.MinValue, TimeSpan.Zero);
+        var midnight = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
         _clock.SetUtcNow(midnight.AddSeconds(1));
         SetupQuote(midnight.AddMinutes(-15));
 
@@ -108,31 +87,12 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.All(_savedPrices, price => Assert.Equal(Today, price.EntryDate));
-    }
-
-    // [R]IGHT-BICEP: The log shows what a run has done
-    [Fact]
-    public async Task ExecuteAsync_WhenSuccessful_LogsQuoteAndMaintenance()
-    {
-        // Arrange
-        SetupQuote(Now.AddMinutes(-15));
-
-        // Act
-        await _useCase.ExecuteAsync();
-
-        // Assert
-        Assert.Equal(
-            [
-                "Processed the quote from 2026-11-29 14:45:00 UTC (8 new ticks).",
-                "Daily maintenance completed: recalculated the candles of 3 days and deleted 192 ticks from before 2026-11-22."
-            ],
-            _logger.Collector.GetSnapshot().Select(record => record.Message));
+        Assert.All(_savedPrices, price => Assert.Equal(new DateOnly(2026, 11, 29), price.EntryDate));
     }
 
     // RIGHT-BIC[E]P: No quote is an error, not a successful run without data
     [Fact]
-    public async Task ExecuteAsync_WhenUpstreamReturnsNoQuote_ThrowsWithoutWriting()
+    public async Task ExecuteAsync_WhenUpstreamReturnsNoQuote_ThrowsWithoutSaving()
     {
         // Arrange
         _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
@@ -140,12 +100,12 @@ public class IngestPricesUseCaseTests
 
         // Act & Assert
         await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.ExecuteAsync());
-        Assert.Empty(_writes);
+        Assert.Empty(_savedPrices);
     }
 
-    // RIGHT-BIC[E]P: validation failure on corrupted payload aborts persistence and is not a silent return
+    // RIGHT-BIC[E]P: An implausible quote is not saved, and this is not a silent return
     [Fact]
-    public async Task ExecuteAsync_WhenQuoteIsInvalid_ThrowsWithoutWriting()
+    public async Task ExecuteAsync_WhenQuoteIsInvalid_ThrowsWithoutSaving()
     {
         // Arrange
         _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
@@ -153,12 +113,12 @@ public class IngestPricesUseCaseTests
 
         // Act & Assert
         await Assert.ThrowsAsync<UpstreamValidationException>(() => _useCase.ExecuteAsync());
-        Assert.Empty(_writes);
+        Assert.Empty(_savedPrices);
     }
 
     // RIGHT-BIC[E]P: If a metal is missing in the database, its prices must not be dropped silently
     [Fact]
-    public async Task ExecuteAsync_WhenMetalsCatalogIsIncomplete_ThrowsWithoutWriting()
+    public async Task ExecuteAsync_WhenMetalsTableIsIncomplete_ThrowsWithoutSaving()
     {
         // Arrange
         SetupQuote(Now);
@@ -168,7 +128,7 @@ public class IngestPricesUseCaseTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<IncompleteMetalsTableException>(() => _useCase.ExecuteAsync());
         Assert.Contains("2 of 8 prices", ex.Message, StringComparison.Ordinal);
-        Assert.Empty(_writes);
+        Assert.Empty(_savedPrices);
     }
 
     // RIGHT-[B]ICEP: A quote that is more than two hours old is saved, but points to a frozen upstream feed
@@ -188,81 +148,23 @@ public class IngestPricesUseCaseTests
         Assert.Equal(expectWarning, _logger.Collector.GetSnapshot().Any(record => record.Id.Id == StaleQuoteEventId));
     }
 
-    // RIGHT-[B]ICEP: The next maintenance would delete the ticks of a quote from before the retention period again
+    // RIGHT-[B]ICEP: The next maintenance would delete the ticks of a quote from before the retention period again. Its
+    // time is still part of the result, so monitoring can notice a frozen feed
     [Theory]
-    [InlineData("2026-11-22T00:00:00Z", 8)]
-    [InlineData("2026-11-21T23:59:59Z", 0)]
-    public async Task ExecuteAsync_WhenQuoteIsOlderThanRetention_SkipsIt(string quoteTime, int expectedNewTicks)
+    [InlineData("2026-11-22T00:00:00Z", 8, "Processed the quote from 2026-11-22 00:00:00 UTC (8 new ticks).")]
+    [InlineData("2026-11-21T23:59:59Z", 0, "Skipped the quote from 2026-11-21 23:59:59 UTC, because it is older than the retention period.")]
+    public async Task ExecuteAsync_WhenQuoteIsOlderThanRetention_SkipsIt(string quoteTime, int expectedTicks, string expectedMessage)
     {
         // Arrange
-        SetupQuote(DateTimeOffset.Parse(quoteTime, System.Globalization.CultureInfo.InvariantCulture));
+        var time = DateTimeOffset.Parse(quoteTime, CultureInfo.InvariantCulture);
+        SetupQuote(time);
 
         // Act
-        var newTicks = await _useCase.ExecuteAsync();
-
-        // Assert - the maintenance does not depend on the quote
-        Assert.Equal(expectedNewTicks, newTicks);
-        Assert.Equal(expectedNewTicks, _savedPrices.Count);
-        Assert.Equal(
-            expectedNewTicks == 0,
-            _logger.Collector.GetSnapshot().Any(record => record.Id.Id == OutdatedQuoteSkippedEventId));
-        Assert.Contains("finish 2026-11-21", _writes);
-    }
-
-    // RIGHT-[B]ICEP: Days before the retention period are finished, which also deletes their ticks. All others are only
-    // recalculated, including the first day of the period
-    [Fact]
-    public async Task ExecuteAsync_WhenMaintenanceIsDue_FinishesOldDaysAndRecalculatesTheOthers()
-    {
-        // Arrange
-        SetupQuote(Now);
-
-        // Act
-        await _useCase.ExecuteAsync();
+        var result = await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.Equal(
-            ["save", "finish 2026-11-21", "aggregate 2026-11-22", "aggregate 2026-11-29"],
-            _writes);
-    }
-
-    // RIGHT-BICE[P]: Runs between two rollup hours only save prices
-    [Fact]
-    public async Task ExecuteAsync_AfterMaintenance_RepeatsItOnlyAfterNextRollupHour()
-    {
-        // Arrange - the first run includes the maintenance
-        SetupQuote(Now);
-        await _useCase.ExecuteAsync();
-
-        // Act & Assert - 21:59
-        _writes.Clear();
-        _clock.Advance(new TimeSpan(6, 59, 0));
-        await _useCase.ExecuteAsync();
-        Assert.Equal(["save"], _writes);
-
-        // Act & Assert - 22:00
-        _writes.Clear();
-        _clock.Advance(TimeSpan.FromMinutes(1));
-        await _useCase.ExecuteAsync();
-        Assert.Equal(4, _writes.Count);
-    }
-
-    // RIGHT-BIC[E]P: A failed maintenance is not done, so the next run repeats it
-    [Fact]
-    public async Task ExecuteAsync_WhenMaintenanceFails_RepeatsItInNextRun()
-    {
-        // Arrange
-        SetupQuote(Now);
-        _readRepositoryMock.SetupSequence(r => r.GetDaysWithTicksAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Database unavailable"))
-            .ReturnsAsync([Today]);
-
-        // Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _useCase.ExecuteAsync());
-        _writes.Clear();
-        await _useCase.ExecuteAsync();
-
-        // Assert
-        Assert.Equal(["save", "aggregate 2026-11-29"], _writes);
+        Assert.Equal(new IngestionResult(time, expectedTicks), result);
+        Assert.Equal(expectedTicks, _savedPrices.Count);
+        Assert.Equal(expectedMessage, _logger.LatestRecord.Message);
     }
 }
