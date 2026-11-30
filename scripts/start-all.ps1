@@ -46,10 +46,23 @@ try {
 # 2. Start MySQL and wait until it is healthy. Redis is optional and not needed here.
 #    An open port is not enough: during its first start, MySQL is not ready yet although the port already answers.
 Write-Host "`n[2/4] Starting MySQL and waiting until it is ready (first start: up to 1 minute)..." -ForegroundColor Yellow
+# Older versions used another volume. Without this check, their data would seem to be lost.
+$volumes = docker volume ls --quiet
+if ($volumes -contains "docker_mysql_data") {
+    if ($volumes -notcontains "elementum_mysql_data") {
+        Write-Host "  [!] There seems to be a database of an older version (docker_mysql_data). This version uses a new one." -ForegroundColor Red
+        Write-Host "      To copy its data, see `"Updating from an older version`" in docker\README.md." -ForegroundColor Yellow
+        Write-Host "      To start with an empty database, run this command, and then this script again:" -ForegroundColor Yellow
+        Write-Host "      docker compose -f `"$dockerComposeFile`" up -d --wait mysql" -ForegroundColor Yellow
+        exit 1
+    }
+    Write-Host "  -> There is still a database of an older version (docker_mysql_data), which this version does not use." -ForegroundColor Gray
+    Write-Host "     If you have not copied its data yet, see `"Updating from an older version`" in docker\README.md." -ForegroundColor Gray
+}
 docker compose -f $dockerComposeFile up -d --wait mysql
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  [!] MySQL did not start. Details: docker compose -f `"$dockerComposeFile`" logs mysql" -ForegroundColor Red
-    Write-Host "      Is the name `"elementum-mysql`" already in use? Then see `"Updating from an older version`" in docker\README.md." -ForegroundColor Yellow
+    Write-Host "      Is the name `"elementum-mysql`" already in use, or was the copy of an old database interrupted? Then see `"Updating from an older version`" in docker\README.md." -ForegroundColor Yellow
     exit 1
 }
 Write-Host "  -> MySQL is ready." -ForegroundColor Green

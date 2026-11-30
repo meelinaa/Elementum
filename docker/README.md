@@ -46,14 +46,27 @@ On this computer, connect to the database with `127.0.0.1` instead of `localhost
 
 ---
 
+## Optional files
+
+HTTPS and monitoring are in additional Compose files. List all files that you use in `.env`, for example:
+
+```bash
+COMPOSE_PATH_SEPARATOR=:
+COMPOSE_FILE=docker-compose.yml:docker-compose.edge.yml:docker-compose.monitoring.yml
+```
+
+All commands in this document then use these files. Run them in this folder and without `-f`. Otherwise, Compose creates the API again without the settings of the missing files. With the reverse proxy, the website would then only answer with `502`.
+
+---
+
 ## Production CORS & HTTPS
 
 Compose runs the API with `ASPNETCORE_ENVIRONMENT=Production`. Browser origins must be listed explicitly; Development-style `AllowAnyOrigin` is not used.
 
 1. Set `CORS_ALLOWED_ORIGIN` in `.env` to the frontend origin (e.g. `https://app.example.com`). Compose maps it to `Cors__AllowedOrigins__0`.
-2. For HTTPS, also start the reverse proxy (Caddy):
+2. For HTTPS, add `docker-compose.edge.yml` to the [files](#optional-files) in `.env`. Then start everything again, now with the reverse proxy (Caddy):
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait
+   docker compose up -d --build --wait
    ```
    For a public certificate from Let's Encrypt, set `SITE_ADDRESS=https://api.example.com` in `.env`. The ports 80 and 443 must be reachable from the internet. With the default, `https://localhost`, Caddy creates its own certificate, and browsers show a warning.
 3. Keep `API_BIND=127.0.0.1`. Otherwise, clients can bypass the proxy and call the API without HTTPS.
@@ -61,8 +74,11 @@ Compose runs the API with `ASPNETCORE_ENVIRONMENT=Production`. Browser origins m
 How the proxy and the API work together:
 
 - **HTTP between them:** Compose sets `ReverseProxy__TerminateHttps=true`, so the API does not redirect to HTTPS itself.
-- **Own network:** The proxy only shares a network with the API. If someone takes it over, they cannot connect to MySQL or Redis.
-- **Rate limit per client:** The proxy has a fixed address, and the API accepts `X-Forwarded-For` only from there. So every client has its own limit, and a forged header has no effect. If Docker reports that another network already uses these addresses, change `EDGE_NETWORK_PREFIX` in `.env`.
+- **Own network:** The proxy only shares a network with the API, and not with MySQL and Redis. If someone takes it over, they cannot connect to them on a Linux server. With Docker Desktop (Windows and macOS), every container can also connect to the ports of the computer. This includes the port of MySQL, which still needs a password.
+- **Rate limit per client:** The proxy has a fixed address, and the API accepts `X-Forwarded-For` only from there. So every client has its own limit, and a forged header has no effect. This needs the real addresses of the clients:
+  - The ports of the proxy only use IPv4, because Docker would replace the addresses of all IPv6 clients with the same one. So do not create an AAAA record for your domain.
+  - Docker Desktop replaces the addresses of all clients, so they share one limit there.
+- **Addresses:** If Docker reports that another network already uses the addresses of the proxy, change `EDGE_NETWORK_PREFIX` in `.env`.
 - **No health checks from outside:** The proxy answers `/health` and everything below it with `404`.
 
 For another reverse proxy, set its address in `.env` as `TRUSTED_PROXY_NETWORK`. Otherwise, all of its clients share one rate limit.
@@ -71,10 +87,10 @@ For another reverse proxy, set its address in `.env` as `TRUSTED_PROXY_NETWORK`.
 
 ## Monitoring
 
-Prometheus and Grafana are in an additional Compose file. Start them together with the rest:
+For Prometheus and Grafana, add `docker-compose.monitoring.yml` to the [files](#optional-files) in `.env`. Then start everything again:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build --wait
+docker compose up -d --build --wait
 ```
 
 - **Dashboard:** <http://localhost:3001>. Everyone on this computer can see it, but nobody can change it. There is no login, so there is no default password, either.
@@ -95,11 +111,24 @@ The API and the Worker send their metrics to Prometheus every 15 seconds (OpenTe
 
 To get notified, for example by email, add an [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/). `scripts/check-monitoring.sh` checks the configuration and runs the tests of the rules (`alerts.test.yml`). The CI does this on every push.
 
-**Services without Docker:** to see an API or a Worker that runs with `dotnet run`, set these variables before starting it:
+**Services without Docker:** To see an API or a Worker that runs with `dotnet run`, only start the database and the monitoring, because the other containers use the same ports:
 
 ```bash
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9090/api/v1/otlp
-OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+docker compose up -d --wait mysql grafana
+```
+
+Then set these variables in its terminal before `dotnet run`:
+
+```powershell
+# PowerShell
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:9090/api/v1/otlp"
+$env:OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+```
+
+```bash
+# Bash and Zsh
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9090/api/v1/otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
 
 Any other system that supports OTLP works the same way.
@@ -136,11 +165,13 @@ docker compose logs -f
 ```
 
 ### Stop Services
+This stops all containers, also those of the proxy and the monitoring. It keeps the database:
 ```bash
-# Stop all containers, also those of the proxy and the monitoring. Keeps the database.
 docker compose down --remove-orphans
+```
 
-# Delete the database, too
+**This also deletes the database and cannot be undone.** Make a [backup](#backup-and-restore) first:
+```bash
 docker compose down --remove-orphans -v
 ```
 
@@ -155,25 +186,26 @@ docker compose up -d --build
 
 ## Backup and restore
 
-Back up the database regularly, and before every update. Daily candles cannot be calculated again, because the single prices of older days are deleted. MySQL must be running. The commands work in every shell, also in PowerShell.
+Back up the database regularly, and before every update. Daily candles cannot be calculated again, because the single prices of older days are deleted. MySQL must be running.
 
-**Backup** to `elementum-backup.sql` in the current folder:
+The commands work in PowerShell, Bash, and Zsh, but not in the Windows Command Prompt (`cmd`). If one of them reports an error, do not continue.
+
+**Backup** to `elementum-backup.sql` in the current folder. This replaces an older file. To keep it, rename it first, for example to `elementum-backup-2026-12-01.sql`:
 
 ```bash
-docker exec elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -u root --single-transaction --add-drop-database --databases $MYSQL_DATABASE > /tmp/elementum-backup.sql'
-docker cp elementum-mysql:/tmp/elementum-backup.sql elementum-backup.sql
+docker exec elementum-mysql sh -c 'rm -f /tmp/backup.sql && MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -u root --single-transaction --add-drop-database --databases $MYSQL_DATABASE > /tmp/unfinished.sql && mv /tmp/unfinished.sql /tmp/backup.sql'
+docker cp elementum-mysql:/tmp/backup.sql elementum-backup.sql
+docker exec elementum-mysql sh -c 'rm /tmp/backup.sql'
 ```
 
-**Restore** it in this folder. This replaces the whole database:
+**Restore** it in this folder. This replaces the whole database. If the API or the Worker runs without Docker, stop it yourself, leave out the first and the last command, and start it again afterwards:
 
 ```bash
 docker compose stop api worker
-docker cp elementum-backup.sql elementum-mysql:/tmp/elementum-backup.sql
-docker exec elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root < /tmp/elementum-backup.sql'
-docker compose up -d --wait
+docker cp elementum-backup.sql elementum-mysql:/tmp/restore.sql
+docker exec elementum-mysql sh -c 'mv /tmp/restore.sql /tmp/restoring.sql && MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root < /tmp/restoring.sql && rm /tmp/restoring.sql'
+docker compose start api worker
 ```
-
-If the API or the Worker runs without Docker, stop it before and start it again afterwards.
 
 A backup can also be from an older version. When the API and the Worker start, they update its tables. A backup does not contain any passwords, and Git ignores files called `elementum-backup*.sql`. The smoke test checks that a backup can be restored.
 
@@ -183,7 +215,7 @@ A backup can also be from an older version. When the API and the Worker start, t
 
 MySQL only uses the passwords in `.env` when it starts with an empty database. To change them later:
 
-1. Open MySQL. This still uses the old password:
+1. Open MySQL. This still uses the old password. In Git Bash on Windows, put `winpty` in front of the command:
    ```bash
    docker exec -it elementum-mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root'
    ```
@@ -194,7 +226,7 @@ MySQL only uses the passwords in `.env` when it starts with an empty database. T
    ALTER USER '<MYSQL_USER>'@'%' IDENTIFIED BY '<new password>';
    exit
    ```
-3. Set the same passwords in `.env`. Then start the containers again with the same command as before, for example `docker compose up -d --wait`.
+3. Set the same passwords in `.env`. If a password contains a dollar sign, put it in single quotes there, for example `'a$b'`. Then start the containers again with `docker compose up -d --wait`.
 
 If the API or the Worker runs without Docker, also change the password in its `appsettings.Development.json`.
 
@@ -202,19 +234,54 @@ If the API or the Worker runs without Docker, also change the password in its `a
 
 ## Updating from an older version
 
-Older versions used the project name `docker`. Their database is in the volume `docker_mysql_data`, and Elementum now uses a new one. Move the data once:
+You do not need these steps if you have never used an older version. Versions since 22 August 2026 used the project name `docker`, so their database is in the volume `docker_mysql_data`. Elementum now uses `elementum_mysql_data`, so copy the database once. This only reads the old volume, and it never overwrites an existing database. Run all commands in this folder. If your old volume has another name, always use that name instead of `docker_mysql_data`.
 
-1. [Back up](#backup-and-restore) the database. The old MySQL container must still be running.
-2. Remove the old containers. This keeps the old database. You can ignore errors about containers that do not exist:
+1. Before you change `.env` for the first time, copy it to `.env.before-update.local`. Git ignores this file. Then check your settings in `.env`:
+   - Keep `MYSQL_DATABASE`, `MYSQL_USER`, and both passwords of the old version, because the copy contains its users. If you do not know them anymore, `docker inspect elementum-mysql` shows them as long as the old container exists. You can [change the passwords](#new-passwords) later.
+   - Change `API_PORT=5000` from the old example to `API_PORT=5093`. Otherwise, the CLI does not find the API.
+   - If `TRUSTED_PROXY_NETWORK` contains the network of Caddy, remove its value. It is now only needed for other proxies.
+   - If `COMPOSE_PROJECT_NAME` is set in `.env` or as an environment variable, remove it permanently. If the old version also used it, set `OLD_DATABASE_VOLUME=<its value>_mysql_data` in `.env`.
+   - Instead of `--profile edge` and `-f`, now use the list of [files](#optional-files).
+2. If the API or the Worker runs without Docker, stop it. Then stop and remove all containers. This keeps all databases. You can ignore errors about containers that do not exist:
    ```bash
-   docker stop elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy
-   docker rm elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy
+   docker stop -t 60 elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy elementum-prometheus elementum-grafana
+   docker rm elementum-mysql elementum-redis elementum-api elementum-worker elementum-proxy elementum-prometheus elementum-grafana
    ```
-   Do not use `docker compose -p docker down` with `-v` or `--remove-orphans`. This can also affect other projects called `docker`.
-3. Start the new version as usual. It creates an empty database.
-4. [Restore](#backup-and-restore) the backup. When the API and the Worker start, they update its tables.
+   Do not use `docker compose -p docker down` with `-v` or `--remove-orphans`. `-v` deletes the old database, and both can affect other projects called `docker`.
+3. Copy the database:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.move-database.yml run --rm -T --name elementum-mysql move-database
+   ```
 
-The old volume does not change, so you can still go back. When everything works, you can delete it with `docker volume rm docker_mysql_data`.
+   | Message | What to do |
+   |---------|------------|
+   | `OK: The database has been copied.` | Continue with step 4. |
+   | `STOP: The new volume already contains a database.` | Nothing was changed. An unfinished copy never causes this message. If you have already copied the database and have not used the old version since then, continue with step 4. Otherwise, see "Two databases" below. |
+   | `STOP: This version already uses the old volume.` | Nothing was changed, and you do not need a copy. Start only MySQL with `docker compose up -d --wait mysql`, and [back up](#backup-and-restore) the database. Then continue with step 4. After that, you cannot go back to the old version without this backup. Never delete this volume, because it contains your only database. |
+   | `STOP: The old database changed during the copy` | The copy is not finished, because something still uses the old volume, for example MySQL from another project. `docker ps --filter volume=docker_mysql_data` shows its container. Stop it, and repeat this step. |
+   | `The container name "/elementum-mysql" is already in use` | Repeat step 2. |
+   | `external volume "docker_mysql_data" not found` | Nothing was copied. If the old version had another project name, find its volume with `docker volume ls`. Then set its name in `.env`, for example `OLD_DATABASE_VOLUME=other_mysql_data`, and repeat this step. |
+   | `STOP: The old volume does not contain a database of Elementum` | Nothing was changed. If the old version had another project name, set `OLD_DATABASE_VOLUME` as described above. Otherwise, the volume belongs to another project, or to a version before 22 August 2026. This version cannot update such an old database. |
+   | Another error, or an interruption | The copy is not finished, so do not continue with step 4. Repeat this step when you have solved the problem. |
+4. Start the new version. When the API and the Worker start, they update the tables:
+   ```bash
+   docker compose up -d --build --wait
+   ```
+   If you use them without Docker, only start MySQL with `docker compose up -d --wait mysql`, and then start them as usual.
+5. Check that your old prices are there, for example in the yearly chart of the CLI.
+
+**Two databases:** If the new version already has its own data, or if you have used the old version again since the copy, you can only keep one of the two databases. Only continue here if step 3 has shown `STOP: The new volume already contains a database.` First, set `MYSQL_DATABASE`, `MYSQL_USER`, and both passwords of the new database in `.env`.
+
+- **Keep the new one:** Continue with step 4 (start).
+- **Use the old one:**
+  - Start only MySQL with `docker compose up -d --wait mysql`.
+  - [Back up](#backup-and-restore) the new database, and rename the file, for example to `elementum-backup-new.sql`. Later, the data of the new version is only in this file.
+  - Repeat step 1 (settings) and step 2 (containers). Then delete the new database with `docker volume rm elementum_mysql_data`.
+  - Repeat step 3 (copy), and continue from there.
+
+**Going back:** The copy does not change the old volume, so you can still go back to the old version. To do this, repeat step 2, and restore the old settings in `.env`, for example from `.env.before-update.local`. If `COMPOSE_PROJECT_NAME` was an environment variable, set it again. From then on, new prices are only saved in the old volume.
+
+**Deleting the old volume:** When everything works, you can delete it with `docker volume rm docker_mysql_data`. This cannot be undone, so only do it if no other project uses the volume, and if you have not used the old version since the copy.
 
 ---
 

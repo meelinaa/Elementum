@@ -1,9 +1,6 @@
 # =============================================================================
 # Optional reverse proxy (Caddy) for HTTPS, with a certificate from Let's Encrypt
-# or a local one.
-#
-# Start (in this folder):
-#   docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait
+# or a local one. Add this file to COMPOSE_FILE in .env (see README.md).
 # =============================================================================
 
 services:
@@ -18,15 +15,17 @@ services:
 
   # ---------------------------------------------------------------------------
   # HTTPS ends here, and the API stays on HTTP. The proxy and the API have their
-  # own network, so the proxy cannot connect to MySQL or Redis.
+  # own network, without MySQL and Redis.
   # ---------------------------------------------------------------------------
   proxy:
     image: caddy:2-alpine
     container_name: elementum-proxy
     restart: unless-stopped
+    # Only IPv4. Its network has no IPv6, so Docker would replace the addresses of all IPv6 clients with the same one,
+    # and they would share one rate limit.
     ports:
-      - "${PROXY_HTTP_PORT:-80}:80"
-      - "${PROXY_HTTPS_PORT:-443}:443"
+      - "0.0.0.0:${PROXY_HTTP_PORT:-80}:80"
+      - "0.0.0.0:${PROXY_HTTPS_PORT:-443}:443"
     environment:
       SITE_ADDRESS: "${SITE_ADDRESS:-https://localhost}"
     volumes:

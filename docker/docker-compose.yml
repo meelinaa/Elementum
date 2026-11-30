@@ -1,8 +1,8 @@
 # =============================================================================
 # Docker Compose for Elementum (database, Redis, API and Worker)
-# Start: docker compose up -d
-# Stop:  docker compose down
-# Run these commands in this folder (docker).
+# Start: docker compose up -d --wait
+# Stop:  docker compose down --remove-orphans
+# Run these commands in this folder (docker). README.md explains all settings.
 # =============================================================================
 
 # This name is part of the names of all networks and volumes. Without it, Compose would use the name of this folder
