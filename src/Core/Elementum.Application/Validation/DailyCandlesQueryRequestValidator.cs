@@ -14,10 +14,10 @@ public class DailyCandlesQueryRequestValidator : AbstractValidator<DailyCandlesQ
         {
             context.AddFailures(new CurrencyRequestValidator().Validate(new CurrencyRequest(request.Currency)));
 
-            var dates = new DateRangeRequestValidator(timeProvider).Validate(new DateRangeRequest(request.From, request.To));
-            context.AddFailures(dates);
-            if (!dates.IsValid)
-                return;
+            context.AddFailures(
+                new DateRangeRequestValidator(timeProvider).Validate(new DateRangeRequest(request.From, request.To)));
+            if (!IsMissingOrDate(request.From) || !IsMissingOrDate(request.To))
+                return; // The length of the range is unknown.
 
             var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
             var (from, to) = HistoryQueryLimits.ResolveRange(request.From, request.To, today);
@@ -29,4 +29,7 @@ public class DailyCandlesQueryRequestValidator : AbstractValidator<DailyCandlesQ
             }
         });
     }
+
+    private static bool IsMissingOrDate(string? value) =>
+        string.IsNullOrWhiteSpace(value) || HistoryQueryLimits.TryParseDate(value) is not null;
 }

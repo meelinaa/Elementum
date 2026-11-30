@@ -49,18 +49,31 @@ public class DateRangeRequestValidatorTests
         Assert.True(result.IsValid);
     }
 
-    // RIGHT-BIC[E]P: If From is after To, there is only this message, even if From is also in the future
+    // RIGHT-BIC[E]P: From cannot be after To
+    [Fact]
+    public void Validate_WhenFromIsAfterTo_FailsOnFrom()
+    {
+        // Act
+        var result = _validator.Validate(new DateRangeRequest("2024-01-11", "2024-01-10"));
+
+        // Assert
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(("From", "From cannot be after To."), (error.PropertyName, error.ErrorMessage));
+    }
+
+    // RIGHT-BIC[E]P: One problem does not hide another one, so the caller can fix all of them at once
     [Theory]
-    [InlineData("2024-01-11", "2024-01-10")]
-    [InlineData("2026-08-18", "2026-08-17")]
-    public void Validate_WhenFromIsAfterTo_ReturnsOneError(string from, string to)
+    [InlineData("2026-08-18", "2026-08-19", "To cannot be in the future.|From cannot be in the future.")]
+    [InlineData("2026-08-18", "2026-08-17", "From cannot be after To.|From cannot be in the future.")]
+    [InlineData("2026-08-18", "abc", "To must be a valid date in ISO format yyyy-MM-dd.|From cannot be in the future.")]
+    [InlineData("1999-12-31", "2026-08-18", "From cannot be before 2000-01-01.|To cannot be in the future.")]
+    public void Validate_WhenSeveralProblemsExist_ReturnsAllOfThem(string from, string to, string expectedMessages)
     {
         // Act
         var result = _validator.Validate(new DateRangeRequest(from, to));
 
         // Assert
-        var error = Assert.Single(result.Errors);
-        Assert.Equal(("From", "From cannot be after To."), (error.PropertyName, error.ErrorMessage));
+        Assert.Equal(expectedMessages.Split('|'), result.Errors.Select(error => error.ErrorMessage));
     }
 
     // RIGHT-BIC[E]P: Each date is checked on its own, so an error in one does not hide an error in the other
@@ -80,7 +93,7 @@ public class DateRangeRequestValidatorTests
             result.Errors.Select(error => (error.PropertyName, error.ErrorMessage)));
     }
 
-    // RIGHT-[B]ICEP: The current UTC day is valid, the next one is in the future. Without To, this applies to From
+    // RIGHT-[B]ICEP: The current UTC day is valid, the next one is in the future
     [Theory]
     [InlineData("2024-01-01", "2026-08-17", true)]
     [InlineData("2024-01-01", "2026-08-18", false)]

@@ -18,7 +18,7 @@ public static class HistoryQueryLimits
     /// <summary>Longest range for daily candles: one year.</summary>
     public const int MaxCandleDays = 366;
 
-    /// <summary>There is no older data. Also avoids dates that cannot be calculated with, e.g. 29 days before year 1.</summary>
+    /// <summary>There is no older data.</summary>
     public static readonly DateOnly MinDate = new(2000, 1, 1);
 
     public static int ClampTake(int? take)
@@ -37,10 +37,12 @@ public static class HistoryQueryLimits
     public static (DateOnly From, DateOnly To) ResolveRange(string? from, string? to, DateOnly today)
     {
         var last = TryParseDate(to) ?? today;
-        var first = TryParseDate(from) ?? last.AddDays(1 - DefaultDays);
+
+        // Not calculated with dates, because there is none 29 days before the year 1.
+        var firstDayNumber = TryParseDate(from)?.DayNumber ?? last.DayNumber + 1 - DefaultDays;
 
         // The links to the other pages contain these dates, so the first one must also be allowed.
-        return (first < MinDate ? MinDate : first, last);
+        return (DateOnly.FromDayNumber(Math.Max(firstDayNumber, MinDate.DayNumber)), last);
     }
 
     /// <summary>Parses an ISO date (<c>yyyy-MM-dd</c>). Returns null if it is missing or invalid.</summary>
