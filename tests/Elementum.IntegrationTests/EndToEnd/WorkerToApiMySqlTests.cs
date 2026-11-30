@@ -194,9 +194,10 @@ public sealed class WorkerToApiMySqlTests : IAsyncLifetime
         public void SetQuote(DateTimeOffset time, int goldEur) =>
             Body = $$"""
                 {
-                  "gold_usd": 2500, "gold_eur": {{goldEur.ToString(CultureInfo.InvariantCulture)}},
-                  "silber_usd": 30, "silber_eur": 27, "platin_usd": 1000, "platin_eur": 900,
-                  "palladium_usd": 1100, "palladium_eur": 1050, "wechselkurs_usd_eur": 1.0942,
+                  "gold_usd": {{(goldEur * 1.1m).ToString(CultureInfo.InvariantCulture)}},
+                  "gold_eur": {{goldEur.ToString(CultureInfo.InvariantCulture)}},
+                  "silber_usd": 33, "silber_eur": 30, "platin_usd": 990, "platin_eur": 900,
+                  "palladium_usd": 1100, "palladium_eur": 1000, "wechselkurs_usd_eur": 1.1,
                   "timestamp": {{time.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}}
                 }
                 """;
