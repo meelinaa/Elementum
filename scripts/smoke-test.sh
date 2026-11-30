@@ -117,9 +117,9 @@ echo "ok: the health endpoints are not available through the proxy"
 mysql_address="$(compose exec -T upstream getent hosts mysql | cut -d ' ' -f 1)"
 compose exec -T upstream nc -z -w 3 "$mysql_address" 3306 || fail "MySQL is not reachable from its own network"
 if compose exec -T proxy nc -z -w 3 "$mysql_address" 3306; then
-  fail "the proxy can connect to MySQL"
+  fail "the proxy can connect to MySQL through its networks"
 fi
-echo "ok: the proxy cannot connect to MySQL"
+echo "ok: the proxy cannot connect to MySQL through its networks"
 
 echo "=== Checking the Worker"
 # A clean stop ends with exit code 0. If Docker had to kill the process, it would be 137.
@@ -151,10 +151,11 @@ mysql_sql <<< "
 expect_single_run "a single Worker run is skipped while another instance holds the lock (exit code 2)" 2
 
 echo "=== Checking backup and restore (the same commands as in docker/README.md)"
-compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -u root --single-transaction --add-drop-database --databases $MYSQL_DATABASE > /tmp/elementum-backup.sql'
+compose exec -T mysql sh -c 'rm -f /tmp/backup.sql && MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -u root --single-transaction --add-drop-database --databases $MYSQL_DATABASE > /tmp/unfinished.sql && mv /tmp/unfinished.sql /tmp/backup.sql'
 compose stop api worker > /dev/null 2>&1
 mysql_sql <<< "DROP TABLE price_history, daily_price_summaries, metals, distributed_locks, __EFMigrationsHistory;"
-compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root < /tmp/elementum-backup.sql'
+compose exec -T mysql sh -c 'mv /tmp/backup.sql /tmp/restore.sql'
+compose exec -T mysql sh -c 'mv /tmp/restore.sql /tmp/restoring.sql && MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -u root < /tmp/restoring.sql && rm /tmp/restoring.sql'
 compose up --detach --wait --wait-timeout 60 api > /dev/null 2>&1 || fail "the API does not start with the restored database"
 expect_body "the restored database contains the imported prices" "${api_url}/api/v1/history/XAU?currency=USD" "3654.12"
 

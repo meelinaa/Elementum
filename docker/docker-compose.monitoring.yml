@@ -1,11 +1,7 @@
 # =============================================================================
 # Optional monitoring: Prometheus stores the metrics of the API and the Worker,
-# and Grafana shows them in a ready-made dashboard.
-#
-# Start (in this folder):
-#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build --wait
-# Dashboard:
-#   http://localhost:3001
+# and Grafana shows them in a ready-made dashboard (http://localhost:3001).
+# Add this file to COMPOSE_FILE in .env (see README.md).
 # =============================================================================
 
 services:

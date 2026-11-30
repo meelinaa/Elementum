@@ -1,0 +1,68 @@
+# =============================================================================
+# Copies the database of an older version into the volume of this version, once.
+# README.md ("Updating from an older version") describes all steps.
+#
+# - The old volume is only read. It is external, so Compose never deletes it.
+# - If the new volume already contains something, nothing is changed.
+# - If the copy is interrupted, or if the old database changes during the copy,
+#   it can simply be repeated. MySQL cannot start with an unfinished copy.
+# =============================================================================
+
+services:
+  move-database:
+    image: mysql:8.4.13
+    network_mode: none
+    volumes:
+      - old_database:/old:ro
+      - mysql_data:/new
+    entrypoint: ["bash", "-euo", "pipefail", "-c"]
+    command:
+      - |
+        shopt -s dotglob nullglob
+
+        # MySQL saves every table in its own file. Other projects do not have this one, and neither did the main
+        # branch before 22 August 2026. This version cannot update such an old database.
+        candles=(/old/*/daily_price_summaries.ibd)
+        if [ "$${#candles[@]}" -eq 0 ]; then
+          echo "STOP: The old volume does not contain a database of Elementum that can be moved. Nothing was changed."
+          exit 1
+        fi
+        if [ /old -ef /new ]; then
+          echo "STOP: This version already uses the old volume. Nothing was changed."
+          exit 1
+        fi
+
+        # MySQL only starts if the volume is empty or contains the folder mysql. This folder gets its real name at
+        # the very end. As long as it is called unfinished-copy, everything here is from an interrupted copy.
+        if [ ! -e /new/unfinished-copy ]; then
+          existing=(/new/*)
+          if [ "$${#existing[@]}" -ne 0 ]; then
+            echo "STOP: The new volume already contains a database. Nothing was changed."
+            exit 1
+          fi
+          mkdir /new/unfinished-copy
+        fi
+        find /new -mindepth 1 ! -path /new/unfinished-copy -delete
+
+        # If a MySQL server is still writing to the old volume, the files of the copy do not match each other.
+        sizes_and_times() { find /old -printf '%p %s %T@\n' | sort; }
+        before="$$(sizes_and_times)"
+        sleep 2 # Later changes must get a different time, even if the file system only saves full seconds.
+        for file in /old/*; do
+          [ "$$file" = /old/mysql ] || cp -a "$$file" /new/
+        done
+        cp -a /old/mysql/. /new/unfinished-copy/
+        if [ "$$(sizes_and_times)" != "$$before" ]; then
+          echo "STOP: The old database changed during the copy, so something still uses it. The copy is not finished."
+          exit 1
+        fi
+
+        sync -f /new # Everything must be on the disk before the copy counts as complete.
+        mv -T /new/unfinished-copy /new/mysql
+        sync -f /new
+        echo "OK: The database has been copied."
+
+volumes:
+  old_database:
+    external: true
+    name: "${OLD_DATABASE_VOLUME:-docker_mysql_data}"
