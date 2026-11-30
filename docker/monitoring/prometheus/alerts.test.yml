@@ -27,15 +27,18 @@ tests:
               summary: elementum-api is down
               description: It no longer sends metrics. Check whether it is running, and its log.
 
-  # Both services start one minute after Prometheus.
+  # Both services start four minutes after Prometheus. The alert waits for five minutes, so it does not start.
   - name: the start of the services does not cause an alert
     interval: 1m
     input_series:
       - series: dotnet_process_memory_working_set_bytes{job="elementum-api"}
-        values: "_x1 100x30"
+        values: "_x4 100x30"
       - series: dotnet_process_memory_working_set_bytes{job="elementum-worker"}
-        values: "_x1 100x30"
+        values: "_x4 100x30"
     alert_rule_test:
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
       - eval_time: 5m
         alertname: ServiceDown
         exp_alerts: []
