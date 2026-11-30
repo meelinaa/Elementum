@@ -1,8 +1,5 @@
-using Elementum.Application.Inbound.UseCases.Prices;
-using Elementum.Domain.Ports.Outbound;
-using Elementum.Infrastructure.Outbound.Caching;
-using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Elementum.Worker.Hosting;
+using Elementum.Worker.Inbound.Jobs;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
@@ -44,14 +41,16 @@ public class WorkerHostBuilderExtensionsTests
         }
     }
 
-    // [R]IGHT-BICEP: Worker DI matches the API — Polly decorator plus Redis L2 from ConnectionStrings:Redis
+    // [R]IGHT-BICEP: all services can be created, and the Worker can run its job. It does not need Redis, so it must not
+    // connect to it, even if the API on the same computer uses it
     [Fact]
-    public void AddWorkerApplicationServices_WhenRedisConfigured_WiresResilienceAndRedisCache()
+    public void AddWorkerApplicationServices_CreatesTheJobWithoutRedis()
     {
         using var provider = BuildWorkerServices(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=elementum;User=root;Password=x;",
             ["ConnectionStrings:Redis"] = "localhost:6379",
+            ["REDIS_CONNECTION_STRING"] = "localhost:6379",
             ["MetalsApi:BaseUrl"] = "https://example.test/public.json",
             ["WorkerSchedule:IngestionIntervalMinutes"] = "60",
             ["WorkerSchedule:DailyRollupHour"] = "22",
@@ -59,32 +58,8 @@ public class WorkerHostBuilderExtensionsTests
         });
 
         using var scope = provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IPriceHistoryRepository>();
-        var cache = scope.ServiceProvider.GetRequiredService<IDistributedCache>();
-        var history = scope.ServiceProvider.GetRequiredService<IGetPriceHistoryUseCase>();
-
-        Assert.IsType<ResilientPriceHistoryRepository>(db);
-        Assert.Contains("RedisCache", cache.GetType().Name, StringComparison.Ordinal);
-        Assert.IsType<CachedGetPriceHistoryUseCase>(history);
-    }
-
-    // [R]IGHT-BICEP: REDIS_CONNECTION_STRING is the same fallback the API uses
-    [Fact]
-    public void AddWorkerApplicationServices_WhenRedisEnvFallback_RegistersDistributedCache()
-    {
-        using var provider = BuildWorkerServices(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:DefaultConnection"] = "Server=127.0.0.1;Port=1;Database=elementum;User=root;Password=x;",
-            ["REDIS_CONNECTION_STRING"] = "redis:6379",
-            ["MetalsApi:BaseUrl"] = "https://example.test/public.json",
-            ["WorkerSchedule:IngestionIntervalMinutes"] = "60",
-            ["WorkerSchedule:DailyRollupHour"] = "22",
-            ["WorkerSchedule:RetentionDays"] = "7"
-        });
-
-        using var scope = provider.CreateScope();
-        var cache = scope.ServiceProvider.GetRequiredService<IDistributedCache>();
-        Assert.Contains("RedisCache", cache.GetType().Name, StringComparison.Ordinal);
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<MetalsIngestionJob>());
+        Assert.Null(scope.ServiceProvider.GetService<IDistributedCache>());
     }
 
     // RIGHT-[B]ICEP: metrics are only collected if there is an address to send them to

@@ -156,7 +156,7 @@ flowchart TB
 - **Efficient Polling:** Live prices are calculated at most every 30 seconds, no matter how many clients ask for them. Cached answers are immutable, so all requests share one instance. ETags are calculated from the content: clients that already have the current data get an empty `304` response, and every change results in a new ETag.
 - **Testable Time:** All projects use the clock only through `TimeProvider`; an architecture test checks this. Midnight, retries, and expiring locks are tested with a fake clock, without real waiting times.
 - **Public read API (no auth, by design):** All HTTP endpoints are GET-only market quotes (Gold, Silver, Platinum, Palladium) sourced from a public upstream (`api.edelmetalle.de`). There are no accounts, personal data, or writes to authorize. Rate limiting is the abuse control.
-- **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS terminates at Caddy (`docker compose --profile edge`); the API stays HTTP internally and trusts forwarded headers only from loopback and `TRUSTED_PROXY_NETWORK` (see the [Docker README](docker/README.md)).
+- **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS ends at an optional reverse proxy (Caddy), which only shares a network with the API. The API accepts forwarded headers only from this proxy (see the [Docker README](docker/README.md#production-cors--https)).
 
 ---
 
@@ -168,10 +168,11 @@ Elementum/
 ├── .github/                            # CI (build, tests, mutation tests, smoke test, security, Docker), releases, Dependabot
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml
+│   ├── docker-compose.edge.yml         # Optional: reverse proxy for HTTPS
 │   ├── docker-compose.monitoring.yml   # Optional: Prometheus and Grafana
 │   ├── docker-compose.smoke.yml        # Override for the smoke test (fake upstream, separate project)
 │   ├── monitoring/                     # Alert rules with tests, Grafana dashboard
-│   ├── Caddyfile                       # TLS termination (profile: edge)
+│   ├── Caddyfile                       # Settings of the reverse proxy
 │   ├── .env.example
 │   └── README.md
 ├── docs/                               # Project documentation
@@ -211,7 +212,7 @@ Elementum/
 
 ## Prerequisites
 
-- **Docker** with Docker Compose (runs MySQL 8.4 and Redis, optionally also the API and Worker)
+- **Docker** with Docker Compose (runs MySQL 8.4, optionally also Redis, the API, and the Worker)
 - **.NET 11 SDK** for options 1 and 3, the CLI, and the tests
 
 ---
@@ -225,11 +226,11 @@ cp docker/.env.example docker/.env
 ```
 
 > [!NOTE]
-> MySQL keeps the credentials from its first start. If you change them later, also reset the database volume (see the [Docker README](docker/README.md#common-commands)).
+> MySQL keeps the passwords from its first start. The Docker README describes [how to change them](docker/README.md#new-passwords) and [how to update an older version](docker/README.md#updating-from-an-older-version).
 
 ### Option 1: Startup Script (Windows)
 
-Starts MySQL and Redis in Docker, then the API, Worker, and CLI in separate windows:
+Starts MySQL in Docker, then the API, Worker, and CLI in separate windows:
 
 ```powershell
 .\scripts\start-all.ps1
@@ -258,9 +259,9 @@ You can also double-click `scripts\start-all.bat`. The script passes the credent
 
 ### Option 3: Manual Local Development
 
-1. Start MySQL and Redis:
+1. Start MySQL:
    ```bash
-   docker compose -f docker/docker-compose.yml up -d --wait mysql redis
+   docker compose -f docker/docker-compose.yml up -d --wait mysql
    ```
 2. In `src/Presentation/Elementum.Api` and `src/Presentation/Elementum.Worker`, copy `appsettings.Development.json.example` to `appsettings.Development.json`. Set the user and password from `docker/.env` in both copies. These files are not committed; all other settings are in `appsettings.json`.
 3. Start the API, the Worker, and the CLI in separate terminals:

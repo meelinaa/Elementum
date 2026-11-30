@@ -1,4 +1,4 @@
-# TLS terminates here. The API container listens HTTP on the Docker network (api:8080).
+# HTTPS ends here. In their common network, the API only uses HTTP (api:8080).
 {$SITE_ADDRESS:https://localhost} {
 	# Docker checks the health of the containers directly. Visitors do not need these endpoints, and they have no
 	# rate limit.

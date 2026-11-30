@@ -1,6 +1,6 @@
 # ==============================================================================
 # Elementum - All-in-One Startup Script (PowerShell)
-# Starts: MySQL & Redis (Docker) -> Database Auto-Migration -> API -> Worker -> CLI
+# Starts: MySQL (Docker) -> Database Auto-Migration -> API -> Worker -> CLI
 #
 # Before the first start: copy docker\.env.example to docker\.env and set the MySQL values.
 # API and Worker use the same values. A local appsettings.Development.json or an existing
@@ -43,15 +43,16 @@ try {
     exit 1
 }
 
-# 2. Start MySQL & Redis and wait until both are healthy.
+# 2. Start MySQL and wait until it is healthy. Redis is optional and not needed here.
 #    An open port is not enough: during its first start, MySQL is not ready yet although the port already answers.
-Write-Host "`n[2/4] Starting MySQL & Redis and waiting until they are ready (first start: up to 1 minute)..." -ForegroundColor Yellow
-docker compose -f $dockerComposeFile up -d --wait mysql redis
+Write-Host "`n[2/4] Starting MySQL and waiting until it is ready (first start: up to 1 minute)..." -ForegroundColor Yellow
+docker compose -f $dockerComposeFile up -d --wait mysql
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "  [!] MySQL or Redis did not start. Details: docker compose -f `"$dockerComposeFile`" logs mysql redis" -ForegroundColor Red
+    Write-Host "  [!] MySQL did not start. Details: docker compose -f `"$dockerComposeFile`" logs mysql" -ForegroundColor Red
+    Write-Host "      Is the name `"elementum-mysql`" already in use? Then see `"Updating from an older version`" in docker\README.md." -ForegroundColor Yellow
     exit 1
 }
-Write-Host "  -> MySQL and Redis are ready." -ForegroundColor Green
+Write-Host "  -> MySQL is ready." -ForegroundColor Green
 
 # Connection string for API and Worker: same database and login as in Compose, but reached from this computer.
 $composeConfig = docker compose -f $dockerComposeFile config --format json | Out-String | ConvertFrom-Json
@@ -143,7 +144,7 @@ while ($true) {
         try { Stop-Process -Id $apiProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
         try { Stop-Process -Id $workerProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
         Write-Host "Stopping Docker containers..." -ForegroundColor Yellow
-        docker compose -f $dockerComposeFile stop mysql redis
+        docker compose -f $dockerComposeFile stop mysql
         Write-Host "All services stopped." -ForegroundColor Green
         break
     }
@@ -157,7 +158,7 @@ while ($true) {
                 try { Stop-Process -Id $workerProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
                 try { Stop-Process -Id $cliProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
                 Write-Host "Stopping Docker containers..." -ForegroundColor Yellow
-                docker compose -f $dockerComposeFile stop mysql redis
+                docker compose -f $dockerComposeFile stop mysql
                 Write-Host "All services stopped." -ForegroundColor Green
                 break
             }

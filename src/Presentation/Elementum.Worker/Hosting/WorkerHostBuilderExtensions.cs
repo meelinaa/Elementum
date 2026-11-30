@@ -65,10 +65,8 @@ public static class WorkerHostBuilderExtensions
 
         services.AddElementumApplication();
 
-        var redisConnectionString = configuration.GetConnectionString("Redis")
-            ?? configuration["REDIS_CONNECTION_STRING"];
-
-        services.AddElementumInfrastructure(connectionString, redisConnectionString);
+        // The Worker does not cache any prices, so it does not need Redis.
+        services.AddElementumInfrastructure(connectionString);
         services.AddElementumMetricsExport(configuration, "elementum-worker");
 
         services.AddHealthChecks()

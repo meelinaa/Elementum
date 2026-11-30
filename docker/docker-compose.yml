@@ -5,9 +5,9 @@
 # Run these commands in this folder (docker).
 # =============================================================================
 
-# Do not change this name: it is part of the name of the database volume (docker_mysql_data). Without it, Compose
-# would use the name of the folder. If the folder was renamed, MySQL would start with an empty database.
-name: docker
+# This name is part of the names of all networks and volumes. Without it, Compose would use the name of this folder
+# ("docker"). Other projects can have the same one, so they could use the same database.
+name: elementum
 
 # Limits the size of the logs. By default, Docker keeps everything, so a log could fill the disk.
 x-logging: &logging
@@ -51,16 +51,14 @@ services:
       start_period: 30s
 
   # ---------------------------------------------------------------------------
-  # Redis (second level of HybridCache)
+  # Redis: optional second level of HybridCache, only used by the API. It has no
+  # password and no port, so only the other containers can reach it.
   # ---------------------------------------------------------------------------
   redis:
     image: redis:7-alpine
     container_name: elementum-redis
     restart: unless-stopped
     logging: *logging
-    # Redis has no password, so it must only be reachable from this computer.
-    ports:
-      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -86,14 +84,16 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       Cors__AllowedOrigins__0: "${CORS_ALLOWED_ORIGIN:-http://localhost:3000}"
       ReverseProxy__TerminateHttps: "true"
-      # X-Forwarded-For is only accepted from this network (see docker/README.md, profile "edge").
+      # Only needed for a proxy of your own. docker-compose.edge.yml already sets the address of its proxy.
       ReverseProxy__TrustedNetworks__0: "${TRUSTED_PROXY_NETWORK:-}"
       ApiDocs__Enabled: "${API_DOCS_ENABLED:-true}"
+    # The API also works without Redis, so it does not wait until Redis is ready.
     depends_on:
       mysql:
         condition: service_healthy
       redis:
-        condition: service_healthy
+        condition: service_started
+        required: false
 
   # ---------------------------------------------------------------------------
   # Elementum.Worker (Background worker)
@@ -112,37 +112,10 @@ services:
       Urls: "http://+:5094"
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE};User=${MYSQL_USER};Password=${MYSQL_PASSWORD};"
-      ConnectionStrings__Redis: "redis:6379"
     depends_on:
       mysql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
 
-  # ---------------------------------------------------------------------------
-  # Reverse proxy: HTTPS termination (Let's Encrypt / local TLS). API stays HTTP.
-  # Start with: docker compose --profile edge up -d
-  # ---------------------------------------------------------------------------
-  proxy:
-    image: caddy:2-alpine
-    container_name: elementum-proxy
-    restart: unless-stopped
-    logging: *logging
-    profiles: ["edge"]
-    ports:
-      - "${PROXY_HTTP_PORT:-80}:80"
-      - "${PROXY_HTTPS_PORT:-443}:443"
-    environment:
-      SITE_ADDRESS: "${SITE_ADDRESS:-https://localhost}"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      api:
-        condition: service_healthy
-
+# Do not use fixed names here. The smoke test deletes its volumes, and with the same names, it would delete the real ones.
 volumes:
   mysql_data:
-  caddy_data:
-  caddy_config:
