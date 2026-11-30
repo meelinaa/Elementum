@@ -9,6 +9,13 @@
 # would use the name of the folder. If the folder was renamed, MySQL would start with an empty database.
 name: docker
 
+# Limits the size of the logs. By default, Docker keeps everything, so a log could fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # ---------------------------------------------------------------------------
   # MySQL (long-term support version). The integration tests use the same image.
@@ -29,11 +36,7 @@ services:
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
 
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging
 
     volumes:
       - mysql_data:/var/lib/mysql
@@ -54,6 +57,7 @@ services:
     image: redis:7-alpine
     container_name: elementum-redis
     restart: unless-stopped
+    logging: *logging
     # Redis has no password, so it must only be reachable from this computer.
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
@@ -72,6 +76,7 @@ services:
       dockerfile: src/Presentation/Elementum.Api/Dockerfile
     container_name: elementum-api
     restart: unless-stopped
+    logging: *logging
     # By default, only reachable from this computer. API_BIND=0.0.0.0 makes it reachable from the network.
     ports:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-5093}:8080"
@@ -99,6 +104,7 @@ services:
       dockerfile: src/Presentation/Elementum.Worker/Dockerfile
     container_name: elementum-worker
     restart: unless-stopped
+    logging: *logging
     ports:
       - "127.0.0.1:${WORKER_PORT:-5094}:5094"
     environment:
@@ -121,6 +127,7 @@ services:
     image: caddy:2-alpine
     container_name: elementum-proxy
     restart: unless-stopped
+    logging: *logging
     profiles: ["edge"]
     ports:
       - "${PROXY_HTTP_PORT:-80}:80"

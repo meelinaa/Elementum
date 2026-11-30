@@ -79,7 +79,7 @@ public class GlobalExceptionHandlerTests
             (ExternalApiException.InvalidPayload(), 502, LogLevel.Error),
             (new TimeoutException(), 504, LogLevel.Error),
             (new ArgumentException(), 400, LogLevel.Information),
-            (UnknownMetalException.ForSymbol("ABC"), 404, LogLevel.Information),
+            (new KeyNotFoundException(), 404, LogLevel.Information),
             (UnsupportedCurrencyException.ForCode("GBP"), 422, LogLevel.Information),
             (new OperationCanceledException(), 499, LogLevel.Debug)
         ];
@@ -97,6 +97,24 @@ public class GlobalExceptionHandlerTests
             Assert.Equal((level, exception), (entry.Level, entry.Exception));
             Assert.Equal($"HTTP request GET /api/v1/prices/live failed with status {status}.", entry.Message);
         }
+    }
+
+    // RIGHT-BIC[E]P: anyone can ask for unknown metals. With a stack trace, each of these requests wrote 26 lines to the log
+    [Fact]
+    public async Task TryHandleAsync_WhenMetalIsUnknown_LogsNoStackTrace()
+    {
+        // Arrange
+        var handler = CreateHandler(environmentName: Environments.Production);
+
+        // Act
+        await handler.TryHandleAsync(
+            CreateHttpContext("GET", "/api/v1/history/ABC"), UnknownMetalException.ForSymbol("ABC"), CancellationToken.None);
+
+        // Assert
+        var entry = _logger.LatestRecord;
+        Assert.Equal("HTTP request GET /api/v1/history/ABC failed with status 404.", entry.Message);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Null(entry.Exception);
     }
 
     // RIGHT-[B]ICEP: development responses include exception message as detail for diagnostics
