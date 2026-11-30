@@ -1,5 +1,6 @@
 using Elementum.Application.Models;
 using Elementum.Application.Validation;
+using Elementum.Domain.Constants;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Elementum.UnitTests.Application.Validation;
@@ -143,6 +144,23 @@ public class MarketQuoteValidatorTests
                 "Palladium: 1100 USD and 1000 EUR do not match the exchange rate 0.9091."
             ],
             errors);
+    }
+
+    // RIGHT-[B]ICEP: a plausible rate must match the prices, also at its limits. An implausible rate is only reported once
+    // and not again for every metal
+    [Theory]
+    [MemberData(nameof(ExchangeRates))]
+    public void Validate_WhenPricesDoNotMatch_OnlyReportsMetalsForPlausibleRates(decimal exchangeRate, bool plausible)
+    {
+        // Arrange - the prices match a rate of 1.1
+        var quote = TestQuote.Create(Now) with { ExchangeRateEurUsd = exchangeRate };
+
+        // Act
+        var errors = GetErrors(quote).ToList();
+
+        // Assert
+        Assert.Equal(plausible ? MetalCatalog.All.Count : 1, errors.Count);
+        Assert.All(errors, error => Assert.Contains(plausible ? "do not match the exchange rate" : "exchange rate is outside", error));
     }
 
     // RIGHT-[B]ICEP: real quotes differ by about 0.1 %. Up to 2 % is allowed in both directions
