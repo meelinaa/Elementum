@@ -44,7 +44,7 @@ public static class TradingAnalysisCalculator
     {
         null => null,
         < 0 => MarketStatus.Bearish,
-        0 => MarketStatus.Unchanged,
-        > 0 => MarketStatus.Bullish
+        > 0 => MarketStatus.Bullish,
+        0 => MarketStatus.Unchanged
     };
 }

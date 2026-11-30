@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Elementum.Application.Models;
 using Elementum.Application.Services;
 using Elementum.Contracts;
@@ -123,7 +124,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         MarketStatus.Bearish => MarketStatusDto.Bearish,
         MarketStatus.Unchanged => MarketStatusDto.Unchanged,
         MarketStatus.Bullish => MarketStatusDto.Bullish,
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status.")
+        _ => throw new UnreachableException()
     };
 
     /// <summary>
