@@ -20,7 +20,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | Feature | Description |
 |---------|-------------|
 | **No authentication (by design)** | Public GET-only surface; see above. |
-| **IP-Based Rate Limiting** | Native `Microsoft.AspNetCore.RateLimiting` partitioned per client IP address. Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
+| **IP-Based Rate Limiting** | Native `Microsoft.AspNetCore.RateLimiting`, separate for every client IP address (for IPv6: every `/64` network). Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
 | **Trusted Proxies** | `X-Forwarded-For` and `X-Forwarded-Proto` are only accepted from loopback and the networks in `ReverseProxy:TrustedNetworks` (CIDR notation). Without this, clients could forge the header and bypass the rate limit. |
 | **Fail-Fast Options** | Startup validation prevents the application from booting if critical configuration (connection strings including Redis, API URLs, rate limit) is missing or invalid. |
 | **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). Without configured origins, no other website can read the responses. |
@@ -32,7 +32,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **Per-Request Timeouts** | Configured timeout policies (`Strict` = 5s, `Default` = 30s, `DataCruncher` = 60s); returns `504 Gateway Timeout` when exceeded. |
 | **Structured Logging & Tracing** | Serilog logging. Every log line of a request contains its `X-Correlation-ID`. An ID sent by the client is only used if it looks like one (up to 64 letters, digits, and `.` `_` `:` `-`). Only server errors (`5xx`) are logged as errors, so client mistakes do not trigger alerts. Successful health probes are not logged. |
 | **Metrics** | Requests, response times, errors, rate limit, upstream, database, and resources. Sent with OpenTelemetry (OTLP) if `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so there is no public `/metrics` endpoint (see the [Docker README](../../../docker/README.md#monitoring)). Health probes do not count as requests. |
-| **Health Checks** | `/health/live` (process liveness) and `/health/ready` (database connectivity). |
+| **Health Checks** | `/health/live` (process liveness) and `/health/ready` (database connectivity). They have no rate limit, so the database is checked at most every 5 seconds, and the reverse proxy does not forward them. |
 | **API Reference** | OpenAPI 3.1 document (`/openapi/v1.json`) and Scalar page (`/scalar/v1`, short link `/docs`). Enabled in Development and in Docker Compose. Controlled by `ApiDocs:Enabled`. |
 
 ---

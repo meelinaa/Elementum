@@ -35,6 +35,14 @@ public static class ApiApplicationPipelineExtensions
                     ? LogEventLevel.Error
                     : httpContext.Request.Path.StartsWithSegments("/health") ? LogEventLevel.Debug : LogEventLevel.Information;
             options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+            // By default, Serilog logs the decoded path. With a line break in it (%0A), a client could add fake entries.
+            options.GetMessageTemplateProperties = (httpContext, _, elapsedMilliseconds, statusCode) =>
+            [
+                new LogEventProperty("RequestMethod", new ScalarValue(httpContext.Request.Method)),
+                new LogEventProperty("RequestPath", new ScalarValue(httpContext.Request.Path.ToUriComponent())),
+                new LogEventProperty("StatusCode", new ScalarValue(statusCode)),
+                new LogEventProperty("Elapsed", new ScalarValue(elapsedMilliseconds))
+            ];
             options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
             {
                 var correlationId = httpContext.Items[CorrelationIdMiddleware.HttpContextItemKey]?.ToString();

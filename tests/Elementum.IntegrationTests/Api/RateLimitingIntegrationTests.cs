@@ -102,6 +102,26 @@ public class RateLimitingIntegrationTests : IClassFixture<CustomWebApplicationFa
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests, HttpStatusCode.OK], results);
     }
 
+    // RIGHT-BIC[E]P: a client cannot get a new limit by using another address of its IPv6 network
+    [Fact]
+    public async Task RateLimiter_WhenClientChangesItsIPv6Address_StillReturns429()
+    {
+        // Arrange
+        await using var factory = CreateFactory(remoteIp: "172.18.0.5", permitLimit: 1, trustedNetwork: "172.18.0.0/16");
+        var client = factory.CreateClient();
+
+        // Act
+        HttpStatusCode[] results =
+        [
+            await GetLivePricesAsync(client, forwardedFor: "2001:db8:1:2::1"),
+            await GetLivePricesAsync(client, forwardedFor: "2001:db8:1:2:aaaa::2"),
+            await GetLivePricesAsync(client, forwardedFor: "2001:db8:1:3::1") // Another network
+        ];
+
+        // Assert
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests, HttpStatusCode.OK], results);
+    }
+
     // RIGHT-BIC[E]P: a used-up limit must not make the health probes fail, or a healthy instance could be restarted
     [Theory]
     [InlineData("/health/live")]

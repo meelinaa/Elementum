@@ -90,7 +90,7 @@ public static class ApiServiceCollectionExtensions
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
-        // Rate Limiting: IP-based partition with 429 ProblemDetails rejection handler
+        // Rate limit per client (see RateLimitKey) with 429 ProblemDetails rejection handler
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -115,13 +115,12 @@ public static class ApiServiceCollectionExtensions
 
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
             {
-                // UseForwardedHeaders already replaced this with X-Forwarded-For if a trusted proxy sent the request.
-                var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
                 var rateLimitOptions = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 
                 return RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey: clientIp,
+                    // UseForwardedHeaders already replaced this address with X-Forwarded-For if a trusted proxy sent
+                    // the request.
+                    partitionKey: RateLimitKey.For(httpContext.Connection.RemoteIpAddress),
                     factory: _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = rateLimitOptions.PermitLimit,
@@ -159,7 +158,7 @@ public static class ApiServiceCollectionExtensions
 
         // Kubernetes-style probes
         services.AddHealthChecks()
-            .AddDbContextCheck<ElementumDbContext>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"]);
+            .AddCheck<DatabaseHealthCheck>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"]);
 
         // Per-request timeouts
         services.AddRequestTimeouts(options =>
