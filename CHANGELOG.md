@@ -16,6 +16,8 @@ This file lists the most important changes. The format is based on [Keep a Chang
 | Trading analysis | `exchangeRateUsdEur` | `exchangeRateEurUsd` |
 | Trading analysis | `ch`, `chp` | `change`, `changePercent` |
 | Trading analysis | `id` | Removed |
+| Trading analysis | `status`: `BULLISH ▲` or `BEARISH ▼` | `status`: `bullish`, `unchanged`, or `bearish` |
+| Live prices, trading analysis | Missing values looked like a price that had not changed. | `null`, for example `openPrice` before the first import of the day |
 | Price history | `chp` | Removed. It was always empty. |
 
 **Errors of the API**
@@ -49,14 +51,14 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 - **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
 - **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
-- **API reference:** It describes every endpoint, parameter, and value.
+- **API reference:** It describes every endpoint, parameter, and value with its exact type, and says which values can be `null`.
 - **Documentation:** Architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.
 - **License:** MIT.
 - **Checks in the CI:** A smoke test of the full Docker stack (including HTTPS and a backup), a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
 
 ### Changed
 
-- **CLI:** All metals, currencies, and periods in the charts, clear error messages, a menu that also works in small windows, and log files. It only depends on the contracts of the API.
+- **CLI:** All metals, currencies, and periods in the charts, clear error messages, a menu that also works in small windows, and log files. Missing values are shown as `n/a`. It only depends on the contracts of the API. If an answer does not match them, for example because it comes from another version, it is an error. Before, missing prices were shown as 0.
 - **Speed:** The live prices are calculated at most every 30 seconds. Parallel requests share one database query or one upstream call. ETags are calculated from the content.
 - **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
@@ -67,7 +69,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 ### Fixed
 
 - **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day. Once the prices of a day have been deleted, its candle never changes again, even if the retention period is extended.
-- **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages.
+- **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages. In percentages, a 5 is always rounded up, like in prices. Before, 0.125 % became 0.12 %.
 - **Invalid upstream data:** Empty, invalid, or implausible quotes are rejected, for example if the prices in dollars and euros do not match the exchange rate. Before, the API could return a price of 0. The time limit now covers the whole upstream call.
 - **Broken upstream:** After two failed calls in a row, it gets a break of 30 seconds. Before, almost every request called it again. If it asks for a long pause (`Retry-After`), the call fails immediately instead of after 30 seconds.
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes save prices for the same candle, it always matches all prices.

@@ -108,7 +108,7 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
         var candles = await GetGoldEurCandlesAsync();
         Assert.Equal(2, candles.Count);
         Assert.Equal(new OhlcCandle(open: 2300m, high: 2400m, low: 2300m, close: 2350m), candles[Day1]);
-        Assert.Equal(OhlcCandle.FromSinglePrice(2360m), candles[Day2]);
+        Assert.Equal(TestCandle.Flat(2360m), candles[Day2]);
     }
 
     // RIGHT-BIC[E]P: While the upstream keeps sending the same quote, there are no new ticks and no candles for new days
@@ -144,7 +144,7 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
         Assert.Equal((0, 8), (await CountTicksAsync(Day1), await CountTicksAsync(Day2)));
         var candles = await GetGoldEurCandlesAsync();
         Assert.Equal(new OhlcCandle(open: 2300m, high: 2400m, low: 2300m, close: 2400m), candles[Day1]);
-        Assert.Equal(OhlcCandle.FromSinglePrice(2500m), candles[Day2]);
+        Assert.Equal(TestCandle.Flat(2500m), candles[Day2]);
     }
 
     // RIGHT-BIC[E]P: With a longer retention period, an old quote can belong to it again, although the ticks of its day

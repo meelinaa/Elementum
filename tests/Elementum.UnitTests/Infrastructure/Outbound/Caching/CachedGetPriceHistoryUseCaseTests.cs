@@ -19,11 +19,11 @@ public class CachedGetPriceHistoryUseCaseTests
         _innerMock.Setup(x => x.GetBySymbolAsync(
                 It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
                 It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new PriceHistoryPageDto { TotalCount = 42 });
+            .ReturnsAsync(() => SampleDtos.TickPage with { TotalCount = 42 });
         _innerMock.Setup(x => x.GetDailyCandlesAsync(
                 It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string symbol, string? _, string? _, string? _, CancellationToken _) =>
-                new DailyCandlesDto { Symbol = symbol, Items = [new DailyCandleDto { Close = 42m }] });
+                SampleDtos.DailyCandles with { Symbol = symbol, Items = [SampleDtos.DailyCandle with { Close = 42m }] });
     }
 
     private static ServiceProvider CreateProvider(
@@ -193,7 +193,7 @@ public class CachedGetPriceHistoryUseCaseTests
             started.SetResult();
             await finish;
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return new PriceHistoryPageDto { TotalCount = 42 };
+            return SampleDtos.TickPage with { TotalCount = 42 };
         }
 
         public ValueTask<DailyCandlesDto> GetDailyCandlesAsync(

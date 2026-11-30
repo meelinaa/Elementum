@@ -33,6 +33,32 @@ public class CliValueFormatterTests
         Assert.Equal("-1.75 %", CliValueFormatter.FormatPercentWithSign(-1.75m));
     }
 
+    // RIGHT-[B]ICEP: a missing value is not a 0, so it has no sign, either
+    [Fact]
+    public void Format_WhenValueIsMissing_SaysSo()
+    {
+        Assert.Equal("n/a", CliValueFormatter.FormatCurrency(null, "€"));
+        Assert.Equal("n/a", CliValueFormatter.FormatCurrencyWithSign(null, "€"));
+        Assert.Equal("n/a", CliValueFormatter.FormatPercent(null));
+        Assert.Equal("n/a", CliValueFormatter.FormatPercentWithSign(null));
+    }
+
+    public static TheoryData<decimal?, ConsoleColor?> ChangeColors => new()
+    {
+        { 0.01m, ConsoleColor.Green },
+        { 0m, null },
+        { -0.01m, ConsoleColor.Red },
+        { null, null }
+    };
+
+    // RIGHT-[B]ICEP: only a real change has a color. Before, 0 and missing values were green
+    [Theory]
+    [MemberData(nameof(ChangeColors))]
+    public void GetChangeColor_OnlyHighlightsRealChanges(decimal? change, ConsoleColor? expected)
+    {
+        Assert.Equal(expected, CliValueFormatter.GetChangeColor(change));
+    }
+
     // [R]IGHT-BICEP: timestamps are shown in the time zone of the computer
     [Fact]
     public void ToLocalTime_UsesTimeZoneOfComputer()

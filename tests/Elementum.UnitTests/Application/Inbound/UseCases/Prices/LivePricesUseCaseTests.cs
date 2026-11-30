@@ -2,7 +2,7 @@ using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Models;
 using Elementum.Application.Services;
-using Elementum.Domain.Constants;
+using Elementum.Contracts;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
@@ -129,10 +129,11 @@ public class LivePricesUseCaseTests
 
     // RIGHT-BI[C]EP: The signal compares with the last close, not with the open or the high of the previous day
     [Theory]
-    [InlineData(2301, DomainConstants.Trading.BearishStatus)]
-    [InlineData(2300, DomainConstants.Trading.BullishStatus)]
-    [InlineData(2299, DomainConstants.Trading.BullishStatus)]
-    public async Task GetLiveTradingAnalysisAsync_StatusComparesWithPreviousClose(decimal previousClose, string expectedStatus)
+    [InlineData(2301, MarketStatusDto.Bearish)]
+    [InlineData(2300, MarketStatusDto.Unchanged)]
+    [InlineData(2299, MarketStatusDto.Bullish)]
+    public async Task GetLiveTradingAnalysisAsync_StatusComparesWithPreviousClose(
+        decimal previousClose, MarketStatusDto expectedStatus)
     {
         // Arrange
         SetupCandles(
@@ -161,23 +162,63 @@ public class LivePricesUseCaseTests
 
         // Assert
         Assert.Equal((2400m, -100m), (result.PrevClosePrice, result.DifferencePrevClose));
-        Assert.Equal(DomainConstants.Trading.BearishStatus, result.Status);
+        Assert.Equal(MarketStatusDto.Bearish, result.Status);
     }
 
-    // RIGHT-[B]ICEP: Without an earlier candle, the open replaces the previous close. Without any, the live price does
+    // RIGHT-[B]ICEP: between midnight and the first import, no price of the day has been saved. Its values are missing,
+    // because nobody knows its first price. Before, they looked like a day without any change
     [Fact]
-    public async Task GetLiveTradingAnalysisAsync_WithoutEarlierCandle_UsesOpenAsPreviousClose()
+    public async Task GetLiveTradingAnalysisAsync_WhenDayHasNoCandle_OnlyComparesWithPreviousClose()
     {
-        // Act & Assert - no candles at all
-        var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
-        Assert.Equal(
-            (2300m, 2300m, 2300m, 2300m), (result.OpenPrice, result.HighPrice, result.LowPrice, result.PrevClosePrice));
-        Assert.Equal((0m, 0m, 0m), (result.Change, result.ChangePercent, result.DifferencePrevClose));
+        // Arrange
+        SetupCandles(CreateCandle(Day.AddDays(-1), 2250m));
 
-        // Act & Assert - only the candle of the same day
+        // Act
+        var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
+
+        // Assert
+        Assert.Equal((2300m, 2250m, 50m), (result.Price, result.PrevClosePrice, result.DifferencePrevClose));
+        Assert.Equal(MarketStatusDto.Bullish, result.Status);
+        Assert.Equal((null, null, null), (result.OpenPrice, result.HighPrice, result.LowPrice));
+        Assert.Equal((null, null), (result.Change, result.ChangePercent));
+        Assert.Equal((null, null), (result.VolatilityRange, result.VolatilityPercent));
+    }
+
+    // RIGHT-[B]ICEP: without an earlier day, nothing can be compared with it. Before, the status was bullish
+    [Fact]
+    public async Task GetLiveTradingAnalysisAsync_WhenThereIsNoEarlierDay_HasNoPreviousClose()
+    {
+        // Arrange
         SetupCandles(CreateCandle(Day, open: 2200m, high: 2350m, low: 2190m, close: 2250m));
-        result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
-        Assert.Equal((2200m, 100m), (result.PrevClosePrice, result.DifferencePrevClose));
+
+        // Act
+        var result = await _useCase.GetLiveTradingAnalysisAsync("XAU");
+
+        // Assert
+        Assert.Equal((2200m, 2350m, 2190m), (result.OpenPrice, result.HighPrice, result.LowPrice));
+        Assert.Equal((100m, 4.55m), (result.Change, result.ChangePercent));
+        Assert.Equal((null, null, null), (result.PrevClosePrice, result.DifferencePrevClose, result.Status));
+    }
+
+    // RIGHT-[B]ICEP: with an empty database, the overview only contains the live prices
+    [Fact]
+    public async Task GetLiveMarketOverviewAsync_WhenThereAreNoCandles_OnlyContainsLivePrices()
+    {
+        // Act
+        var result = await _useCase.GetLiveMarketOverviewAsync();
+
+        // Assert
+        Assert.Equal(4, result.Items.Count);
+        Assert.All(result.Items, item =>
+        {
+            Assert.True(item is { PriceUsd: > 0, PriceEur: > 0 });
+            Assert.Equal(
+                (null, null, null, null, null),
+                (item.OpenPriceUsd, item.HighPriceUsd, item.LowPriceUsd, item.PrevCloseUsd, item.ChangePercentUsd));
+            Assert.Equal(
+                (null, null, null, null, null),
+                (item.OpenPriceEur, item.HighPriceEur, item.LowPriceEur, item.PrevCloseEur, item.ChangePercentEur));
+        });
     }
 
     // RIGHT-[B]ICEP: The live price can be newer than the last saved tick, so it extends the range of the day

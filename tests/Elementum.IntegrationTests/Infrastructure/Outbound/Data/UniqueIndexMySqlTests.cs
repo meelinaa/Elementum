@@ -1,6 +1,5 @@
 using System.Globalization;
 using Elementum.Domain.Entities;
-using Elementum.Domain.ValueObjects;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -45,10 +44,10 @@ public sealed class UniqueIndexMySqlTests : IAsyncLifetime
         await using var db = MySqlTestContext.Create(_connectionString);
         var date = new DateOnly(2026, 8, 21);
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, OhlcCandle.FromSinglePrice(2200m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, TestCandle.Flat(2200m)));
         await db.SaveChangesAsync();
 
-        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, OhlcCandle.FromSinglePrice(2201m)));
+        db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", date, TestCandle.Flat(2201m)));
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
 
         Assert.IsType<MySqlException>(ex.InnerException);

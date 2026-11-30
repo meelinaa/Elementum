@@ -4,7 +4,6 @@ using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Exceptions;
-using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Http;
@@ -111,7 +110,7 @@ public class ServerErrorIntegrationTests
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ElementumDbContext>();
         var candle = DailyPriceSummary.Create(
-            metalId: 1, "EUR", DateOnly.FromDateTime(DateTime.UtcNow), OhlcCandle.FromSinglePrice(2280m));
+            metalId: 1, "EUR", DateOnly.FromDateTime(DateTime.UtcNow), TestCandle.Flat(2280m));
         db.DailyPriceSummaries.Add(candle);
         db.Entry(candle).Property(c => c.HighPrice).CurrentValue = 1m; // Lower than the low
         await db.SaveChangesAsync();

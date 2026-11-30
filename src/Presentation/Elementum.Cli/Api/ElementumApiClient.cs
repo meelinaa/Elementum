@@ -20,6 +20,12 @@ public sealed class ElementumApiClient : IElementumApiClient
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// An answer with missing values, for example of another API or another version, is an error. Otherwise, the
+    /// missing values would look like real ones, for example like a price of 0.
+    /// </summary>
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerOptions.Web) { RespectNullableAnnotations = true };
+
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<string, CachedAnswer> _cache = new();
@@ -96,7 +102,7 @@ public sealed class ElementumApiClient : IElementumApiClient
                 throw ApiRequestException.ForStatus(response.StatusCode, _httpClient.BaseAddress);
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            return JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)
+            return JsonSerializer.Deserialize<T>(json, JsonOptions)
                 ?? throw ApiRequestException.InvalidAnswer(_httpClient.BaseAddress);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)

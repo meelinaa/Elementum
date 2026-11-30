@@ -1,6 +1,5 @@
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Prices;
-using Elementum.Contracts;
 using Elementum.Infrastructure.Outbound.Caching;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -21,9 +20,9 @@ public sealed class CachedLivePricesUseCaseTests : IDisposable
     public CachedLivePricesUseCaseTests()
     {
         _innerMock.Setup(x => x.GetLiveMarketOverviewAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new LiveMarketOverviewDto());
+            .ReturnsAsync(() => SampleDtos.LiveMarketOverview with { });
         _innerMock.Setup(x => x.GetLiveTradingAnalysisAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => new TradingPriceDto());
+            .ReturnsAsync(() => SampleDtos.TradingPrice with { });
 
         var services = new ServiceCollection();
         services.AddSingleton(_distributedCacheMock.Object);
@@ -76,7 +75,7 @@ public sealed class CachedLivePricesUseCaseTests : IDisposable
         // Arrange
         _innerMock.SetupSequence(x => x.GetLiveMarketOverviewAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(ExternalApiException.InvalidPayload())
-            .ReturnsAsync(new LiveMarketOverviewDto { Timestamp = 42 });
+            .ReturnsAsync(SampleDtos.LiveMarketOverview with { Timestamp = 42 });
 
         // Act & Assert
         await Assert.ThrowsAsync<ExternalApiException>(() => _useCase.GetLiveMarketOverviewAsync());

@@ -65,19 +65,11 @@ public class OhlcCandleTests
         Assert.Equal((open, close), (candle.Open, candle.Close));
     }
 
-    // [R]IGHT-BICEP: FromSinglePrice initializes all 4 OHLC fields to the single price
+    // RIGHT-[B]ICEP: a 5 is always rounded up (0.125 %)
     [Fact]
-    public void FromSinglePrice_InitializesAllFieldsToSinglePrice()
+    public void VolatilityPercent_RoundsFiveUp()
     {
-        // Arrange & Act
-        var candle = OhlcCandle.FromSinglePrice(2500m);
-
-        // Assert
-        Assert.Equal(2500m, candle.Open);
-        Assert.Equal(2500m, candle.High);
-        Assert.Equal(2500m, candle.Low);
-        Assert.Equal(2500m, candle.Close);
-        Assert.Equal(0m, candle.VolatilityRange);
+        Assert.Equal(0.13m, new OhlcCandle(open: 8000m, high: 8010m, low: 8000m, close: 8005m).VolatilityPercent);
     }
 
     // [R]IGHT-BICEP: The first price is the open, the last one the close
@@ -108,7 +100,7 @@ public class OhlcCandleTests
         decimal first, decimal second, decimal third, decimal fourth)
     {
         // Act
-        var candle = OhlcCandle.FromSinglePrice(first)
+        var candle = TestCandle.Flat(first)
             .WithNextPrice(second)
             .WithNextPrice(third)
             .WithNextPrice(fourth);

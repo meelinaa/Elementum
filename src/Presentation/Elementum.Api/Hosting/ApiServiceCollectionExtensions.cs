@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Elementum.Api.Exceptions;
 using Elementum.Api.OpenApi;
@@ -67,6 +68,8 @@ public static class ApiServiceCollectionExtensions
         {
             options.SuppressModelStateInvalidFilter = true;
         });
+        // Only used for the API reference. By default, it says that every number can also be a string.
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
         services.AddOpenApi(options =>
         {
             // .NET 11 uses OpenAPI 3.2 by default. Many tools cannot read it yet, and this API does not need it.
@@ -84,6 +87,7 @@ public static class ApiServiceCollectionExtensions
             });
             options.AddOperationTransformer<CamelCaseParameterTransformer>();
             options.AddOperationTransformer<ErrorResponsesOperationTransformer>();
+            options.AddSchemaTransformer<NullableEnumTransformer>();
         });
 
         // RFC 9457 ProblemDetails for validation errors and exception handler integration.

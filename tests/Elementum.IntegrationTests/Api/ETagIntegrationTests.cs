@@ -1,7 +1,6 @@
 using System.Net;
 using Elementum.Contracts;
 using Elementum.Domain.Entities;
-using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -86,7 +85,7 @@ public class ETagIntegrationTests
         {
             var db = scope.ServiceProvider.GetRequiredService<ElementumDbContext>();
             var yesterday = DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeSeconds(before!.Timestamp).UtcDateTime).AddDays(-1);
-            db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", yesterday, OhlcCandle.FromSinglePrice(1234m)));
+            db.DailyPriceSummaries.Add(DailyPriceSummary.Create(1, "EUR", yesterday, TestCandle.Flat(1234m)));
             await db.SaveChangesAsync();
             await scope.ServiceProvider.GetRequiredService<HybridCache>().RemoveAsync("live:overview");
         }

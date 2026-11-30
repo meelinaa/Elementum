@@ -1,7 +1,6 @@
 using Elementum.Api.Inbound.Controllers;
 using Elementum.Application.Inbound.UseCases.Prices;
 using Elementum.Application.Requests;
-using Elementum.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -36,7 +35,7 @@ public class ApiControllerTests
     public async Task GetLivePrices_ReturnsOkWithOverview()
     {
         // Arrange
-        var overview = new LiveMarketOverviewDto();
+        var overview = SampleDtos.LiveMarketOverview;
         _livePricesUseCaseMock.Setup(s => s.GetLiveMarketOverviewAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(overview);
 
@@ -54,7 +53,7 @@ public class ApiControllerTests
     {
         // Arrange
         var request = new SymbolRequest { Symbol = "XAU" };
-        var dto = new TradingPriceDto { Symbol = "XAU", Currency = "EUR", Price = 2300m };
+        var dto = SampleDtos.TradingPrice;
         _livePricesUseCaseMock.Setup(s => s.GetLiveTradingAnalysisAsync("XAU", "EUR", It.IsAny<CancellationToken>()))
             .ReturnsAsync(dto);
 
@@ -75,15 +74,7 @@ public class ApiControllerTests
     {
         // Arrange
         var request = new SymbolRequest { Symbol = "XPT" };
-        var history = new PriceHistoryPageDto
-        {
-            Items =
-            [
-                new PriceHistoryDto { Id = 1, MetalId = 3, Currency = "USD", EntryDate = DateOnly.FromDateTime(DateTime.UtcNow) }
-            ],
-            Take = HistoryQueryLimits.DefaultTake,
-            TotalCount = 1
-        };
+        var history = SampleDtos.TickPage;
         _priceHistoryUseCaseMock.Setup(s => s.GetBySymbolAsync(
                 "XPT", null, null, null, 0, null, It.IsAny<CancellationToken>()))
                        .ReturnsAsync(history);
@@ -105,15 +96,7 @@ public class ApiControllerTests
     {
         // Arrange
         var request = new SymbolRequest { Symbol = "XAU" };
-        var history = new PriceHistoryPageDto
-        {
-            Items =
-            [
-                new PriceHistoryDto { Id = 2, MetalId = 1, Currency = "EUR", EntryDate = DateOnly.FromDateTime(DateTime.UtcNow) }
-            ],
-            Take = HistoryQueryLimits.DefaultTake,
-            TotalCount = 1
-        };
+        var history = SampleDtos.TickPage;
         _priceHistoryUseCaseMock.Setup(s => s.GetBySymbolAsync(
                 "XAU", "EUR", null, null, 0, null, It.IsAny<CancellationToken>()))
                        .ReturnsAsync(history);

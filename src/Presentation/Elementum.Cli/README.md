@@ -41,10 +41,12 @@ If the URL is missing or is not an `http(s)` URL, or if a settings file is damag
 | Menu Item | Description |
 |-----------|-------------|
 | **Dashboard** | Current prices of all four metals in USD and EUR, and the change in percent in the selected currency. |
-| **Trading** | Open, high, low, previous close, change, daily range in percent, and a bullish/bearish status for one metal. |
+| **Trading** | Open, high, low, previous close, change, daily range in percent, and a status (bullish, unchanged, or bearish) for one metal. |
 | **History** | Sparkline, change in percent, and price bars for one metal (see below). |
 | **Info** | Short description of the project, and the API address and log folder of this CLI. |
 | **Exit** | Closes the application. |
+
+If a value is missing, the CLI shows `n/a`. Between midnight (UTC) and the first import, for example, nobody knows the first price of the day yet.
 
 **History:**
 

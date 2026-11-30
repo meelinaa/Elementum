@@ -7,17 +7,17 @@ namespace Elementum.Contracts;
 public sealed record DailyCandlesDto
 {
     /// <summary>Symbol of the metal, e.g. XAU.</summary>
-    public string Symbol { get; init; } = string.Empty;
+    public required string Symbol { get; init; }
 
     /// <summary>Currency of the prices: EUR or USD.</summary>
-    public string Currency { get; init; } = string.Empty;
+    public required string Currency { get; init; }
 
     /// <summary>First day of the date range (UTC).</summary>
-    public DateOnly From { get; init; }
+    public required DateOnly From { get; init; }
 
     /// <summary>Last day of the date range (UTC).</summary>
-    public DateOnly To { get; init; }
+    public required DateOnly To { get; init; }
 
     /// <summary>The candles, ordered by day. Days without data are missing.</summary>
-    public IReadOnlyList<DailyCandleDto> Items { get; init; } = [];
+    public required IReadOnlyList<DailyCandleDto> Items { get; init; }
 }

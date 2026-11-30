@@ -61,17 +61,17 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
     {
       "symbol": "XAU",
       "name": "Gold",
-      "priceUsd": 2500.50,
+      "priceUsd": 2639.45,
       "priceEur": 2280.30,
-      "openPriceUsd": 2485.00,
+      "openPriceUsd": 2627.53,
       "openPriceEur": 2270.00,
-      "changePercentUsd": 0.62,
+      "changePercentUsd": 0.45,
       "changePercentEur": 0.45,
-      "highPriceUsd": 2510.00,
+      "highPriceUsd": 2650.68,
       "highPriceEur": 2290.00,
-      "lowPriceUsd": 2475.00,
+      "lowPriceUsd": 2615.95,
       "lowPriceEur": 2260.00,
-      "prevCloseUsd": 2480.00,
+      "prevCloseUsd": 2621.74,
       "prevCloseEur": 2265.00
     }
   ],
@@ -80,7 +80,7 @@ Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, P
 }
 ```
 
-The values are calculated as described for the trading endpoint below. `changePercentUsd` and `changePercentEur` are the change since the open of the day. `timestamp` is the time of the prices in seconds (Unix time, UTC). `exchangeRateEurUsd` is the number of US dollars for one euro.
+The values are calculated as described for the trading endpoint below. Missing values are `null`. `changePercentUsd` and `changePercentEur` are the change since the open of the day. `timestamp` is the time of the prices in seconds (Unix time, UTC). `exchangeRateEurUsd` is the number of US dollars for one euro.
 
 ---
 
@@ -113,7 +113,7 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
   "differencePrevClose": 15.30,
   "volatilityRange": 30.00,
   "volatilityPercent": 1.33,
-  "status": "BULLISH ▲",
+  "status": "bullish",
   "exchangeRateEurUsd": 1.1575
 }
 ```
@@ -123,14 +123,21 @@ Calculates real-time trading metrics and technical indicators (OHLC, spread, vol
 | Field | Calculation |
 |-------|-------------|
 | `entryDate` | UTC day of the quote's own timestamp (`referenceTimestamp`), not of the server clock |
-| `openPrice` | First saved price of this day. Without one, the current price. |
+| `openPrice` | First saved price of this day |
 | `highPrice`, `lowPrice` | Highest and lowest saved price of this day, including the current price |
-| `prevClosePrice` | Last saved price of the latest earlier day with data, up to 7 days back. Without one, `openPrice`. |
+| `prevClosePrice` | Last saved price of the latest earlier day with data, up to 7 days back |
 | `change`, `changePercent` | Change since `openPrice`, absolute and in percent |
 | `differencePrevClose` | Change since `prevClosePrice` |
-| `status` | `BULLISH ▲` if `differencePrevClose` is 0 or more, otherwise `BEARISH ▼` |
+| `status` | `bullish` if `price` is higher than `prevClosePrice`, `bearish` if it is lower, otherwise `unchanged` |
 | `volatilityRange`, `volatilityPercent` | `highPrice` - `lowPrice`, absolute and in percent of `lowPrice` |
 | `exchangeRateEurUsd` | US dollars for one euro, from the same quote |
+
+Percentages have two decimals, and a 5 is always rounded up (`0.125` to `0.13`).
+
+**Missing values are `null`.** They would look wrong as a price that has not changed:
+
+- **No saved price of this day**, for example between midnight (UTC) and the first import: `openPrice`, `highPrice`, `lowPrice`, `change`, `changePercent`, `volatilityRange`, and `volatilityPercent`
+- **No saved price of the 7 days before:** `prevClosePrice`, `differencePrevClose`, and `status`
 
 ---
 
@@ -162,7 +169,7 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
       "symbol": "XAUUSD",
       "referenceTimestamp": 1787056200,
       "entryDate": "2026-08-18",
-      "price": 2500.50,
+      "price": 2639.45,
       "metal": {
         "id": 1,
         "symbol": "XAU",

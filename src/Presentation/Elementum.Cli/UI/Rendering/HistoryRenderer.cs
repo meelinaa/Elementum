@@ -97,11 +97,12 @@ public static class HistoryRenderer
 
     private static void RenderSparkline(string symbol, decimal[] prices, string currencySymbol)
     {
-        var change = (prices[^1] - prices[0]) / prices[0] * 100;
+        // A single price cannot be compared with another one.
+        decimal? change = prices.Length > 1 ? (prices[^1] - prices[0]) / prices[0] * 100 : null;
 
         Console.WriteLine();
         Console.Write($"    {symbol,-6} │ {CliValueFormatter.FormatCurrency(prices[^1], currencySymbol)} │ ");
-        CliValueFormatter.WriteColoredValue(CliValueFormatter.FormatPercentWithSign(change), change >= 0);
+        CliValueFormatter.WriteColoredValue(CliValueFormatter.FormatPercentWithSign(change), change);
         Console.WriteLine($" │ {BuildSparkline(prices)}");
     }
 
