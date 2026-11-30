@@ -86,7 +86,7 @@ internal sealed class ErrorResponsesOperationTransformer : IOpenApiOperationTran
         operation.Responses[statusCode] = new OpenApiResponse
         {
             Description = description,
-            Content = new Dictionary<string, OpenApiMediaType>
+            Content = new Dictionary<string, IOpenApiMediaType>
             {
                 [ProblemJson] = new OpenApiMediaType
                 {

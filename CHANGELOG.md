@@ -24,6 +24,10 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - Invalid query values result in `400`, for example `skip=abc` or dates before 2000.
 - A value that breaks a rule of the domain results in `422`.
 
+**Platform**
+
+- Elementum needs .NET 11 (before: .NET 10). On computers with an x64 processor, .NET 11 needs one that supports x86-64-v2, for example any processor that Windows 11 supports. The Docker images already contain .NET 11. They are now based on Ubuntu 26.04 (before: 24.04).
+
 **Database**
 
 - On their next start, the API and the Worker update the database. This removes the columns `ch`, `chp`, `high_price`, `low_price`, `open_price`, and `prev_close_price` from `price_history`, and `created_at` from `metals`. The import never filled the columns of `price_history`. Prices and candles are kept.

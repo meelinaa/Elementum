@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.Contracts;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;

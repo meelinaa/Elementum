@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.Api.Middleware;
 using Elementum.Application.Ports.Outbound;
 using Elementum.IntegrationTests.Fixtures;

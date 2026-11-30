@@ -1,12 +1,13 @@
 <Project>
   <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
     <!-- NuGet audit stays in the dedicated CI vuln scan, not as compile errors. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
 
     <!-- Microsoft's recommended analyzers. With a fixed version, all SDKs check the same rules. -->
-    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <AnalysisLevel>11.0-recommended</AnalysisLevel>
     <!-- Also checks the code style rules in .editorconfig. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!--

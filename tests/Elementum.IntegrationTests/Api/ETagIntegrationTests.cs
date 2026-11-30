@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.Contracts;
 using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;

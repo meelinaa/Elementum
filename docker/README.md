@@ -114,7 +114,7 @@ Any other system that supports OTLP works the same way.
 | **API** | Compose `healthcheck` | `GET /health/live` (process-up; `/health/ready` still checks MySQL) |
 | **Worker** | Compose `healthcheck` | `GET /health/live` (process-up; `GET /health` still runs DB + upstream checks) |
 
-MySQL, Prometheus, and Grafana have a fixed version. The integration tests use the same MySQL image. The other images use floating tags (`redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:10.0`). Pin by digest when a release must be bit-reproducible.
+MySQL, Prometheus, and Grafana have a fixed version. The integration tests use the same MySQL image. The other images use floating tags (`redis:7-alpine`, `caddy:2-alpine`, `dotnet/sdk:11.0`). Pin by digest when a release must be bit-reproducible.
 
 ---
 

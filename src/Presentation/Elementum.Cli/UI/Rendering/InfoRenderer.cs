@@ -17,7 +17,7 @@ public static class InfoRenderer
         CliOutputHelper.RenderSectionTitle("About Elementum");
         CliOutputHelper.RenderBoxText("Elementum is a production-ready precious metals tracking &");
         CliOutputHelper.RenderBoxText("technical analysis platform designed with Clean Architecture");
-        CliOutputHelper.RenderBoxText("and Hexagonal Ports/Adapters patterns in .NET 10.");
+        CliOutputHelper.RenderBoxText("and Hexagonal Ports/Adapters patterns in .NET 11.");
         CliOutputHelper.RenderBoxText("");
         CliOutputHelper.RenderBoxText("Supported assets: Gold (XAU), Silver (XAG), Platinum (XPT),");
         CliOutputHelper.RenderBoxText("and Palladium (XPD) with live spot quotes and indicators.");

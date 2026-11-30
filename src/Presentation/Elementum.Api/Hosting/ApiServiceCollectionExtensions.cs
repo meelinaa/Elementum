@@ -69,6 +69,8 @@ public static class ApiServiceCollectionExtensions
         });
         services.AddOpenApi(options =>
         {
+            // .NET 11 uses OpenAPI 3.2 by default. Many tools cannot read it yet, and this API does not need it.
+            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Info = new OpenApiInfo

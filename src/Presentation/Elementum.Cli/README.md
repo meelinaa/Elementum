@@ -6,7 +6,7 @@ Interactive Terminal User Interface (TUI) for **Elementum**. Shows live prices, 
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download)
 - A running **Elementum.Api** on port 5093, started with `dotnet run`, `start-all`, or Docker Compose (see the [root README](../../../README.md#getting-started))
 
 ---
