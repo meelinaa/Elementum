@@ -4,7 +4,7 @@ Bug reports, ideas, and pull requests are welcome. Please open an [issue](https:
 
 ## Setup
 
-You need the .NET 10 SDK (or newer) and Docker. The [README](README.md#getting-started) describes how to start everything. Get the tools of this repository (Stryker, ReportGenerator, EF Core) with:
+You need the .NET 11 SDK (or newer) and Docker. The [README](README.md#getting-started) describes how to start everything. Get the tools of this repository (Stryker, ReportGenerator, EF Core) with:
 
 ```bash
 dotnet tool restore

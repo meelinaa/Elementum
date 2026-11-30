@@ -2,7 +2,6 @@ extern alias WorkerApplication;
 
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.Contracts;
 using Elementum.Infrastructure.Outbound.Data.Entities;
 using Elementum.IntegrationTests.Fixtures;

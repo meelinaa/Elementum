@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.Application.Requests;
 using Elementum.Contracts;
 using Elementum.IntegrationTests.Fixtures;

@@ -1,8 +1,8 @@
 # Build stage
-# Floating tags (sdk:10.0 / aspnet:10.0). Pin by digest when a release must be bit-reproducible.
+# Floating tags (sdk:11.0 / aspnet:11.0). Pin by digest when a release must be bit-reproducible.
 # Context: repository root (Central Package Management files live there).
 # The result works on every platform, so this stage always runs on the platform of the build computer.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY .editorconfig Directory.Build.props Directory.Packages.props nuget.config ./
@@ -17,7 +17,7 @@ COPY src/ .
 WORKDIR /src/Presentation/Elementum.Api
 RUN dotnet publish -c Release -o /app/publish --no-restore -p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \

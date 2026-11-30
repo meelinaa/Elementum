@@ -48,13 +48,15 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         });
     }
 
-    // [R]IGHT-BICEP: the document has a real title instead of the project name
+    // [R]IGHT-BICEP: the document has a real title instead of the project name. Its format stays OpenAPI 3.1, because
+    // many tools cannot read a newer one yet
     [Fact]
-    public async Task OpenApiDocument_HasTitleVersionAndDescription()
+    public async Task OpenApiDocument_HasFormatTitleVersionAndDescription()
     {
         using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
         var info = document.RootElement.GetProperty("info");
 
+        Assert.StartsWith("3.1.", document.RootElement.GetProperty("openapi").GetString());
         Assert.Equal("Elementum Precious Metals API", info.GetProperty("title").GetString());
         Assert.Equal("v1", info.GetProperty("version").GetString());
         Assert.StartsWith("Live prices, trading indicators and price history", info.GetProperty("description").GetString());
