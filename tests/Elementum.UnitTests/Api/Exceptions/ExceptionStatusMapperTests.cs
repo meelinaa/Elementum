@@ -7,229 +7,112 @@ namespace Elementum.UnitTests.Api.Exceptions;
 
 public class ExceptionStatusMapperTests
 {
-    // [R]IGHT-BICEP: every broken domain rule is a 422 client error, no matter which one
+    // [R]IGHT-BICEP: an unknown metal is the only error of the caller that the validation does not find
     [Fact]
-    public void Map_WhenDomainRuleIsBroken_Returns422WithUnprocessableEntityTypeUri()
+    public void Map_WhenMetalIsUnknown_Returns404WithNotFoundTypeUri()
+    {
+        // Act
+        var mapping = ExceptionStatusMapper.Map(UnknownMetalException.ForSymbol("ABC"));
+
+        // Assert
+        Assert.Equal(StatusCodes.Status404NotFound, mapping.StatusCode);
+        Assert.Equal("Resource not found", mapping.Title);
+        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", mapping.TypeUri);
+    }
+
+    // RIGHT-BIC[E]P: everything else that is not caused by the upstream is an error of the server, whatever its type
+    [Fact]
+    public void Map_WhenServerFails_Returns500WithInternalErrorTypeUri()
     {
         // Arrange
         Exception[] exceptions =
         [
+            new Exception("unexpected failure"),
+            // These sound like a wrong request, but the request has already been checked
+            new ArgumentException("malformed value"),
+            new ArgumentOutOfRangeException("take"),
+            new KeyNotFoundException(),
+            // Broken domain rules, e.g. because of damaged data in the database
             DomainValidationException.NullOrWhitespace("symbol"),
             InvalidMetalIdException.MustBePositive(0),
             InvalidPriceException.MustBePositive("price", 0m),
             PriceRangeInvalidException.For(lowPrice: 2m, highPrice: 1m, openPrice: 1m, closePrice: 1m),
-            UnsupportedCurrencyException.ForCode("GBP")
+            UnsupportedCurrencyException.ForCode("GBP"),
+            // Errors of the application that have nothing to do with the upstream
+            ConfigurationException.MissingConnectionString("DefaultConnection"),
+            new TestApplicationException(),
+            // If the client had closed the connection, ASP.NET Core would not pass these on
+            new OperationCanceledException(),
+            new TaskCanceledException()
         ];
 
         // Act & Assert
         Assert.All(exceptions, exception =>
         {
             var mapping = ExceptionStatusMapper.Map(exception);
-            Assert.Equal(StatusCodes.Status422UnprocessableEntity, mapping.StatusCode);
-            Assert.Equal("Domain validation error", mapping.Title);
-            Assert.Equal("https://tools.ietf.org/html/rfc4918#section-11.2", mapping.TypeUri);
+            Assert.Equal(StatusCodes.Status500InternalServerError, mapping.StatusCode);
+            Assert.Equal("An error occurred", mapping.Title);
+            Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.1", mapping.TypeUri);
         });
     }
 
-    // [R]IGHT-BICEP: ArgumentOutOfRangeException arm maps invalid numeric input to 400 bad request
+    // [R]IGHT-BICEP: useless answers and failed requests are errors of the upstream
     [Fact]
-    public void Map_WhenArgumentOutOfRange_Returns400WithBadRequestTypeUri()
+    public void Map_WhenUpstreamFails_Returns502WithBadGatewayTypeUri()
     {
         // Arrange
-        var exception = new ArgumentOutOfRangeException("take");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status400BadRequest, mapping.StatusCode);
-        Assert.Equal("Invalid request", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.1", mapping.TypeUri);
-    }
-
-    // [R]IGHT-BICEP: an unknown metal is a missing resource (404), although it is also a domain exception
-    [Fact]
-    public void Map_WhenResourceNotFound_Returns404WithNotFoundTypeUri()
-    {
-        // Arrange
-        Exception[] exceptions = [UnknownMetalException.ForSymbol("ABC"), new KeyNotFoundException()];
+        Exception[] exceptions =
+        [
+            ExternalApiException.InvalidPayload(),
+            UpstreamValidationException.FromErrors(["Gold (USD) price is outside plausible market boundaries."]),
+            new HttpRequestException("connection refused")
+        ];
 
         // Act & Assert
         Assert.All(exceptions, exception =>
         {
             var mapping = ExceptionStatusMapper.Map(exception);
-            Assert.Equal(StatusCodes.Status404NotFound, mapping.StatusCode);
-            Assert.Equal("Resource not found", mapping.Title);
-            Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", mapping.TypeUri);
+            Assert.Equal(StatusCodes.Status502BadGateway, mapping.StatusCode);
+            Assert.Equal("Upstream service error", mapping.Title);
+            Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", mapping.TypeUri);
         });
     }
 
-    // RIGHT-BIC[E]P: the timeouts that the HTTP pipeline really throws (Polly, HttpClient) are 504, not 500 or 499
+    // [R]IGHT-BICEP: while the circuit breaker is open, the upstream is not called at all
     [Fact]
-    public void Map_WhenPollyOrHttpClientTimesOut_Returns504()
+    public void Map_WhenCircuitIsOpen_Returns503WithServiceUnavailableTypeUri()
+    {
+        // Act
+        var mapping = ExceptionStatusMapper.Map(new Polly.CircuitBreaker.BrokenCircuitException());
+
+        // Assert
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, mapping.StatusCode);
+        Assert.Equal("Service unavailable", mapping.Title);
+        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.4", mapping.TypeUri);
+    }
+
+    // RIGHT-BIC[E]P: all timeouts that the HTTP pipeline really throws (Polly, HttpClient) are 504, not 500
+    [Fact]
+    public void Map_WhenUpstreamTimesOut_Returns504WithGatewayTimeoutTypeUri()
     {
         // Arrange
-        Exception[] timeouts =
+        Exception[] exceptions =
         [
+            new TimeoutException(),
             new Polly.Timeout.TimeoutRejectedException(),
             new TaskCanceledException("HttpClient.Timeout elapsed", new TimeoutException())
         ];
 
         // Act & Assert
-        Assert.All(timeouts, exception =>
+        Assert.All(exceptions, exception =>
         {
             var mapping = ExceptionStatusMapper.Map(exception);
             Assert.Equal(StatusCodes.Status504GatewayTimeout, mapping.StatusCode);
             Assert.Equal("Gateway timeout", mapping.Title);
+            Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.5", mapping.TypeUri);
         });
     }
 
-    // [R]IGHT-BICEP: empty upstream live quote maps to 502 bad gateway for the primary live-price failure path
-    [Fact]
-    public void Map_WhenExternalApiReturnsEmpty_Returns502WithBadGatewayTypeUri()
-    {
-        // Arrange
-        var exception = ExternalApiException.InvalidPayload();
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status502BadGateway, mapping.StatusCode);
-        Assert.Equal("Upstream service error", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", mapping.TypeUri);
-    }
-
-    // [R]IGHT-BICEP: HTTP transport failures map to 502 so clients can distinguish upstream from internal errors
-    [Fact]
-    public void Map_WhenHttpRequestFails_Returns502WithBadGatewayTypeUri()
-    {
-        // Arrange
-        var exception = new HttpRequestException("connection refused");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status502BadGateway, mapping.StatusCode);
-        Assert.Equal("Upstream service error", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", mapping.TypeUri);
-    }
-
-    // [R]IGHT-BICEP: timeout exceptions map to 504 gateway timeout with RFC 7231 section 6.6.5 type URI
-    [Fact]
-    public void Map_WhenTimeoutOccurs_Returns504WithGatewayTimeoutTypeUri()
-    {
-        // Arrange
-        var exception = new TimeoutException();
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status504GatewayTimeout, mapping.StatusCode);
-        Assert.Equal("Gateway timeout", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.5", mapping.TypeUri);
-    }
-
-    // RIGHT-[B]ICEP: client cancellation uses non-RFC status 499 and intentionally omits a type URI
-    [Fact]
-    public void Map_WhenClientCancelled_Returns499WithoutTypeUri()
-    {
-        // Arrange
-        var exception = new OperationCanceledException();
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(499, mapping.StatusCode);
-        Assert.Equal("Request cancelled", mapping.Title);
-        Assert.Null(mapping.TypeUri);
-    }
-
-    // RIGHT-BIC[E]P: unmapped exceptions must fall through to 500 default, not client-error statuses
-    [Fact]
-    public void Map_WhenExceptionIsUnknown_Returns500WithInternalErrorMetadata()
-    {
-        // Arrange
-        var exception = new Exception("unexpected failure");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status500InternalServerError, mapping.StatusCode);
-        Assert.Equal("An error occurred", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.1", mapping.TypeUri);
-    }
-
-    // RIGHT-BIC[E]P: ConfigurationException must map to 500 before the generic ApplicationException 502 arm
-    [Fact]
-    public void Map_WhenConfigurationMissing_Returns500Not502()
-    {
-        // Arrange
-        var exception = ConfigurationException.MissingConnectionString("DefaultConnection");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status500InternalServerError, mapping.StatusCode);
-        Assert.Equal("An error occurred", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.1", mapping.TypeUri);
-    }
-
-    // RIGHT-BIC[E]P: generic ApplicationException subclasses (non-configuration) map to 502 upstream error
-    [Fact]
-    public void Map_WhenGenericApplicationException_Returns502WithBadGatewayTypeUri()
-    {
-        // Arrange
-        var exception = new TestUpstreamApplicationException();
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(StatusCodes.Status502BadGateway, mapping.StatusCode);
-        Assert.Equal("Upstream service error", mapping.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", mapping.TypeUri);
-    }
-
-    // RIGHT-BIC[E]P: TaskCanceledException must match its dedicated switch arm before OperationCanceledException
-    [Fact]
-    public void Map_WhenTaskCancelled_Returns499ViaTaskCanceledArm()
-    {
-        // Arrange
-        var exception = new TaskCanceledException();
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(499, mapping.StatusCode);
-        Assert.Equal("Request cancelled", mapping.Title);
-        Assert.Null(mapping.TypeUri);
-    }
-
-    // RIGHT-BI[C]EP: 400 bad-request type URI matches ValidationFilter RFC 7231 section 6.5.1 reference
-    [Fact]
-    public void Map_WhenArgumentException_TypeUriMatchesValidationFilterBadRequestReference()
-    {
-        // Arrange
-        const string validationFilterBadRequestType = "https://tools.ietf.org/html/rfc7231#section-6.5.1";
-        var exception = new ArgumentException("malformed input");
-
-        // Act
-        var mapping = ExceptionStatusMapper.Map(exception);
-
-        // Assert
-        Assert.Equal(validationFilterBadRequestType, mapping.TypeUri);
-        Assert.Equal(StatusCodes.Status400BadRequest, mapping.StatusCode);
-    }
-
-    private sealed class TestUpstreamApplicationException : Elementum.Application.Exceptions.ApplicationException
-    {
-        public TestUpstreamApplicationException() : base("generic upstream failure") { }
-    }
+    private sealed class TestApplicationException()
+        : Elementum.Application.Exceptions.ApplicationException("generic failure");
 }

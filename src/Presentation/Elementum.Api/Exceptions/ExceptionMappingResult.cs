@@ -8,7 +8,7 @@ namespace Elementum.Api.Exceptions;
 public sealed record ExceptionMappingResult(
     int StatusCode,
     string Title,
-    string? TypeUri)
+    string TypeUri)
 {
     /// <summary>
     /// Builds a ProblemDetails document with the mapped status, title, and type URI.

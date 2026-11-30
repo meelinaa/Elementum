@@ -35,25 +35,32 @@ public class GlobalExceptionHandlerTests
         Assert.Equal("GET /api/v1/prices/live", _capturedContext.ProblemDetails.Instance);
     }
 
-    // RIGHT-[B]ICEP: production responses must omit exception detail for security
+    // RIGHT-[B]ICEP: messages of server errors could contain internal details, so production does not send them
     [Fact]
-    public async Task TryHandleAsync_WhenProduction_OmitsExceptionDetail()
+    public async Task TryHandleAsync_WhenServerErrorInProduction_OmitsItsMessage()
     {
-        // Arrange
-        var handler = CreateHandler(environmentName: Environments.Production);
-        var context = CreateHttpContext("POST", "/api/v1/history/XAU");
-        var exception = new Exception("internal database connection string");
+        Exception[] exceptions =
+        [
+            new Exception("internal database connection string"),
+            PriceRangeInvalidException.For(lowPrice: 2m, highPrice: 1m, openPrice: 1m, closePrice: 1m)
+        ];
 
-        // Act
-        await handler.TryHandleAsync(context, exception, CancellationToken.None);
+        foreach (var exception in exceptions)
+        {
+            // Arrange
+            var handler = CreateHandler(environmentName: Environments.Production);
 
-        // Assert
-        Assert.Null(_capturedContext!.ProblemDetails.Detail);
+            // Act
+            await handler.TryHandleAsync(CreateHttpContext("GET", "/api/v1/history/XAU"), exception, CancellationToken.None);
+
+            // Assert
+            Assert.Null(_capturedContext!.ProblemDetails.Detail);
+        }
     }
 
-    // RIGHT-[B]ICEP: messages of domain errors are written for the caller, so production sends them too
+    // RIGHT-[B]ICEP: the message about an unknown metal is written for the caller, so production sends it too
     [Fact]
-    public async Task TryHandleAsync_WhenDomainErrorInProduction_IncludesItsMessage()
+    public async Task TryHandleAsync_WhenMetalIsUnknownInProduction_IncludesTheMessage()
     {
         // Arrange
         var handler = CreateHandler(environmentName: Environments.Production);
@@ -69,22 +76,21 @@ public class GlobalExceptionHandlerTests
             _capturedContext!.ProblemDetails.Detail);
     }
 
-    // [R]IGHT-BICEP: only server errors are logged as errors, so client mistakes do not trigger alerts
+    // [R]IGHT-BICEP: every server error is an error in the log, together with the exception
     [Fact]
-    public async Task TryHandleAsync_LogLevelDependsOnStatus()
+    public async Task TryHandleAsync_WhenServerError_LogsAnErrorWithTheException()
     {
-        (Exception Exception, int Status, LogLevel Level)[] cases =
+        (Exception Exception, int Status)[] cases =
         [
-            (new InvalidOperationException(), 500, LogLevel.Error),
-            (ExternalApiException.InvalidPayload(), 502, LogLevel.Error),
-            (new TimeoutException(), 504, LogLevel.Error),
-            (new ArgumentException(), 400, LogLevel.Information),
-            (new KeyNotFoundException(), 404, LogLevel.Information),
-            (UnsupportedCurrencyException.ForCode("GBP"), 422, LogLevel.Information),
-            (new OperationCanceledException(), 499, LogLevel.Debug)
+            (new InvalidOperationException(), 500),
+            (new ArgumentException(), 500),
+            (UnsupportedCurrencyException.ForCode("GBP"), 500),
+            (ExternalApiException.InvalidPayload(), 502),
+            (new Polly.CircuitBreaker.BrokenCircuitException(), 503),
+            (new TimeoutException(), 504)
         ];
 
-        foreach (var (exception, status, level) in cases)
+        foreach (var (exception, status) in cases)
         {
             // Arrange
             var handler = CreateHandler(environmentName: Environments.Production);
@@ -94,7 +100,7 @@ public class GlobalExceptionHandlerTests
 
             // Assert
             var entry = _logger.LatestRecord;
-            Assert.Equal((level, exception), (entry.Level, entry.Exception));
+            Assert.Equal((LogLevel.Error, exception), (entry.Level, entry.Exception));
             Assert.Equal($"HTTP request GET /api/v1/prices/live failed with status {status}.", entry.Message);
         }
     }
