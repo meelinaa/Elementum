@@ -300,6 +300,7 @@ The CI also runs the following checks and fails if one of them fails. They work 
 | **Mutation tests:** Stryker changes the domain and the application layer in many small ways. At least 98 % of these changes must make a test fail. | `bash scripts/mutation-tests.sh` |
 | **Smoke test:** builds and starts the full stack in an isolated Compose project, checks it over HTTP, and removes everything afterwards (Docker Compose 2.24.4 or newer) | `bash scripts/smoke-test.sh` |
 | **Monitoring:** checks the configuration and tests the alert rules | `bash scripts/check-monitoring.sh` |
+| **Vulnerable packages:** no NuGet package may have a known vulnerability with the severity High or Critical | `bash scripts/check-vulnerabilities.sh` |
 
 Every build also checks Microsoft's recommended analyzers and the code style rules in `.editorconfig`. In Release, a violation is an error.
 
