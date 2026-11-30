@@ -32,14 +32,16 @@ public class HistoryQueryLimitsTests
         Assert.Equal(expected, HistoryQueryLimits.ClampSkip(skip));
     }
 
-    // RIGHT-[B]ICEP: a missing date is derived from the other one
+    // RIGHT-[B]ICEP: without a start, there are exactly 30 days, but never any before the first possible date
     [Theory]
-    [InlineData(null, null, "2026-07-18", "2026-08-17")]
+    [InlineData(null, null, "2026-07-19", "2026-08-17")]
     [InlineData("2026-08-01", null, "2026-08-01", "2026-08-17")]
-    [InlineData(null, "2026-08-10", "2026-07-11", "2026-08-10")]
-    [InlineData(null, "2000-01-01", "1999-12-02", "2000-01-01")]
+    [InlineData(null, "2026-08-10", "2026-07-12", "2026-08-10")]
+    [InlineData(null, "2000-01-31", "2000-01-02", "2000-01-31")]
+    [InlineData(null, "2000-01-29", "2000-01-01", "2000-01-29")]
+    [InlineData(null, "2000-01-01", "2000-01-01", "2000-01-01")]
     [InlineData(" 2026-08-01 ", "2026-08-10", "2026-08-01", "2026-08-10")]
-    [InlineData("invalid", "", "2026-07-18", "2026-08-17")]
+    [InlineData("invalid", "", "2026-07-19", "2026-08-17")]
     public void ResolveRange_FillsMissingDates(string? from, string? to, string expectedFrom, string expectedTo)
     {
         // Act

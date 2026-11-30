@@ -41,7 +41,7 @@ Liveness and readiness probes for Docker, Kubernetes, and orchestrators (outside
 | `GET /api/v1/history/{symbol}` | Optional Query (`?currency=`) | Returns historical records for **both EUR and USD** | `EUR`, `USD` (others: 400 Bad Request) |
 | `GET /api/v1/history/{symbol}/daily` | Optional Query (`?currency=`) | Defaults to **`EUR`** | `EUR`, `USD` (others: 400 Bad Request) |
 
-Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (platinum) and `XPD` (palladium), in upper or lower case. Any other symbol returns `404`.
+Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (platinum) and `XPD` (palladium), in upper or lower case. Any other symbol returns `404`. If it cannot be a symbol at all, for example because it is too long, the response is `400`.
 
 ---
 
@@ -150,7 +150,7 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
 - **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`)
 - **Query Parameters:**
   - `currency` (optional: `USD` or `EUR`; omitted = all currencies; other values return `400`)
-  - `from` / `to` (optional, ISO `yyyy-MM-dd`). Omitted = last 30 UTC days. Dates before 2000-01-01 and in the future are not allowed; `from` cannot be after `to`.
+  - `from` / `to` (optional, ISO `yyyy-MM-dd`). Without `to`, the range ends today, and without `from`, it contains 30 UTC days. Dates before 2000-01-01 and in the future are not allowed, and `from` cannot be after `to`.
   - `skip` (optional, default `0`, must be ≥ 0)
   - `take` (optional, default `500`). Values above **2000** are **clamped** to 2000 (HTTP 200, not 400).
 - **Timeout Policy:** `DataCruncher` (60s)
@@ -181,9 +181,9 @@ Returns a **bounded** historical tick page for a metal. Unbounded dumps are reje
   "take": 1,
   "totalCount": 3,
   "hasMore": true,
-  "from": "2026-07-22",
-  "to": "2026-08-21",
-  "nextPageUrl": "/api/v1/history/XAU?from=2026-07-22&to=2026-08-21&skip=1&take=1&currency=USD",
+  "from": "2026-07-20",
+  "to": "2026-08-18",
+  "nextPageUrl": "/api/v1/history/XAU?from=2026-07-20&to=2026-08-18&skip=1&take=1&currency=USD",
   "prevPageUrl": null
 }
 ```
@@ -271,6 +271,19 @@ The request contains an invalid value, e.g. an unsupported currency, an impossib
   "status": 404,
   "detail": "There is no metal with the symbol 'ABC'. Supported symbols: XAU, XAG, XPT, XPD.",
   "instance": "GET /api/v1/history/ABC",
+  "traceId": "00-62192b2cd0e8c6c80cc919a471b9e876-477e12c27fc20233-00"
+}
+```
+
+### HTTP 500 Internal Server Error
+An unexpected error in the API, for example because the database is down. The response does not contain internal details. They are in the log, together with the [correlation ID](#correlation-id).
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc7231#section-6.6.1",
+  "title": "An error occurred",
+  "status": 500,
+  "instance": "GET /api/v1/history/XAU",
   "traceId": "00-62192b2cd0e8c6c80cc919a471b9e876-477e12c27fc20233-00"
 }
 ```

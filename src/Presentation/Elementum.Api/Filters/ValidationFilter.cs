@@ -14,18 +14,12 @@ public class ValidationFilter(IServiceProvider serviceProvider) : IAsyncActionFi
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        // Without this check, the default value would be used silently instead of the invalid one.
-        if (!context.ModelState.IsValid)
-        {
-            context.Result = CreateBadRequest(context, context.ModelState
-                .Where(entry => entry.Value?.Errors.Count > 0)
-                .ToDictionary(
-                    entry => entry.Key,
-                    entry => entry.Value!.Errors
-                        .Select(e => string.IsNullOrEmpty(e.ErrorMessage) ? "The value is invalid." : e.ErrorMessage)
-                        .ToArray()));
-            return;
-        }
+        // Values that could not be converted. Without this check, the default value would be used silently instead.
+        var errors =
+            (from entry in context.ModelState
+             from error in entry.Value?.Errors ?? []
+             select (Field: entry.Key, Message: string.IsNullOrEmpty(error.ErrorMessage) ? "The value is invalid." : error.ErrorMessage))
+            .ToList();
 
         foreach (var (_, argument) in context.ActionArguments)
         {
@@ -39,14 +33,18 @@ public class ValidationFilter(IServiceProvider serviceProvider) : IAsyncActionFi
             var result = await validator.ValidateAsync(
                 new ValidationContext<object>(argument), context.HttpContext.RequestAborted);
 
-            if (!result.IsValid)
-            {
-                context.Result = CreateBadRequest(context, result.ToDictionary());
-                return;
-            }
+            errors.AddRange(result.Errors.Select(error => (error.PropertyName, error.ErrorMessage)));
         }
 
-        await next();
+        if (errors.Count == 0)
+        {
+            await next();
+            return;
+        }
+
+        context.Result = CreateBadRequest(
+            context,
+            errors.GroupBy(error => error.Field, error => error.Message).ToDictionary(group => group.Key, group => group.ToArray()));
     }
 
     private static BadRequestObjectResult CreateBadRequest(

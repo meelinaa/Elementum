@@ -31,6 +31,7 @@ public class DateRangeRequestValidator : AbstractValidator<DateRangeRequest>
 
         RuleFor(x => x)
             .Must(HaveValidChronologicalRange)
+            .OverridePropertyName(nameof(DateRangeRequest.From))
             .WithMessage("From cannot be after To.")
             .When(x => BeValidIsoDate(x.From) && BeValidIsoDate(x.To));
 

@@ -147,7 +147,7 @@ flowchart TB
 ```
 
 - **Fail-Fast Configuration:** Missing connection strings, invalid URLs, and out-of-range intervals stop the host at startup. The error message names the setting and appears on the console even if no logging is configured.
-- **Contract Decoupling (DTOs):** Domain and EF entities are never exposed across HTTP boundaries. All responses are projected via `PriceHistoryMapper`.
+- **Contract Decoupling (DTOs):** Domain and EF entities are never exposed across HTTP boundaries. The application layer creates all DTOs.
 - **IP-Based Rate Limiting:** Built-in partition-based rate limiter returns `429 Too Many Requests` with ProblemDetails when limits are exceeded. `X-Forwarded-For` is only accepted from configured proxy networks, so clients cannot bypass the limit with a forged header. Health probes are not limited.
 - **Upstream Protection:** Live quotes are validated before they are served or cached. Empty or implausible data leads to `502` and a timeout to `504`, instead of a response with 0 USD. Short upstream failures, including empty `200` responses, are retried.
 - **Reproducible Daily Candles:** Every save recalculates the affected daily candles from all ticks of the day, in the same transaction. The result does not depend on the order, the time, or the number of runs. Each quote belongs to the UTC day of its own timestamp, so a quote that arrives after midnight still becomes the close of the previous day.
@@ -164,7 +164,7 @@ flowchart TB
 
 ```
 Elementum/
-├── .config/dotnet-tools.json           # Fixed versions of the test tools (Stryker, ReportGenerator)
+├── .config/dotnet-tools.json           # Fixed versions of the tools (Stryker, ReportGenerator, dotnet-ef)
 ├── .github/                            # CI (build, tests, mutation tests, smoke test, security, Docker), releases, Dependabot
 ├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
 │   ├── docker-compose.yml

@@ -59,7 +59,8 @@ public class DateRangeRequestValidatorTests
         var result = _validator.Validate(new DateRangeRequest(from, to));
 
         // Assert
-        Assert.Equal("From cannot be after To.", Assert.Single(result.Errors).ErrorMessage);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(("From", "From cannot be after To."), (error.PropertyName, error.ErrorMessage));
     }
 
     // RIGHT-BIC[E]P: Each date is checked on its own, so an error in one does not hide an error in the other

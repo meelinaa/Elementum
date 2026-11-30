@@ -1,6 +1,9 @@
-using System.Net;
+using System.Globalization;
 using System.Text.Json;
+using Elementum.Api.Exceptions;
+using Elementum.Application.Exceptions;
 using Elementum.IntegrationTests.Fixtures;
+using Polly.CircuitBreaker;
 
 namespace Elementum.IntegrationTests.Api;
 
@@ -13,40 +16,75 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         _client = factory.CreateClient();
     }
 
-    // [R]IGHT-BICEP: generated OpenAPI document describes 400/404/429 ProblemDetails the same way API-Endpoints.md does
-    [Fact]
-    public async Task OpenApiDocument_IncludesProblemDetailsErrorResponses()
+    // [R]IGHT-BICEP: every endpoint lists exactly the responses that it can return. Before, 304, 500, 502, 503 and 504
+    // were missing
+    [Theory]
+    [InlineData("/api/v1/prices/live", "200, 304, 429, 500, 502, 503, 504")]
+    [InlineData("/api/v1/prices/trading/{symbol}", "200, 304, 400, 404, 429, 500, 502, 503, 504")]
+    [InlineData("/api/v1/prices/live/trading/{symbol}", "200, 304, 400, 404, 429, 500, 502, 503, 504")]
+    [InlineData("/api/v1/history/{symbol}", "200, 400, 404, 429, 500, 504")]
+    [InlineData("/api/v1/history/{symbol}/daily", "200, 304, 400, 404, 429, 500, 504")]
+    public async Task OpenApiDocument_ListsAllResponses(string path, string expectedStatuses)
     {
-        var response = await _client.GetAsync("/openapi/v1.json");
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+        var responses = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("get").GetProperty("responses")
+            .EnumerateObject()
+            .ToList();
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var paths = document.RootElement.GetProperty("paths");
+        Assert.Equal(expectedStatuses, string.Join(", ", responses.Select(response => response.Name).Order()));
+        Assert.All(responses, response => Assert.NotEmpty(response.Value.GetProperty("description").GetString()!));
+        Assert.All(responses.Where(response => response.Name is "429" or "503" or "504"), response =>
+            Assert.Equal("integer", response.Value.GetProperty("headers").GetProperty("Retry-After").GetProperty("schema").GetProperty("type").GetString()));
 
-        var live = Operation(paths, "/api/v1/prices/live", "get");
-        AssertStatus(live, "429", "rate limit");
-        Assert.False(live.GetProperty("responses").TryGetProperty("400", out _));
-        Assert.False(live.GetProperty("responses").TryGetProperty("404", out _));
-
-        string[] pathsWithSymbol =
-        [
-            "/api/v1/prices/trading/{symbol}",
-            "/api/v1/prices/live/trading/{symbol}",
-            "/api/v1/history/{symbol}",
-            "/api/v1/history/{symbol}/daily"
-        ];
-        Assert.Equal(pathsWithSymbol.Append("/api/v1/prices/live").Order(), paths.EnumerateObject().Select(p => p.Name).Order());
-        Assert.All(pathsWithSymbol, path =>
+        // Every error has the same format and an example with its own status
+        Assert.All(responses.Where(response => response.Name is not ("200" or "304")), response =>
         {
-            var operation = Operation(paths, path, "get");
-            AssertStatus(operation, "400", "validation");
-            AssertStatus(operation, "404", "symbol");
-            AssertStatus(operation, "429", "rate limit");
-            Assert.Contains("rfc7231#section-6.5.1", ExampleJson(operation, "400"), StringComparison.Ordinal);
-            Assert.Contains("rfc7231#section-6.5.4", ExampleJson(operation, "404"), StringComparison.Ordinal);
-            Assert.Contains("rfc9110#section-15.5.20", ExampleJson(operation, "429"), StringComparison.Ordinal);
+            var content = response.Value.GetProperty("content").GetProperty("application/problem+json");
+            Assert.True(content.TryGetProperty("schema", out _));
+            Assert.Equal(response.Name, content.GetProperty("example").GetProperty("status").GetRawText());
         });
     }
+
+    // RIGHT-BI[C]EP: the examples have the same title and type as the real errors
+    [Theory]
+    [InlineData("404", "/api/v1/history/ABC")]
+    [InlineData("400", "/api/v1/history/XAU?currency=GBP")]
+    public async Task OpenApiDocument_ExamplesMatchRealResponses(string status, string request)
+    {
+        using var real = JsonDocument.Parse(await (await _client.GetAsync(request)).Content.ReadAsStringAsync());
+
+        Assert.Equal(GetTitleAndType(real.RootElement), GetTitleAndType(await GetExampleAsync(status)));
+    }
+
+    public static TheoryData<string, Exception> ServerErrors => new()
+    {
+        { "500", new InvalidOperationException() },
+        { "502", ExternalApiException.InvalidPayload() },
+        { "503", new BrokenCircuitException() },
+        { "504", new TimeoutException() }
+    };
+
+    // RIGHT-BI[C]EP: the same for the errors that cannot be caused with a request
+    [Theory]
+    [MemberData(nameof(ServerErrors), DisableDiscoveryEnumeration = true)]
+    public async Task OpenApiDocument_ExamplesMatchServerErrors(string status, Exception exception)
+    {
+        var expected = ExceptionStatusMapper.Map(exception);
+
+        Assert.Equal(status, expected.StatusCode.ToString(CultureInfo.InvariantCulture));
+        Assert.Equal((expected.Title, expected.TypeUri), GetTitleAndType(await GetExampleAsync(status)));
+    }
+
+    private async Task<JsonElement> GetExampleAsync(string status)
+    {
+        using var document = JsonDocument.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+        return document.RootElement.GetProperty("paths").GetProperty("/api/v1/prices/trading/{symbol}").GetProperty("get")
+            .GetProperty("responses").GetProperty(status).GetProperty("content").GetProperty("application/problem+json")
+            .GetProperty("example").Clone();
+    }
+
+    private static (string?, string?) GetTitleAndType(JsonElement problem) =>
+        (problem.GetProperty("title").GetString(), problem.GetProperty("type").GetString());
 
     // [R]IGHT-BICEP: the document has a real title instead of the project name. Its format stays OpenAPI 3.1, because
     // many tools cannot read a newer one yet
@@ -194,35 +232,4 @@ public class OpenApiErrorSchemaTests : IClassFixture<CustomWebApplicationFactory
         !value.TryGetProperty("type", out var type) ? []
         : type.ValueKind == JsonValueKind.Array ? [.. type.EnumerateArray().Select(name => name.GetString()!)]
         : [type.GetString()!];
-
-    private static JsonElement Operation(JsonElement paths, string path, string method)
-    {
-        Assert.True(paths.TryGetProperty(path, out var item), $"OpenAPI paths missing '{path}'.");
-        Assert.True(item.TryGetProperty(method, out var operation), $"OpenAPI missing {method.ToUpperInvariant()} {path}.");
-        return operation;
-    }
-
-    private static void AssertStatus(JsonElement operation, string status, string descriptionFragment)
-    {
-        var responses = operation.GetProperty("responses");
-        Assert.True(responses.TryGetProperty(status, out var response), $"Missing {status} response.");
-        var description = response.GetProperty("description").GetString() ?? string.Empty;
-        Assert.Contains(descriptionFragment, description, StringComparison.OrdinalIgnoreCase);
-        Assert.True(
-            response.GetProperty("content").TryGetProperty("application/problem+json", out var media),
-            $"{status} must be documented as application/problem+json.");
-        Assert.True(media.TryGetProperty("schema", out _), $"{status} must include a schema.");
-        Assert.True(media.TryGetProperty("example", out _), $"{status} must include an example payload.");
-    }
-
-    private static string ExampleJson(JsonElement operation, string status)
-    {
-        var example = operation
-            .GetProperty("responses")
-            .GetProperty(status)
-            .GetProperty("content")
-            .GetProperty("application/problem+json")
-            .GetProperty("example");
-        return example.GetRawText();
-    }
 }

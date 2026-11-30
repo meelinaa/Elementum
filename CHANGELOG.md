@@ -23,7 +23,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 **Errors of the API**
 
 - An unknown metal results in `404` in every endpoint.
-- Invalid query values result in `400`, for example `skip=abc` or dates before 2000.
+- Invalid query values result in `400`, for example `skip=abc` or dates before 2000. The response lists all problems with the names of the parameters. Before, some of them were missing or had no name.
 - Internal errors always result in `500`. Some of them used to look like errors of the client (`400`, `404`, `422`, or `499`), so no alert noticed them.
 
 **Platform**
@@ -51,7 +51,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 - **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
 - **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
-- **API reference:** It describes every endpoint, parameter, and value with its exact type, and says which values can be `null`.
+- **API reference:** It describes every endpoint, parameter, and value with its exact type, and says which values can be `null`. It lists all responses, including `304`, `500`, and the errors of the metals API.
 - **Documentation:** Architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.
 - **License:** MIT.
 - **Checks in the CI:** A smoke test of the full Docker stack (including HTTPS and a backup), a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
@@ -78,6 +78,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **New metals:** They are also added to existing databases. Before, their prices would never have been saved.
 - **Redis:** Requests continue without Redis instead of waiting for it. In the Docker setup, the API also starts without Redis, and the Worker no longer needs it.
 - **Reverse proxy:** Every client has its own rate limit without further settings. Before, the network of the proxy had to be found manually, and it could change after a restart. Then all clients shared one limit.
+- **Price history:** Without dates, it contains exactly 30 days (before: 31). The link to the previous page also works for the first possible dates.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
 - **Single run:** The Worker also uses settings that follow `--run-once`. Before, it ignored the next argument and could delete prices that should be kept.
 - **Start:** A fresh clone starts without private settings. Errors during the start are always logged. Wrong settings, including Redis, stop the start before the database is changed. If the database is not ready yet, the Worker tries again instead of stopping.

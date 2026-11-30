@@ -76,7 +76,7 @@ public class GetPriceHistoryUseCaseTests
     public async Task GetBySymbolAsync_WhenDatesOmitted_DefaultsToLastThirtyDays()
     {
         var today = new DateOnly(2026, 8, 17);
-        var expectedFrom = today.AddDays(-HistoryQueryLimits.DefaultLookbackDays);
+        var expectedFrom = today.AddDays(-29);
 
         _repositoryMock.Setup(r => r.GetPriceHistoryByMetalSymbolAndDateRangeAsync(
                 "XAU", expectedFrom, today, null, 0, HistoryQueryLimits.DefaultTake, It.IsAny<CancellationToken>()))
@@ -217,14 +217,14 @@ public class GetPriceHistoryUseCaseTests
         // Arrange
         var today = new DateOnly(2026, 8, 17);
         _repositoryMock.Setup(r => r.GetDailySummariesBySymbolAsync(
-                "XPD", "EUR", today.AddDays(-30), today, It.IsAny<CancellationToken>()))
+                "XPD", "EUR", today.AddDays(-29), today, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
         // Act
         var result = await _useCase.GetDailyCandlesAsync("XPD", currency);
 
         // Assert
-        Assert.Equal(("EUR", today.AddDays(-30), today), (result.Currency, result.From, result.To));
+        Assert.Equal(("EUR", today.AddDays(-29), today), (result.Currency, result.From, result.To));
         Assert.Empty(result.Items);
         _repositoryMock.VerifyAll();
     }

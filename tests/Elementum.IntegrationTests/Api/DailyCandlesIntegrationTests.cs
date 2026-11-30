@@ -67,7 +67,7 @@ public class DailyCandlesIntegrationTests : IClassFixture<CustomWebApplicationFa
         // Assert
         Assert.NotNull(candles);
         Assert.Equal(("XPT", "EUR"), (candles.Symbol, candles.Currency));
-        Assert.Equal(30, candles.To.DayNumber - candles.From.DayNumber);
+        Assert.Equal(30, candles.To.DayNumber - candles.From.DayNumber + 1);
         Assert.Empty(candles.Items);
     }
 
