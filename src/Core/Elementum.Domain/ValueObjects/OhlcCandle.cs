@@ -48,9 +48,9 @@ public sealed record OhlcCandle
     public OhlcCandle WithNextPrice(decimal price) =>
         new(Open, Math.Max(High, price), Math.Min(Low, price), price);
 
-    /// <summary>Absolute spread between High and Low.</summary>
+    /// <summary>Difference between the high and the low.</summary>
     public decimal VolatilityRange => High - Low;
 
-    /// <summary>Percentage spread relative to Low.</summary>
+    /// <summary>This difference in percent of the low.</summary>
     public decimal VolatilityPercent => Percentage.Of(VolatilityRange, Low);
 }

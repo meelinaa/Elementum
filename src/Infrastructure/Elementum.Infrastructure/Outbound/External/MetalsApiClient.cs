@@ -13,7 +13,7 @@ namespace Elementum.Infrastructure.Outbound.External;
 /// Secondary / Driven Adapter: Client for api.edelmetalle.de.
 /// Fetches precious metal spot prices (Gold, Silver, Platinum, Palladium in USD and EUR) in a single request.
 /// Employs streaming HTTP deserialization (ResponseHeadersRead + ReadAsStreamAsync) for zero string buffering.
-/// Uses source-generated <see cref="MetalsApiClientLogMessages"/> for zero-allocation logging. Errors are only thrown:
+/// Errors are only thrown:
 /// they are logged once, where they are handled.
 /// </summary>
 public class MetalsApiClient : IMetalsApiClient

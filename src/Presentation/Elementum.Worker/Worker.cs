@@ -9,7 +9,6 @@ namespace Elementum.Worker;
 /// Hosted background daemon service that runs the metals price ingestion immediately on startup,
 /// and on the configured schedule (<see cref="WorkerScheduleOptions.IngestionIntervalMinutes"/>).
 /// If a run fails or is skipped, it tries again after 1, 2, 4, ... minutes, but not later than the next scheduled run.
-/// Uses zero-allocation, source-generated <see cref="WorkerLogMessages"/>.
 /// </summary>
 public class Worker : BackgroundService
 {

@@ -9,7 +9,6 @@ namespace Elementum.Worker.Inbound.Jobs;
 /// <summary>
 /// Orchestrates a single run: the import of the current prices and, if it is due, the daily maintenance.
 /// Uses <see cref="IDistributedLockProvider"/> to prevent duplicate concurrent runs in multi-instance environments.
-/// Uses <see cref="MetalsIngestionJobLogMessages"/> for zero-allocation logging.
 /// </summary>
 public class MetalsIngestionJob
 {

@@ -160,7 +160,7 @@ public static class ApiServiceCollectionExtensions
                 options.KnownIPNetworks.Add(network);
         });
 
-        // Kubernetes-style probes
+        // /health/live and /health/ready
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", failureStatus: HealthStatus.Unhealthy, tags: ["ready"]);
 

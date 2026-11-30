@@ -52,7 +52,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
 - **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
 - **API reference:** It describes every endpoint, parameter, and value with its exact type, and says which values can be `null`. It lists all responses, including `304`, `500`, and the errors of the metals API.
-- **Documentation:** Architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.
+- **Documentation:** A shorter README with a demo of the CLI and the known limits, a description of the architecture, architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.
 - **License:** MIT.
 - **Checks in the CI:** A smoke test of the full Docker stack (including HTTPS and a backup), a test from the Worker to the API with a real database, mutation tests (at least 98 %), a minimum test coverage (90 % of the lines and 85 % of the branches), analyzers and code style rules, and a blocking scan of the container images.
 
@@ -63,6 +63,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
 - **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), Serilog 11, and a MySQL driver without known vulnerabilities.
+- **Releases:** The images are only built once. Exactly these images are tested on amd64 and arm64, and only then get their tags. Before, they were built again after the tests, and nothing tested the arm64 images. Repeating an old release does not change `latest` anymore. Each image contains a list of its contents (SBOM).
 - **Docker images:** The build no longer needs packages from the Ubuntu servers. The images do not contain `curl` anymore, and the health check is only in the Dockerfiles.
 - **Log:** Every error is logged only once, including those of the Worker. A request that the client cancels is no longer an error. In the Docker setup, every container keeps at most 30 MB of logs.
 
@@ -76,7 +77,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes save prices for the same candle, it always matches all prices.
 - **Interrupted update:** If an update of the database is interrupted, the next start finishes it. Before, no further start worked without manual repairs.
 - **New metals:** They are also added to existing databases. Before, their prices would never have been saved.
-- **Redis:** Requests continue without Redis instead of waiting for it. In the Docker setup, the API also starts without Redis, and the Worker no longer needs it.
+- **Redis:** If it is down, requests continue without it instead of waiting. In the Docker setup, the API also starts without Redis, and the Worker no longer needs it.
 - **Reverse proxy:** Every client has its own rate limit without further settings. Before, the network of the proxy had to be found manually, and it could change after a restart. Then all clients shared one limit.
 - **Price history:** Without dates, it contains exactly 30 days (before: 31). The link to the previous page also works for the first possible dates.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.

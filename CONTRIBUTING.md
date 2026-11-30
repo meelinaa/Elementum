@@ -32,6 +32,20 @@ dotnet format Elementum.slnx --verify-no-changes
 
 The CI runs [further checks](README.md#running-automated-tests), e.g. for the test coverage and the quality of the tests. They also work locally.
 
+## Releases
+
+1. In the [changelog](CHANGELOG.md), replace `Unreleased` with the version and the date, for example `1.0.0 - 2026-12-01`. Add a new, empty section `Unreleased` above it.
+2. When this is on `main`, create and push a tag, for example:
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+3. The [release workflow](.github/workflows/release.yml) runs all checks and builds the images of the API and the Worker. Each image contains a list of its contents (SBOM). The workflow tests exactly these images on amd64 and arm64, and only then adds their tags (`1.0.0`, `1.0`, `1`, and `latest`). To see the contents of an image, run:
+   ```bash
+   docker buildx imagetools inspect ghcr.io/meelinaa/elementum-api:1.0.0 --format '{{ json (index .SBOM "linux/amd64").SPDX }}'
+   ```
+4. Create a release for the tag on GitHub, with the changes from the changelog.
+
 ## Commits
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `fix(api): reject invalid query values`. The text below explains what changes and why. Mark a breaking change with `!`, for example `refactor(api)!: ...`, and describe it in the [changelog](CHANGELOG.md).

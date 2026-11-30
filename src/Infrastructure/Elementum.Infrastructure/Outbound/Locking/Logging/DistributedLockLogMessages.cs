@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Elementum.Infrastructure.Outbound.Locking.Logging;
 
 /// <summary>
-/// Source-generated, zero-allocation logging for distributed locking operations.
+/// Source-generated log messages of the distributed lock.
 /// </summary>
 public static partial class DistributedLockLogMessages
 {

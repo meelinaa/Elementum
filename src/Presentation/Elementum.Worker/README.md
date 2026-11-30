@@ -1,6 +1,6 @@
 # Elementum.Worker
 
-Background ingestion and data consolidation daemon for **Elementum**. Periodically fetches precious metal spot prices, consolidates daily price candles, and executes data retention cleanup.
+Background service of **Elementum**. It imports the prices of the metals API on a schedule, calculates the daily candles, and deletes old prices. [ARCHITECTURE.md](../../../ARCHITECTURE.md#importing-prices) describes each step.
 
 ---
 

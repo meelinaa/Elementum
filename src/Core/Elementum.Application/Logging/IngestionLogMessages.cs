@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Elementum.Application.Logging;
 
 /// <summary>
-/// Source-generated, high-performance, zero-allocation logging for price ingestion use cases.
+/// Source-generated log messages of the price import.
 /// </summary>
 public static partial class IngestionLogMessages
 {

@@ -1,6 +1,6 @@
 # Elementum CLI
 
-Interactive Terminal User Interface (TUI) for **Elementum**. Shows live prices, trading indicators, and price history by querying the **Elementum.Api** REST endpoints.
+Terminal client for **Elementum**. It shows the current prices, trading indicators, and price charts. All data comes from the REST API (**Elementum.Api**).
 
 ---
 
@@ -50,6 +50,16 @@ Every view fits into a window with 80 × 30 characters.
 
 If a value is missing, the CLI shows `n/a`. Between midnight (UTC) and the first import, for example, nobody knows the first price of the day yet.
 
+<img src="../../../docs/screenshots/cli-main-menu.png" alt="Main menu with the entries Dashboard, Trading, History, Info and Exit" width="640" />
+
+<img src="../../../docs/screenshots/cli-dashboard.png" alt="Prices of all four metals in USD and EUR, and their change since the start of the day" width="640" />
+
+<img src="../../../docs/screenshots/cli-trading.png" alt="Trading analysis of gold: high, low, open, change, previous close and volatility" width="640" />
+
+<img src="../../../docs/screenshots/cli-history.png" alt="Price chart of gold for the last 30 days, with a sparkline" width="690" />
+
+<img src="../../../docs/screenshots/cli-info.png" alt="Information about Elementum, the address of the API and the folder of the log files" width="640" />
+
 **History:**
 
 | Period | Shows | Source |
@@ -75,7 +85,7 @@ Details are written to a log file, because messages on the console would end up 
 | Linux | `~/.local/share/Elementum/logs` |
 | macOS | `~/Library/Application Support/Elementum/logs` |
 
-There is one file per day. Files are deleted after 7 days.
+There is one file per day, and the newest 7 files are kept.
 
 ---
 

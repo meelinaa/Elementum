@@ -36,7 +36,7 @@ Liveness and readiness probes for Docker, Kubernetes, and orchestrators (outside
 
 | Endpoint | `currency` Parameter | Default / Omitted Behavior | Supported Values |
 |---|---|---|---|
-| `GET /api/v1/prices/live` | *Not applicable* | Always returns complete portfolio in **both EUR and USD** | *None* |
+| `GET /api/v1/prices/live` | *Not applicable* | Always returns all metals in **both EUR and USD** | *None* |
 | `GET /api/v1/prices/trading/{symbol}` | Optional Query (`?currency=`) | Defaults to **`EUR`** | `EUR`, `USD` (others: 400 Bad Request) |
 | `GET /api/v1/history/{symbol}` | Optional Query (`?currency=`) | Returns historical records for **both EUR and USD** | `EUR`, `USD` (others: 400 Bad Request) |
 | `GET /api/v1/history/{symbol}/daily` | Optional Query (`?currency=`) | Defaults to **`EUR`** | `EUR`, `USD` (others: 400 Bad Request) |
@@ -49,7 +49,7 @@ Every endpoint with a `{symbol}` supports `XAU` (gold), `XAG` (silver), `XPT` (p
 
 ### 1. GET `/api/v1/prices/live`
 
-Retrieves a real-time market overview for all 4 precious metals (Gold, Silver, Platinum, Palladium) in USD and EUR.
+Returns the current prices of all four metals in USD and EUR. They come from the metals API and not from the database. They are usually a few minutes old, and the API keeps them for up to 5 more minutes. `timestamp` contains their exact time.
 
 - **HTTP Caching:** `Cache-Control: public, max-age=30, stale-while-revalidate=60` and `ETag` (see [Conditional Requests](#conditional-requests-etag)). The API calculates the prices at most every 30 seconds.
 - **Response:** `200 OK` → `LiveMarketOverviewDto`
@@ -86,7 +86,7 @@ The values are calculated as described for the trading endpoint below. Missing v
 
 ### 2. GET `/api/v1/prices/trading/{symbol}?currency={currency}`
 
-Calculates real-time trading metrics and technical indicators (OHLC, spread, volatility, bullish/bearish status) for a given metal.  
+Returns the trading analysis of one metal: its current price, the open, high, low, and change of the day, a comparison with the previous close, and the volatility.  
 *(Also available via backwards-compatible alias `GET /api/v1/prices/live/trading/{symbol}`)*.
 
 - **Route Parameter:** `symbol` (e.g. `XAU`, `XAG`, `XPT`, `XPD`)
@@ -308,7 +308,7 @@ These affect live prices and trading, which need current data from the metals AP
 ```
 
 ### Correlation ID
-Every response has an `X-Correlation-Id` header. The same ID is in all log entries of the request, which makes it easy to find them. Clients can send their own ID in `X-Correlation-Id` or `X-Request-Id`: 1 to 64 letters, digits, or the characters `.` `_` `:` `-`. Any other value is replaced with a new ID.
+Every response has an `X-Correlation-Id` header. The same ID is in the log entries of the request, which makes it easy to find them. The only exceptions are database queries and calls of the metals API whose result is cached, because parallel requests share them. Clients can send their own ID in `X-Correlation-Id` or `X-Request-Id`: 1 to 64 letters, digits, or the characters `.` `_` `:` `-`. Any other value is replaced with a new ID.
 
 ---
 
@@ -318,7 +318,7 @@ Every response has an `X-Correlation-Id` header. The same ID is in all log entri
 |--------|-------|------------|-------------|
 | GET | `/health/live` | HealthCheck | Liveness probe (process-up). |
 | GET | `/health/ready` | HealthCheck | Readiness probe (database connectivity). |
-| GET | `/api/v1/prices/live` | `LivePricesController` | Real-time market overview for all metals in USD & EUR. |
-| GET | `/api/v1/prices/trading/{symbol}` | `LivePricesController` | Live trading analysis & technical indicators (alias: `/api/v1/prices/live/trading/{symbol}`). |
+| GET | `/api/v1/prices/live` | `LivePricesController` | Current prices of all metals in USD and EUR. |
+| GET | `/api/v1/prices/trading/{symbol}` | `LivePricesController` | Trading analysis of one metal (alias: `/api/v1/prices/live/trading/{symbol}`). |
 | GET | `/api/v1/history/{symbol}` | `PriceHistoryController` | Paged historical ticks (`from`/`to`, `skip`/`take`). |
 | GET | `/api/v1/history/{symbol}/daily` | `PriceHistoryController` | Daily candles of up to 366 days (`from`/`to`). |
