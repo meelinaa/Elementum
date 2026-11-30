@@ -49,7 +49,7 @@ public sealed class ViewRendererTests : IDisposable
 
             ╔══════════════════════════════════════════════════════════════════════╗
             ║ CURRENT MARKET OVERVIEW                                              ║
-            ╠══════════════════════════════════════════════════════════════════════╣
+            ╚══════════════════════════════════════════════════════════════════════╝
 
               ┌──────┬────────────┬───────────────┬───────────────┬────────────────┐
               │ ID   │ NAME       │ PRICE USD     │ PRICE EUR     │ CHANGE ({currency})   │
@@ -58,14 +58,10 @@ public sealed class ViewRendererTests : IDisposable
               │ XAG  │ Silver     │       30.20 $ │       27.50 € │        {silverChange} │
               └──────┴────────────┴───────────────┴───────────────┴────────────────┘
 
-
-            ╟──────────────────────────────────────────────────────────────────────╢
+            ╔══════════════════════════════════════════════════════════════════════╗
             ║ Last update from: 29.11.2026 08:05:09                                ║
-            ║ [ESC/←] Back to menu                                                 ║
-            ║ [C] Toggle Currency (EUR/USD)                                        ║
-            ║ [R] Reload data                                                      ║
+            ║ [ESC/←] Back   [C] Switch currency (EUR/USD)   [R] Reload            ║
             ╚══════════════════════════════════════════════════════════════════════╝
-
 
             """.ReplaceLineEndings(),
             _console.Text);
@@ -104,11 +100,9 @@ public sealed class ViewRendererTests : IDisposable
 
             ╔══════════════════════════════════════════════════════════════════════╗
             ║ TRADING & DAILY ANALYSIS — GOLD (XAU)                                ║
-            ╠══════════════════════════════════════════════════════════════════════╣
+            ╚══════════════════════════════════════════════════════════════════════╝
 
-              ┌──────────────────────────────────────────────────────────────────┐
-              │ Trading data — High/Low, Open, Change                            │
-              ├──────────────────────────────────────────────────────────────────┤
+              ┌─ Trading data — High/Low, Open, Change ──────────────────────────┐
               │  EXCHANGE: EDELMETALLE   CURRENCY: EUR   DATE: 29.11.2026        │
               ├─────────────────────────────────┬────────────────────────────────┤
               │  HIGH:              2,290.00 €  │  LOW:              2,260.00 €  │
@@ -116,29 +110,21 @@ public sealed class ViewRendererTests : IDisposable
               │  CHANGE:              +10.30 €  │  CHANGE %:            +0.45 %  │
               └─────────────────────────────────┴────────────────────────────────┘
 
-              ┌──────────────────────────────────────────────────────────────────┐
-              │ Comparison — Today vs. Previous Close                            │
-              ├──────────────────────────────────────────────────────────────────┤
+              ┌─ Comparison — Today vs. Previous Close ──────────────────────────┐
               │   CURRENT     │    OPEN       │    PREV CLOSE   │   DIFFERENCE   │
               ├───────────────┼───────────────┼─────────────────┼────────────────┤
               │    2,280.30 € │    2,270.00 € │      2,295.60 € │     -15.30 € ▼ │
               └───────────────┴───────────────┴─────────────────┴────────────────┘
               Status: BEARISH ▼
 
-              ┌──────────────────────────────────────────────────────────────────┐
-              │ Daily volatility & range                                         │
-              ├──────────────────────────────────────────────────────────────────┤
-              │  DAY HIGH:         2,290.00 €      DAY LOW:            2,260.00 €│
-              │  RANGE:               30.00 €      PERCENT:                1.33 %│
+              ┌─ Daily volatility & range ───────────────────────────────────────┐
+              │  RANGE:                30.00 €     PERCENT:              1.33 %  │
               └──────────────────────────────────────────────────────────────────┘
 
-            ╟──────────────────────────────────────────────────────────────────────╢
+            ╔══════════════════════════════════════════════════════════════════════╗
             ║ Last update from: 29.11.2026 08:05:09                                ║
-            ║ [ESC/←] Back to menu                                                 ║
-            ║ [C] Toggle Currency (EUR/USD)                                        ║
-            ║ [R] Reload data                                                      ║
+            ║ [ESC/←] Back   [C] Switch currency (EUR/USD)   [R] Reload            ║
             ╚══════════════════════════════════════════════════════════════════════╝
-
 
             """.ReplaceLineEndings(),
             _console.Text);
@@ -172,8 +158,7 @@ public sealed class ViewRendererTests : IDisposable
         Assert.Contains("│  CHANGE:                   n/a  │  CHANGE %:                n/a  │", _console.Text);
         Assert.Contains("│    2,280.30 € │           n/a │             n/a │            n/a │", _console.Text);
         Assert.Contains($"  Status: n/a{Environment.NewLine}", _console.Text);
-        Assert.Contains("RANGE:                   n/a ", _console.Text);
-        Assert.Contains("PERCENT:                   n/a", _console.Text);
+        Assert.Contains("│  RANGE:                    n/a     PERCENT:                 n/a  │", _console.Text);
     }
 
     // RIGHT-[B]ICEP: the CLI creates the text of the status. The same price has no arrow
@@ -196,8 +181,9 @@ public sealed class ViewRendererTests : IDisposable
     {
         InfoRenderer.Render(new CliSettings(new Uri("http://127.0.0.1:5093/api/v1/"), @"C:\logs"));
 
-        Assert.Contains("║ INFO — SYSTEM ARCHITECTURE & FEATURES ", _console.Text);
-        Assert.Contains("  │ Elementum is a production-ready", _console.Text);
+        Assert.Contains("║ INFO ", _console.Text);
+        Assert.Contains("  │ Elementum saves the prices of precious metals", _console.Text);
+        Assert.Contains("minutes old. ", _console.Text);
         Assert.Contains("  │ http://127.0.0.1:5093/api/v1/ ", _console.Text);
         Assert.Contains("  │ Log files of the last 7 days: ", _console.Text);
         Assert.Contains(@"  │ C:\logs ", _console.Text);
@@ -214,12 +200,16 @@ public sealed class ViewRendererTests : IDisposable
 
             ╔══════════════════════════════════════════════════════════════════════╗
             ║ SELECT METAL - TRADING                                               ║
-            ╠══════════════════════════════════════════════════════════════════════╣
+            ╚══════════════════════════════════════════════════════════════════════╝
+
               Which metal should data be displayed for?
 
                 [1] Gold      [2] Silver    [3] Platinum  [4] Palladium
 
-              Press 1–4 to select. [ESC/←] Back to menu.
+              Press 1–4 to select.
+
+            ╔══════════════════════════════════════════════════════════════════════╗
+            ║ [ESC/←] Back   [C] Switch currency (EUR/USD)   [R] Reload            ║
             """.ReplaceLineEndings(),
             _console.Text);
     }

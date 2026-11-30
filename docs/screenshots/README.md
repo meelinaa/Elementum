@@ -4,9 +4,12 @@ The [root README](../../README.md#screenshots) uses these images. They only show
 
 | File | Content |
 |------|---------|
-| `cli-main-menu.png`, `cli-dashboard.png`, `cli-trading.png`, `cli-history.png`, `cli-info.png` | Output of the real CLI in a drawn terminal window. Only the API is replaced by fixed sample data. |
+| `cli-demo.gif` | Demo of the CLI. The yellow badge shows the pressed key. |
+| `cli-main-menu.png`, `cli-dashboard.png`, `cli-trading.png`, `cli-history.png`, `cli-info.png` | The views of the CLI |
 | `api-reference.png` | API reference (`/scalar/v1`) of a running API. The address in the example is the default one. |
 | `grafana-dashboard.png` | Grafana dashboard of a full test setup with a fake metals API. It had one short outage, and more requests than the rate limit allows. |
+
+The images of the CLI show the output of the real application in a drawn terminal window. Only the API is replaced by fixed sample data.
 
 **After changes to the interface**, please update the affected images:
 

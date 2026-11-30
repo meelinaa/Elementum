@@ -110,6 +110,7 @@ public sealed class Screen : IDisposable
     private static void DrawMessage(string title, string message)
     {
         CliOutputHelper.RenderViewHeader(title);
+        Console.WriteLine();
         Console.WriteLine($"  {message}");
         CliOutputHelper.RenderViewFooter();
     }

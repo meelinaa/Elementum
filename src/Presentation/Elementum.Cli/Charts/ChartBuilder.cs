@@ -41,18 +41,20 @@ public static class ChartBuilder
             (time.Date, time.Hour switch { < 11 => 0, < 17 => 1, _ => 2 });
     }
 
-    /// <summary>The close of each day.</summary>
+    /// <summary>The close of each candle.</summary>
     public static IReadOnlyList<ChartPoint> BuildMonthly(IReadOnlyList<DailyCandleDto> candles) =>
         [.. from candle in candles
             orderby candle.Date
             select new ChartPoint(candle.Date.ToDateTime(TimeOnly.MinValue), candle.Close)];
 
-    /// <summary>The average close of each month.</summary>
+    /// <summary>
+    /// The close of the last day of each month. In the current month, this is the latest price. Averages would not be
+    /// real prices, and their change would not be the change of the price.
+    /// </summary>
     public static IReadOnlyList<ChartPoint> BuildYearly(IReadOnlyList<DailyCandleDto> candles) =>
-        [.. from candle in candles
-            group candle.Close by new DateTime(candle.Date.Year, candle.Date.Month, 1) into month
-            orderby month.Key
-            select new ChartPoint(month.Key, month.Average())];
+        BuildMonthly([.. candles
+            .GroupBy(candle => (candle.Date.Year, candle.Date.Month))
+            .Select(month => month.MaxBy(candle => candle.Date)!)]);
 
     private static IReadOnlyList<ChartPoint> LastOfEach<TKey>(
         IEnumerable<PriceHistoryDto> ticks, Func<PriceHistoryDto, TKey> getGroup, TimeZoneInfo timeZone) =>
