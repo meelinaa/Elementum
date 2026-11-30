@@ -19,13 +19,11 @@ public class DailyPriceSummary
     public decimal LowPrice { get; private set; }
     public decimal ClosePrice { get; private set; }
 
-    /// <summary>US dollars for one euro (EUR/USD), e.g. 1.0942.</summary>
-    public decimal? ExchangeRateEurUsd { get; private set; }
-
     public DateTime CreatedAtUtc { get; private set; }
 
     /// <summary>
-    /// UTC timestamp of the last change. Persistence maps this as an optimistic concurrency token.
+    /// UTC timestamp of the last change of the candle or its ticks. Persistence maps this as an optimistic concurrency
+    /// token.
     /// </summary>
     public DateTime UpdatedAtUtc { get; private set; }
 
@@ -41,7 +39,6 @@ public class DailyPriceSummary
         string currency,
         DateOnly entryDate,
         OhlcCandle candle,
-        decimal? exchangeRateEurUsd = null,
         Metal? metal = null)
     {
         DomainThrowHelper.ThrowIfInvalidMetalId(metalId);
@@ -53,20 +50,17 @@ public class DailyPriceSummary
             EntryDate = entryDate,
             Metal = metal
         };
-        summary.UpdateCandle(candle, exchangeRateEurUsd);
+        summary.UpdateCandle(candle);
         return summary;
     }
 
-    /// <summary>
-    /// Replaces the candle. The exchange rate stays unchanged if no new one is given.
-    /// </summary>
-    public void UpdateCandle(OhlcCandle candle, decimal? exchangeRateEurUsd = null)
+    /// <summary>Replaces the candle.</summary>
+    public void UpdateCandle(OhlcCandle candle)
     {
         OpenPrice = candle.Open;
         HighPrice = candle.High;
         LowPrice = candle.Low;
         ClosePrice = candle.Close;
-        ExchangeRateEurUsd = exchangeRateEurUsd ?? ExchangeRateEurUsd;
     }
 
     /// <summary>

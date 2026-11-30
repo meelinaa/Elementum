@@ -25,19 +25,18 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
 
     private readonly string _connectionString;
     private readonly FakeTimeProvider _clock = new(Utc("2026-08-17 12:00"));
-    private readonly IOptions<WorkerScheduleOptions> _options;
+    private readonly WorkerScheduleOptions _options = new()
+    {
+        IngestionIntervalMinutes = 60,
+        DailyRollupHour = 22,
+        RetentionDays = 7
+    };
     private readonly DailyMaintenanceSchedule _maintenanceSchedule;
 
     public IngestPricesUseCaseMySqlTests(MySqlContainerFixture fixture)
     {
         _connectionString = fixture.ConnectionString;
-        _options = Options.Create(new WorkerScheduleOptions
-        {
-            IngestionIntervalMinutes = 60,
-            DailyRollupHour = 22,
-            RetentionDays = 7
-        });
-        _maintenanceSchedule = new DailyMaintenanceSchedule(_options);
+        _maintenanceSchedule = new DailyMaintenanceSchedule(Options.Create(_options));
     }
 
     public Task InitializeAsync() => MySqlTestContext.ResetSchemaAsync(_connectionString);
@@ -57,13 +56,13 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
             .ReturnsAsync(TestQuote.Create(Utc(quoteTime), goldEur));
 
         await using var db = MySqlTestContext.Create(_connectionString);
-        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
+        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator());
         var useCase = new IngestPricesUseCase(
             new LiveQuotesProvider(apiClient.Object, new MarketQuoteValidator(_clock)),
             repository,
             repository,
             _maintenanceSchedule,
-            _options,
+            Options.Create(_options),
             _clock,
             NullLogger<IngestPricesUseCase>.Instance);
         return await useCase.ExecuteAsync();
@@ -134,5 +133,25 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
         var candles = await GetGoldEurCandlesAsync();
         Assert.Equal(new OhlcCandle(open: 2300m, high: 2400m, low: 2300m, close: 2400m), candles[Day1]);
         Assert.Equal(OhlcCandle.FromSinglePrice(2500m), candles[Day2]);
+    }
+
+    // RIGHT-BIC[E]P: With a longer retention period, an old quote can belong to it again, although the ticks of its day
+    // are already deleted. The finished candle must stay
+    [Fact]
+    public async Task ExecuteAsync_WhenRetentionIsExtended_KeepsFinishedCandles()
+    {
+        // Arrange - the ticks of the first day are deleted
+        await RunAsync("2026-08-17 12:00", quoteTime: "2026-08-17 11:45", goldEur: 2300m);
+        await RunAsync("2026-08-17 13:00", quoteTime: "2026-08-17 12:45", goldEur: 2400m);
+        await RunAsync("2026-08-25 22:00", quoteTime: "2026-08-25 21:45", goldEur: 2600m);
+
+        // Act - the feed delivers an old quote of that day
+        _options.RetentionDays = 30;
+        var newTicks = await RunAsync("2026-08-25 23:00", quoteTime: "2026-08-17 11:45", goldEur: 2300m);
+
+        // Assert
+        Assert.Equal(0, newTicks);
+        Assert.Equal(
+            new OhlcCandle(open: 2300m, high: 2400m, low: 2300m, close: 2400m), (await GetGoldEurCandlesAsync())[Day1]);
     }
 }

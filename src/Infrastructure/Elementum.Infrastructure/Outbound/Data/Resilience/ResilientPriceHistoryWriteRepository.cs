@@ -25,15 +25,14 @@ public sealed class ResilientPriceHistoryWriteRepository : IPriceHistoryWriteRep
 
     public Task<int> SavePricesAsync(
         IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateEurUsd = null,
         CancellationToken cancellationToken = default) =>
-        ExecuteAsync(innerCt => _inner.SavePricesAsync(prices, exchangeRateEurUsd, innerCt), cancellationToken);
+        ExecuteAsync(innerCt => _inner.SavePricesAsync(prices, innerCt), cancellationToken);
 
     public Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default) =>
         ExecuteAsync(innerCt => _inner.AggregateDailySummaryAsync(date, innerCt), ct);
 
-    public Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default) =>
-        ExecuteAsync(innerCt => _inner.PruneHourlyDataOlderThanAsync(thresholdUtc, innerCt), ct);
+    public Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default) =>
+        ExecuteAsync(innerCt => _inner.FinishDayAsync(date, innerCt), ct);
 
     private async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct) =>
         await _pipeline.ExecuteAsync(async token => await action(token), ct);

@@ -12,6 +12,7 @@ These records explain **why** Elementum is built the way it is, and which altern
 | [0006](0006-caching.md) | Cache with HybridCache, and make Redis optional |
 | [0007](0007-metrics-with-otlp.md) | Send metrics with OpenTelemetry (OTLP) |
 | [0008](0008-dotnet-11-and-ef-core-10.md) | Use .NET 11, and EF Core 10 with the Microting provider |
+| [0009](0009-repeatable-migrations.md) | Write migrations that can be repeated |
 
 The first seven records were written on 2026-11-29. Most of the decisions were made earlier.
 

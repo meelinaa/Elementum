@@ -70,12 +70,11 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         await using var db = MySqlTestContext.Create(_connectionString, new BrokenConnectionInterceptor(afterCommit));
         var resilient = CreateResilientContext(db);
 
-        await resilient.SavePricesAsync([CreateTick()], exchangeRateEurUsd: 1.0942m);
+        await resilient.SavePricesAsync([CreateTick()]);
 
         await using var check = MySqlTestContext.Create(_connectionString);
         Assert.Equal(2500m, (await check.PriceHistory.SingleAsync()).Price);
-        var candle = await check.DailyPriceSummaries.SingleAsync();
-        Assert.Equal((2500m, 1.0942m), (candle.ClosePrice, candle.ExchangeRateEurUsd));
+        Assert.Equal(2500m, (await check.DailyPriceSummaries.SingleAsync()).ClosePrice);
     }
 
     // RIGHT-BIC[E]P: a killed MySQL session is retried on a new connection and then succeeds
@@ -126,7 +125,7 @@ public sealed class DatabaseResilienceTests : IAsyncLifetime
         ElementumDbContext db,
         int maxRetryCount = 3)
     {
-        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
+        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator());
         var pipeline = DatabaseResiliencePolicy.BuildRetryPipeline(new DatabaseRetryOptions
         {
             MaxRetryCount = maxRetryCount,

@@ -15,7 +15,8 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
    - The lock is valid for 30 seconds and is renewed during the run. If it is lost, the run stops. If an instance crashes, another one can take over the lock after 30 seconds at the latest.
 3. **Daily Maintenance:**
    - Is due on the first run after the start, and then once after every `DailyRollupHour`. Missed maintenance is caught up by the next run.
-   - Recalculates the candles of all days that still have ticks, then deletes the ticks older than `RetentionDays`. Candles are kept permanently.
+   - Recalculates the candles of all days that still have ticks. Days older than `RetentionDays` are finished: their candles are calculated for the last time, and their ticks are deleted.
+   - Candles are kept permanently. Finished candles never change again, even if `RetentionDays` is increased.
 4. **Safe Start:**
    - All settings are checked first, also before a single run. If one is wrong, the Worker stops before it changes the database.
    - Every run starts by applying pending EF Core migrations, until this has succeeded once. If MySQL is not ready yet, for example after restarting the computer, the run is repeated like any other failed run.

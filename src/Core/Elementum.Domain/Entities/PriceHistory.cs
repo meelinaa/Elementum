@@ -8,6 +8,9 @@ namespace Elementum.Domain.Entities;
 /// </summary>
 public class PriceHistory
 {
+    /// <summary>Number of decimals of all saved prices.</summary>
+    public const int PriceDecimals = 4;
+
     public int Id { get; private set; }
     public int MetalId { get; private set; }
     public string Currency { get; private set; } = null!;
@@ -48,12 +51,14 @@ public class PriceHistory
     }
 
     /// <summary>
-    /// Changes the price, e.g. when the same quote is saved again with a corrected price.
+    /// Changes the price, e.g. when the same quote is saved again with a corrected price. The price is rounded like in
+    /// the database. Otherwise, the same price would look like a new one the next time.
     /// </summary>
     public void UpdatePrice(decimal price)
     {
-        DomainThrowHelper.ThrowIfNegativeOrZero(price, nameof(price));
+        var roundedPrice = Math.Round(price, PriceDecimals, MidpointRounding.AwayFromZero);
+        DomainThrowHelper.ThrowIfNegativeOrZero(roundedPrice, nameof(price));
 
-        Price = price;
+        Price = roundedPrice;
     }
 }

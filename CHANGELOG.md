@@ -31,6 +31,8 @@ This file lists the most important changes. The format is based on [Keep a Chang
 **Database**
 
 - On their next start, the API and the Worker update the database. This removes the columns `ch`, `chp`, `high_price`, `low_price`, `open_price`, and `prev_close_price` from `price_history`, and `created_at` from `metals`. The import never filled the columns of `price_history`. Prices and candles are kept.
+- It also removes the exchange rate from `daily_price_summaries`. Nothing used it. It is roughly the price of a metal in US dollars divided by its price in euros.
+- A metal with prices or candles can no longer be deleted from the table `metals`. Before, this also deleted its candles.
 - Docker Compose uses a fixed version, MySQL 8.4.13. Before, it used the tag `mysql:8`, which also stands for MySQL 8.4. Existing databases are kept.
 
 **Configuration**
@@ -59,11 +61,13 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 ### Fixed
 
-- **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day.
+- **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day. Once the prices of a day have been deleted, its candle never changes again, even if the retention period is extended.
 - **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages.
 - **Invalid upstream data:** Empty, invalid, or implausible quotes are rejected, for example if the prices in dollars and euros do not match the exchange rate. Before, the API could return a price of 0. The time limit now covers the whole upstream call.
 - **Broken upstream:** After two failed calls in a row, it gets a break of 30 seconds. Before, almost every request called it again. If it asks for a long pause (`Retry-After`), the call fails immediately instead of after 30 seconds.
-- **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes change the same candle, no change is lost.
+- **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes save prices for the same candle, it always matches all prices.
+- **Interrupted update:** If an update of the database is interrupted, the next start finishes it. Before, no further start worked without manual repairs.
+- **New metals:** They are also added to existing databases. Before, their prices would never have been saved.
 - **Redis outage:** Requests continue without Redis instead of waiting for it.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
 - **Start:** A fresh clone starts without private settings. Errors during the start are always logged. Wrong settings, including Redis, stop the start before the database is changed. If the database is not ready yet, the Worker tries again instead of stopping.

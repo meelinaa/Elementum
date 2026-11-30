@@ -5,6 +5,7 @@ namespace Elementum.IntegrationTests.Fixtures;
 
 /// <summary>
 /// Shared MySQL container for all tests that need a real database. Uses the same image as docker-compose.yml.
+/// Its data is only kept in memory. This makes the tests faster, because MySQL does not have to wait for the disk.
 /// </summary>
 public sealed class MySqlContainerFixture : IAsyncLifetime
 {
@@ -12,6 +13,7 @@ public sealed class MySqlContainerFixture : IAsyncLifetime
         .WithDatabase("elementum_test")
         .WithUsername("elementum")
         .WithPassword("elementum_test")
+        .WithTmpfsMount("/var/lib/mysql")
         .Build();
 
     public string ConnectionString => Container.GetConnectionString();

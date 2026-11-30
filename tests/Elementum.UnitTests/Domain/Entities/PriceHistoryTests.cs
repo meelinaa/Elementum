@@ -39,7 +39,31 @@ public class PriceHistoryTests
         Assert.Throws<InvalidMetalIdException>(() => PriceHistory.Create(invalidMetalId, "USD", Day, 2000m));
     }
 
-    // RIGHT-[B]ICEP: every positive price is valid, 0 and negative ones are not
+    // Attributes cannot contain decimals, and doubles like 43.74485 are not exact.
+    public static TheoryData<decimal, decimal> RoundedPrices => new()
+    {
+        { 43.7448m, 43.7448m },
+        { 43.74484m, 43.7448m },
+        { 43.74485m, 43.7449m }, // By default, .NET would round to the even digit: 43.7448
+        { 0.00005m, 0.0001m } // Not 0
+    };
+
+    // RIGHT-BI[C]EP: MySQL also rounds to four decimals, and half values up
+    [Theory]
+    [MemberData(nameof(RoundedPrices))]
+    public void Create_RoundsThePriceLikeTheDatabase(decimal price, decimal expectedPrice)
+    {
+        Assert.Equal(expectedPrice, PriceHistory.Create(1, "USD", Day, price).Price);
+    }
+
+    // RIGHT-[B]ICEP: a price that is rounded to 0 is not valid, either
+    [Fact]
+    public void Create_WhenRoundedPriceIsZero_Throws()
+    {
+        Assert.Throws<InvalidPriceException>(() => PriceHistory.Create(1, "USD", Day, 0.00004m));
+    }
+
+    // RIGHT-[B]ICEP: 0.0001 is the lowest valid price, 0 and negative ones are not valid
     [Theory]
     [InlineData(0)]
     [InlineData(-0.0001)]

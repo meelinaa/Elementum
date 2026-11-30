@@ -25,9 +25,7 @@ public class PriceHistoryRepositoryTests
         context.Metals.Add(new Metal { Id = 2, Symbol = "XAG", Name = "Silver" });
         context.SaveChanges();
 
-        var aggregator = new DailyCandleAggregator();
-        var pruner = new PriceHistoryPruner();
-        var repo = new PriceHistoryRepository(context, aggregator, pruner);
+        var repo = new PriceHistoryRepository(context, new DailyCandleAggregator());
 
         return (context, repo);
     }
@@ -135,20 +133,22 @@ public class PriceHistoryRepositoryTests
         Assert.Equal((2500m, 2600m), (closes[Day], closes[Day.AddDays(1)]));
     }
 
-    // RIGHT-BICE[P]: The exchange rate of the quote is saved. Without one, the stored rate stays
+    // RIGHT-B[I]CEP: Older versions could assign a tick to the next day. If its price is corrected, the candle of that
+    // day must change, too
     [Fact]
-    public async Task SavePricesAsync_SavesExchangeRateAndKeepsItIfNoneIsGiven()
+    public async Task SavePricesAsync_WhenExistingTickBelongsToAnotherDay_UpdatesTheCandleOfThatDay()
     {
         // Arrange
         var (db, repo) = CreateTestSetup();
+        await repo.SavePricesAsync([Tick(1, Day.AddDays(1), 2500m, timestamp: 1000L)]);
 
         // Act
-        await repo.SavePricesAsync([Tick(1, Day, 2500m, timestamp: 1000L)], exchangeRateEurUsd: 1.16m);
-        await repo.SavePricesAsync([Tick(1, Day, 2510m, timestamp: 2000L)]);
-        await repo.AggregateDailySummaryAsync(Day);
+        var newTicks = await repo.SavePricesAsync([Tick(1, Day, 2600m, timestamp: 1000L)]);
 
         // Assert
-        Assert.Equal(1.16m, (await db.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
+        Assert.Equal(0, newTicks);
+        var candle = await db.DailyPriceSummaries.SingleAsync();
+        Assert.Equal((Day.AddDays(1), 2600m), (candle.EntryDate, candle.ClosePrice));
     }
 
     // RIGHT-BIC[E]P: After a conflict with another process, everything is staged again, without duplicates
@@ -207,28 +207,6 @@ public class PriceHistoryRepositoryTests
         var goldCandleUsd = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD");
         Assert.NotNull(goldCandleUsd);
         Assert.Equal(OhlcCandle.FromSinglePrice(2420m), goldCandleUsd.ToOhlcCandle());
-    }
-
-    // [R]IGHT-BICEP: Verifies that retention pruning removes hourly ticks older than the threshold
-    [Fact]
-    public async Task PruneHourlyDataOlderThanAsync_DeletesRecordsOlderThan7Days()
-    {
-        // Arrange
-        var (db, repo) = CreateTestSetup();
-
-        db.PriceHistory.Add(Tick(1, Day.AddDays(-10), 2000m));
-        db.PriceHistory.Add(Tick(1, Day.AddDays(-8), 2100m));
-        db.PriceHistory.Add(Tick(1, Day.AddDays(-5), 2200m));
-        db.PriceHistory.Add(Tick(1, Day, 2300m));
-        await db.SaveChangesAsync();
-
-        // Act
-        var threshold = Day.AddDays(-7).ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
-        var deletedCount = await repo.PruneHourlyDataOlderThanAsync(threshold, CancellationToken.None);
-
-        // Assert
-        Assert.Equal(2, deletedCount);
-        Assert.Equal(2, await db.PriceHistory.CountAsync());
     }
 
     // RIGHT-BI[C]EP: Cross-checks aggregate daily summary output against independently calculated tick extrema

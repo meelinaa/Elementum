@@ -45,8 +45,8 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
     }
 
     /// <summary>
-    /// <see cref="DailyPriceSummary.UpdatedAtUtc"/> is also the concurrency token. It only changes together with the
-    /// candle, so saving an unchanged candle does not conflict with other processes.
+    /// <see cref="DailyPriceSummary.UpdatedAtUtc"/> is also the concurrency token. If neither the candle nor its ticks
+    /// have changed, it stays the same, so saving does not conflict with other processes.
     /// </summary>
     private void SetAuditTimestamps()
     {
@@ -61,11 +61,11 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
     }
 
     /// <summary>
-    /// Configures global decimal precision (18, 4) for all currency and spot price properties across the entire domain model.
+    /// All decimals in the model are prices.
     /// </summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        configurationBuilder.Properties<decimal>().HavePrecision(18, 4);
+        configurationBuilder.Properties<decimal>().HavePrecision(18, Domain.Entities.PriceHistory.PriceDecimals);
     }
 
     /// <summary>Configures the entity model: table names, keys, precision, and column mappings.</summary>
@@ -90,7 +90,7 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate })
                 .HasDatabaseName("IX_price_history_metal_id_currency_entry_date");
             e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_price_history_entry_date");
-            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Restrict);
 
             e.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
             e.Property(x => x.MetalId).HasColumnName("metal_id");
@@ -116,7 +116,8 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.MetalId, x.Currency, x.EntryDate }).IsUnique();
             e.HasIndex(x => x.EntryDate).HasDatabaseName("IX_daily_price_summaries_entry_date");
-            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Cascade);
+            // Candles are kept permanently, so a metal with candles must not be deleted.
+            e.HasOne(x => x.Metal).WithMany().HasForeignKey(x => x.MetalId).OnDelete(DeleteBehavior.Restrict);
 
             e.Property(x => x.MetalId).HasColumnName("metal_id").IsRequired();
             e.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
@@ -125,7 +126,6 @@ public class ElementumDbContext(DbContextOptions<ElementumDbContext> options, Ti
             e.Property(x => x.HighPrice).HasColumnName("high_price").IsRequired();
             e.Property(x => x.LowPrice).HasColumnName("low_price").IsRequired();
             e.Property(x => x.ClosePrice).HasColumnName("close_price").IsRequired();
-            e.Property(x => x.ExchangeRateEurUsd).HasColumnName("exchange_rate_eur_usd").HasPrecision(18, 8);
             e.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
             e.Property(x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsConcurrencyToken().IsRequired();
         });

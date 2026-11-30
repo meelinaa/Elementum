@@ -10,15 +10,15 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.CreateIndex(
+            migrationBuilder.CreateIndexIfMissing(
                 name: "IX_price_history_entry_date",
                 table: "price_history",
-                column: "entry_date");
+                columns: ["entry_date"]);
 
-            migrationBuilder.CreateIndex(
+            migrationBuilder.CreateIndexIfMissing(
                 name: "IX_daily_price_summaries_entry_date",
                 table: "daily_price_summaries",
-                column: "entry_date");
+                columns: ["entry_date"]);
         }
 
         /// <inheritdoc />

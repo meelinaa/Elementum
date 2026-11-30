@@ -11,38 +11,70 @@ namespace Elementum.Infrastructure.Outbound.Data.Services;
 public class DailyCandleAggregator : IDailyCandleAggregator
 {
     /// <inheritdoc />
-    public async Task StageCandlesAsync(
+    public async Task<int> StageAsync(
         ElementumDbContext db,
         IReadOnlyCollection<DateOnly> days,
-        decimal? exchangeRateEurUsd,
+        IReadOnlyCollection<PriceHistory> newPrices,
         CancellationToken ct = default)
     {
-        // The candles with their concurrency tokens must be read before the ticks. If another process saves ticks in
-        // between, its new token then causes a conflict. In the other order, its ticks would be missing in the
-        // calculation, and the new token would hide it.
-        var summaries = await db.DailyPriceSummaries
+        // The candles with their concurrency tokens must be read before the ticks. If another process changes ticks
+        // after that, it also changes the token, and saving causes a conflict. In the other order, its change would be
+        // missing in the calculation, and the new token would hide it.
+        var candles = await db.DailyPriceSummaries
             .Where(s => days.Contains(s.EntryDate))
-            .ToDictionaryAsync(s => (s.MetalId, s.Currency, s.EntryDate), ct);
+            .ToDictionaryAsync(s => new CandleKey(s.MetalId, s.Currency, s.EntryDate), ct);
+        var ticks = await db.PriceHistory
+            .Where(t => days.Contains(t.EntryDate))
+            .ToDictionaryAsync(t => (t.MetalId, t.Currency, t.ReferenceTimestamp), ct);
 
-        // Rows that are already tracked keep their changed values. Added rows are not in the database yet.
-        var ticks = await db.PriceHistory.Where(t => days.Contains(t.EntryDate)).ToListAsync(ct);
-        ticks.AddRange(db.ChangeTracker.Entries<PriceHistory>()
-            .Where(e => e.State == EntityState.Added && days.Contains(e.Entity.EntryDate))
-            .Select(e => e.Entity));
+        // A candle without ticks is finished. With only the new price, it would lose all of its other prices.
+        var finishedCandles = candles.Keys.Except(ticks.Values.Select(CandleKey.Of)).ToHashSet();
+        var candlesWithChangedTicks = new HashSet<CandleKey>();
+        var newTicks = 0;
 
-        foreach (var dayTicks in ticks.GroupBy(t => (t.MetalId, t.Currency, t.EntryDate)))
+        foreach (var price in newPrices)
         {
-            var candle = OhlcCandle.FromPrices(dayTicks.OrderBy(t => t.ReferenceTimestamp).Select(t => t.Price).ToList());
+            var tickKey = (price.MetalId, price.Currency, price.ReferenceTimestamp);
+            if (ticks.TryGetValue(tickKey, out var existing))
+            {
+                if (existing.Price == price.Price)
+                    continue;
 
-            if (summaries.TryGetValue(dayTicks.Key, out var summary))
-            {
-                summary.UpdateCandle(candle, exchangeRateEurUsd);
+                existing.UpdatePrice(price.Price);
+                candlesWithChangedTicks.Add(CandleKey.Of(existing));
             }
-            else
+            else if (!finishedCandles.Contains(CandleKey.Of(price)))
             {
-                var (metalId, currency, day) = dayTicks.Key;
-                db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, currency, day, candle, exchangeRateEurUsd));
+                db.PriceHistory.Add(price);
+                ticks.Add(tickKey, price);
+                candlesWithChangedTicks.Add(CandleKey.Of(price));
+                newTicks++;
             }
         }
+
+        foreach (var candleTicks in ticks.Values.GroupBy(CandleKey.Of))
+        {
+            var candle = OhlcCandle.FromPrices(candleTicks.OrderBy(t => t.ReferenceTimestamp).Select(t => t.Price).ToList());
+            var (metalId, currency, day) = candleTicks.Key;
+
+            if (!candles.TryGetValue(candleTicks.Key, out var summary))
+            {
+                db.DailyPriceSummaries.Add(DailyPriceSummary.Create(metalId, currency, day, candle));
+                continue;
+            }
+
+            summary.UpdateCandle(candle);
+
+            // Changed ticks do not always change the candle. The token must still change, so other processes notice it.
+            if (candlesWithChangedTicks.Contains(candleTicks.Key))
+                db.Entry(summary).Property(s => s.UpdatedAtUtc).IsModified = true;
+        }
+
+        return newTicks;
+    }
+
+    private readonly record struct CandleKey(int MetalId, string Currency, DateOnly Day)
+    {
+        public static CandleKey Of(PriceHistory tick) => new(tick.MetalId, tick.Currency, tick.EntryDate);
     }
 }

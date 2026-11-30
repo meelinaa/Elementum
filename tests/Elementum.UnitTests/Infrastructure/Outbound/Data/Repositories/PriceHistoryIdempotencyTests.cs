@@ -37,9 +37,7 @@ public class PriceHistoryIdempotencyTests
     {
         // Arrange
         var db = CreateInMemoryDbContext("IdempotencyTest_" + Guid.NewGuid());
-        var aggregator = new DailyCandleAggregator();
-        var pruner = new PriceHistoryPruner();
-        var repository = new PriceHistoryRepository(db, aggregator, pruner);
+        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator());
 
         var payload = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1723900000));
 
@@ -65,7 +63,7 @@ public class PriceHistoryIdempotencyTests
     {
         // Arrange
         var db = CreateInMemoryDbContext("IdempotencyBoundary_" + Guid.NewGuid());
-        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
+        var repository = new PriceHistoryRepository(db, new DailyCandleAggregator());
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
 
         var firstPayload = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1723900000));

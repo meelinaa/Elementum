@@ -10,6 +10,7 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // This can be repeated, because MySQL ignores the case of column names.
             migrationBuilder.RenameColumn(
                 name: "Symbol",
                 table: "metals",
@@ -26,10 +27,10 @@ namespace Elementum.Infrastructure.Outbound.Data.Migrations
                 .Annotation("MySql:CharSet", "utf8mb4")
                 .OldAnnotation("MySql:CharSet", "utf8mb4");
 
-            migrationBuilder.CreateIndex(
+            migrationBuilder.CreateIndexIfMissing(
                 name: "IX_metals_symbol",
                 table: "metals",
-                column: "symbol",
+                columns: ["symbol"],
                 unique: true);
         }
 

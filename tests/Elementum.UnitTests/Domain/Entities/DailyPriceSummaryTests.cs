@@ -14,14 +14,13 @@ public class DailyPriceSummaryTests
     public void Create_ValidParameters_InstantiatesSuccessfully()
     {
         // Act
-        var summary = DailyPriceSummary.Create(1, "usd", Day, Candle, 1.15m);
+        var summary = DailyPriceSummary.Create(1, "usd", Day, Candle);
 
         // Assert
         Assert.Equal(1, summary.MetalId);
         Assert.Equal("USD", summary.Currency); // Normalized
         Assert.Equal(Day, summary.EntryDate);
         Assert.Equal(Candle, summary.ToOhlcCandle());
-        Assert.Equal(1.15m, summary.ExchangeRateEurUsd);
     }
 
     // RIGHT-BIC[E]P: Verifies that invalid Metal ID throws InvalidMetalIdException
@@ -69,27 +68,5 @@ public class DailyPriceSummaryTests
 
         // Assert
         Assert.Equal(newCandle, summary.ToOhlcCandle());
-    }
-
-    // Attributes cannot contain decimals, and doubles like 1.15 are not exact.
-    public static TheoryData<decimal?, decimal> ExchangeRates => new()
-    {
-        { null, 1.15m },
-        { 1.16m, 1.16m }
-    };
-
-    // RIGHT-B[I]CEP: A recalculation without an exchange rate keeps the stored one
-    [Theory]
-    [MemberData(nameof(ExchangeRates))]
-    public void UpdateCandle_ReplacesExchangeRateOnlyIfGiven(decimal? newRate, decimal expectedRate)
-    {
-        // Arrange
-        var summary = DailyPriceSummary.Create(1, "USD", Day, Candle, 1.15m);
-
-        // Act
-        summary.UpdateCandle(Candle, newRate);
-
-        // Assert
-        Assert.Equal(expectedRate, summary.ExchangeRateEurUsd);
     }
 }

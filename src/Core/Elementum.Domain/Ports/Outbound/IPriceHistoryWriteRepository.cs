@@ -10,21 +10,18 @@ public interface IPriceHistoryWriteRepository
 {
     /// <summary>
     /// Saves the ticks and recalculates the candles of their days in one transaction.
-    /// Ticks that already exist (same metal, currency and timestamp) are updated.
+    /// Ticks that already exist (same metal, currency and timestamp) are updated. Ticks of finished days are ignored.
     /// </summary>
-    /// <param name="prices">Ticks to save.</param>
-    /// <param name="exchangeRateEurUsd">Exchange rate for the candles, or null to keep the stored one.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of new ticks.</returns>
-    Task<int> SavePricesAsync(
-        IReadOnlyList<PriceHistory> prices,
-        decimal? exchangeRateEurUsd = null,
-        CancellationToken cancellationToken = default);
+    Task<int> SavePricesAsync(IReadOnlyList<PriceHistory> prices, CancellationToken cancellationToken = default);
 
-    /// <summary>Recalculates the candles of a day from all of its ticks. A day without ticks stays unchanged.</summary>
+    /// <summary>Recalculates the candles of a day from all of its ticks. A finished day stays unchanged.</summary>
     Task AggregateDailySummaryAsync(DateOnly date, CancellationToken ct = default);
 
-    /// <summary>Deletes the ticks of all days before the day of <paramref name="thresholdUtc"/>.</summary>
+    /// <summary>
+    /// Recalculates the candles of a day for the last time and deletes its ticks, all in one transaction. This finishes
+    /// the day: without the ticks, the candles can no longer be calculated, so they never change again.
+    /// </summary>
     /// <returns>The number of deleted ticks.</returns>
-    Task<int> PruneHourlyDataOlderThanAsync(DateTime thresholdUtc, CancellationToken ct = default);
+    Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default);
 }
