@@ -1,5 +1,6 @@
 using Elementum.Api.Inbound.Controllers;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Exceptions;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Caching;

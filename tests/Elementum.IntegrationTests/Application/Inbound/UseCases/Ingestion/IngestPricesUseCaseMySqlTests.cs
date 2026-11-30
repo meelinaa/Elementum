@@ -1,6 +1,5 @@
 using System.Globalization;
 using Elementum.Application.Inbound.UseCases.Ingestion;
-using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Application.Services;
@@ -54,25 +53,13 @@ public sealed class IngestPricesUseCaseMySqlTests : IAsyncLifetime
     {
         _clock.SetUtcNow(Utc(now));
         var apiClient = new Mock<IMetalsApiClient>();
-        apiClient.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EdelmetalleApiResponse
-            {
-                GoldUsd = 2500m,
-                GoldEur = goldEur,
-                SilverUsd = 30m,
-                SilverEur = 27m,
-                PlatinumUsd = 1000m,
-                PlatinumEur = 900m,
-                PalladiumUsd = 1100m,
-                PalladiumEur = 1050m,
-                ExchangeRateEurUsd = 1.0942m,
-                Timestamp = Utc(quoteTime).ToUnixTimeSeconds()
-            });
+        apiClient.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TestQuote.Create(Utc(quoteTime), goldEur));
 
         await using var db = MySqlTestContext.Create(_connectionString);
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
         var useCase = new IngestPricesUseCase(
-            new LiveQuotesProvider(apiClient.Object, new EdelmetalleApiResponseValidator(_clock)),
+            new LiveQuotesProvider(apiClient.Object, new MarketQuoteValidator(_clock)),
             repository,
             repository,
             _maintenanceSchedule,

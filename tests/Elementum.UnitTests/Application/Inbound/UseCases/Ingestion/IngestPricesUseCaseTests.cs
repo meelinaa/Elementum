@@ -67,7 +67,7 @@ public class IngestPricesUseCaseTests
             RetentionDays = 7
         });
         _useCase = new IngestPricesUseCase(
-            new LiveQuotesProvider(_apiClientMock.Object, new EdelmetalleApiResponseValidator(_clock)),
+            new LiveQuotesProvider(_apiClientMock.Object, new MarketQuoteValidator(_clock)),
             _writeRepositoryMock.Object,
             _readRepositoryMock.Object,
             new DailyMaintenanceSchedule(options),
@@ -77,20 +77,7 @@ public class IngestPricesUseCaseTests
     }
 
     private void SetupQuote(DateTimeOffset quoteTime) =>
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EdelmetalleApiResponse
-            {
-                GoldUsd = 2500m,
-                GoldEur = 2280m,
-                SilverUsd = 30m,
-                SilverEur = 28m,
-                PlatinumUsd = 1000m,
-                PlatinumEur = 910m,
-                PalladiumUsd = 1050m,
-                PalladiumEur = 960m,
-                Timestamp = quoteTime.ToUnixTimeSeconds(),
-                ExchangeRateEurUsd = 1.095m
-            });
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(TestQuote.Create(quoteTime));
 
     // [R]IGHT-BICEP: A valid quote is saved with its exchange rate. The result is the number of new ticks
     [Fact]
@@ -105,7 +92,7 @@ public class IngestPricesUseCaseTests
         // Assert
         Assert.Equal(8, newTicks);
         Assert.Equal(8, _savedPrices.Count);
-        Assert.Equal("save with rate 1.095", _writes[0]);
+        Assert.Equal("save with rate 1.1", _writes[0]);
     }
 
     // RIGHT-[B]ICEP: Shortly after midnight, the latest quote still belongs to the previous day
@@ -150,7 +137,7 @@ public class IngestPricesUseCaseTests
     public async Task ExecuteAsync_WhenUpstreamReturnsNoQuote_ThrowsWithoutWriting()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(ExternalApiException.InvalidPayload());
 
         // Act & Assert
@@ -163,8 +150,8 @@ public class IngestPricesUseCaseTests
     public async Task ExecuteAsync_WhenQuoteIsInvalid_ThrowsWithoutWriting()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EdelmetalleApiResponse { GoldUsd = -100m });
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TestQuote.Create(Now).WithPrice("XAU", new MetalPrice(Usd: -100m, Eur: -100m)));
 
         // Act & Assert
         await Assert.ThrowsAsync<UpstreamValidationException>(() => _useCase.ExecuteAsync());
@@ -237,7 +224,7 @@ public class IngestPricesUseCaseTests
 
         // Assert
         Assert.Equal(
-            ["save with rate 1.095", "aggregate 2026-11-28", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"],
+            ["save with rate 1.1", "aggregate 2026-11-28", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"],
             _writes);
     }
 
@@ -253,7 +240,7 @@ public class IngestPricesUseCaseTests
         _writes.Clear();
         _clock.Advance(new TimeSpan(6, 59, 0));
         await _useCase.ExecuteAsync();
-        Assert.Equal(["save with rate 1.095"], _writes);
+        Assert.Equal(["save with rate 1.1"], _writes);
 
         // Act & Assert - 22:00
         _writes.Clear();
@@ -278,6 +265,6 @@ public class IngestPricesUseCaseTests
         await _useCase.ExecuteAsync();
 
         // Assert
-        Assert.Equal(["save with rate 1.095", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"], _writes);
+        Assert.Equal(["save with rate 1.1", "aggregate 2026-11-29", "prune before 2026-11-22 00:00"], _writes);
     }
 }

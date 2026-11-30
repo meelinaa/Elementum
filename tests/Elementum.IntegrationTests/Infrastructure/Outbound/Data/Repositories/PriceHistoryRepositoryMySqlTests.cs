@@ -1,6 +1,5 @@
 using System.Data.Common;
 using Elementum.Application.Mapping;
-using Elementum.Application.Models;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Domain.ValueObjects;
@@ -267,22 +266,8 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
 
     private static IReadOnlyList<PriceHistory> CreateTickSet(long timestamp)
     {
-        var payload = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500.00m,
-            GoldEur = 2280.00m,
-            SilverUsd = 30.00m,
-            SilverEur = 27.00m,
-            PlatinumUsd = 1000.00m,
-            PlatinumEur = 910.00m,
-            PalladiumUsd = 1050.00m,
-            PalladiumEur = 960.00m,
-            ExchangeRateEurUsd = 1.095m,
-            Timestamp = timestamp
-        };
-
         var metalIds = new Dictionary<string, int> { ["XAU"] = 1, ["XAG"] = 2, ["XPT"] = 3, ["XPD"] = 4 };
-        return payload.ToPriceHistoryEntities(metalIds);
+        return TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(timestamp)).ToPriceHistoryEntities(metalIds);
     }
 
     private sealed class QueryCounter : DbCommandInterceptor

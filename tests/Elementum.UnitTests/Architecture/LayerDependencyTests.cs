@@ -147,6 +147,17 @@ public class LayerDependencyTests
         Assert.True(result.IsSuccessful, "Application layer must not depend on Microsoft.EntityFrameworkCore");
     }
 
+    [Theory]
+    [InlineData(typeof(Metal))]
+    [InlineData(typeof(LivePricesUseCase))]
+    public void Core_ShouldNot_UseJson(Type typeInAssembly)
+    {
+        // The format of a response belongs to its adapter, so another provider only needs another adapter
+        var references = typeInAssembly.Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name);
+
+        Assert.DoesNotContain("System.Text.Json", references);
+    }
+
     [Fact]
     public void Infrastructure_ShouldNot_HaveDependencyOn_PresentationLayers()
     {

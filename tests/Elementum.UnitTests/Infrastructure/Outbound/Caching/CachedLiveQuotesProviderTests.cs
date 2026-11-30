@@ -10,13 +10,7 @@ namespace Elementum.UnitTests.Infrastructure.Outbound.Caching;
 
 public class CachedLiveQuotesProviderTests
 {
-    private static readonly EdelmetalleApiResponse Quote = new()
-    {
-        GoldUsd = 2500m,
-        GoldEur = 2300m,
-        Timestamp = 1786975085,
-        ExchangeRateEurUsd = 1.15m
-    };
+    private static readonly MarketQuote Quote = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1786975085));
 
     /// <summary>A request that does not finish must fail the test instead of blocking it.</summary>
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
@@ -64,7 +58,7 @@ public class CachedLiveQuotesProviderTests
     public async Task GetLiveQuoteAsync_WhenRequestedInParallel_InvokesInnerOnce()
     {
         // Arrange
-        var upstream = new TaskCompletionSource<EdelmetalleApiResponse>();
+        var upstream = new TaskCompletionSource<MarketQuote>();
         var decorator = CreateDecorator();
         _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>())).Returns(upstream.Task);
 
@@ -140,7 +134,7 @@ public class CachedLiveQuotesProviderTests
     {
         private bool _disposed;
 
-        public async Task<EdelmetalleApiResponse> GetLiveQuoteAsync(CancellationToken cancellationToken)
+        public async Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken)
         {
             started.SetResult();
             await finish;

@@ -12,9 +12,9 @@ namespace Elementum.Application.Services;
 public class LiveQuotesProvider : ILiveQuotesProvider
 {
     private readonly IMetalsApiClient _apiClient;
-    private readonly IValidator<EdelmetalleApiResponse> _validator;
+    private readonly IValidator<MarketQuote> _validator;
 
-    public LiveQuotesProvider(IMetalsApiClient apiClient, IValidator<EdelmetalleApiResponse> validator)
+    public LiveQuotesProvider(IMetalsApiClient apiClient, IValidator<MarketQuote> validator)
     {
         ArgumentNullException.ThrowIfNull(apiClient);
         ArgumentNullException.ThrowIfNull(validator);
@@ -24,9 +24,9 @@ public class LiveQuotesProvider : ILiveQuotesProvider
     }
 
     /// <inheritdoc />
-    public async Task<EdelmetalleApiResponse> GetLiveQuoteAsync(CancellationToken cancellationToken = default)
+    public async Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken = default)
     {
-        var quote = await _apiClient.GetEdelmetallePricesAsync(cancellationToken);
+        var quote = await _apiClient.GetQuoteAsync(cancellationToken);
 
         var result = await _validator.ValidateAsync(quote, cancellationToken);
         if (!result.IsValid)

@@ -15,8 +15,6 @@ namespace Elementum.Application.Inbound.UseCases.Prices;
 /// </summary>
 public class LivePricesUseCase : ILivePricesUseCase
 {
-    private const string DefaultExchangeName = "EDELMETALLE";
-
     /// <summary>
     /// How far back the previous close is searched. Covers holidays and outages of the Worker. An even older close
     /// would be compared as if it were from the previous trading day.
@@ -69,7 +67,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         {
             Symbol = metal.Symbol,
             MetalName = metal.Name,
-            Exchange = DefaultExchangeName,
+            Exchange = quote.Source,
             Currency = normCurrency,
             EntryDate = quote.TradingDay,
             ReferenceTimestamp = quote.Timestamp,
@@ -94,7 +92,7 @@ public class LivePricesUseCase : ILivePricesUseCase
 
     private static LiveMetalPriceDto MapMetalItem(
         MetalCatalog.Entry metal,
-        EdelmetalleApiResponse quote,
+        MarketQuote quote,
         IReadOnlyList<DailyPriceSummary> summaries)
     {
         var (usd, usdPrevClose) = ResolveSession(summaries, metal, DomainConstants.Currencies.Usd, quote);
@@ -127,7 +125,7 @@ public class LivePricesUseCase : ILivePricesUseCase
         IReadOnlyList<DailyPriceSummary> summaries,
         MetalCatalog.Entry metal,
         string currency,
-        EdelmetalleApiResponse quote)
+        MarketQuote quote)
     {
         var day = quote.TradingDay;
         var livePrice = quote.GetPrice(metal.Symbol, currency);

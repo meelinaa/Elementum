@@ -25,7 +25,7 @@ public class UpstreamFailureWebApplicationFactory : CustomWebApplicationFactory
         builder.ConfigureServices(services =>
         {
             var mockMetalsApi = new Mock<IMetalsApiClient>();
-            mockMetalsApi.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            mockMetalsApi.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(ExternalApiException.InvalidPayload());
 
             services.RemoveAll<IMetalsApiClient>();

@@ -10,6 +10,8 @@ namespace Elementum.UnitTests.Application.Services;
 
 public class LiveQuotesProviderTests
 {
+    private static readonly MarketQuote Quote = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1786975085));
+
     private readonly Mock<IMetalsApiClient> _apiClientMock = new();
     private readonly LiveQuotesProvider _provider;
 
@@ -17,7 +19,7 @@ public class LiveQuotesProviderTests
     {
         _provider = new LiveQuotesProvider(
             _apiClientMock.Object,
-            new EdelmetalleApiResponseValidator(new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(1786975085))));
+            new MarketQuoteValidator(new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(Quote.Timestamp))));
     }
 
     // [R]IGHT-BICEP: Verifies that fresh quotes are fetched directly from API and returned
@@ -25,27 +27,23 @@ public class LiveQuotesProviderTests
     public async Task GetLiveQuoteAsync_WhenApiReturnsData_ReturnsQuote()
     {
         // Arrange
-        var quote = ValidQuote();
-
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(quote);
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Quote);
 
         // Act
         var result = await _provider.GetLiveQuoteAsync(CancellationToken.None);
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal(2500m, result.GoldUsd);
-        _apiClientMock.Verify(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Same(Quote, result);
+        _apiClientMock.Verify(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // RIGHT-BIC[E]P: an empty JSON object ({}) means zero prices and must not be served as real quotes
+    // RIGHT-BIC[E]P: if the provider does not send a price, it is 0 and must not be served as a real price
     [Fact]
-    public async Task GetLiveQuoteAsync_WhenPricesAreZero_ThrowsUpstreamValidationException()
+    public async Task GetLiveQuoteAsync_WhenPriceIsZero_ThrowsUpstreamValidationException()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EdelmetalleApiResponse());
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Quote.WithPrice("XAU", new MetalPrice(Usd: 0m, Eur: 0m)));
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<UpstreamValidationException>(
@@ -58,14 +56,16 @@ public class LiveQuotesProviderTests
     public async Task GetLiveQuoteAsync_WhenPricesAreImplausible_NamesAllOfThem()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ValidQuote() with { SilverUsd = 0m, PalladiumEur = 0m });
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Quote
+                .WithPrice("XAG", new MetalPrice(Usd: 0m, Eur: 30m))
+                .WithPrice("XPD", new MetalPrice(Usd: 1100m, Eur: 0m)));
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<UpstreamValidationException>(
             () => _provider.GetLiveQuoteAsync(CancellationToken.None));
         Assert.Equal(
-            "Upstream Edelmetalle API data validation failed: "
+            "The quote of the upstream is not plausible: "
             + "Silver (USD) price is outside plausible market boundaries (1 - 1,000 USD). "
             + "Palladium (EUR) price is outside plausible market boundaries (50 - 10,000 EUR).",
             exception.Message);
@@ -76,24 +76,10 @@ public class LiveQuotesProviderTests
     public async Task GetLiveQuoteAsync_WhenApiThrowsException_RethrowsException()
     {
         // Arrange
-        _apiClientMock.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+        _apiClientMock.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Remote API unavailable"));
 
         // Act & Assert
         await Assert.ThrowsAsync<HttpRequestException>(() => _provider.GetLiveQuoteAsync(CancellationToken.None));
     }
-
-    private static EdelmetalleApiResponse ValidQuote() => new()
-    {
-        GoldUsd = 2500m,
-        GoldEur = 2300m,
-        SilverUsd = 30m,
-        SilverEur = 27m,
-        PlatinumUsd = 1000m,
-        PlatinumEur = 920m,
-        PalladiumUsd = 1100m,
-        PalladiumEur = 1010m,
-        Timestamp = 1786975085,
-        ExchangeRateEurUsd = 1.15m
-    };
 }

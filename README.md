@@ -50,9 +50,9 @@
 
 | Component | Layer | Description |
 |-----------|-------|-------------|
-| **Elementum.Domain** | Domain | Pure enterprise business models (`Metal`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IDistributedLockProvider`). |
+| **Elementum.Domain** | Domain | Pure enterprise business models (`Metal`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), domain service (`TradingAnalysisCalculator`), the catalog of all metals (`MetalCatalog`), and the repository ports. |
 | **Elementum.Contracts** | Contracts | DTOs of the REST API, shared by the API and the CLI. Has no dependencies. |
-| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the `IMetalsApiClient` port, mappers, and fail-fast options. |
+| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), the quote model (`MarketQuote`), the other ports (`IMetalsApiClient`, `IDistributedLockProvider`, `IDatabaseInitializer`), mappers, and fail-fast options. |
 | **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache for the price history (L1 + optional Redis L2), the live prices, and the upstream quotes (L1 only), EF Core distributed lock. |
 | **Elementum.Api** | Presentation (Driving Adapter) | ASP.NET Core REST API exposing live prices, trading indicators, and historical data with IP-based Rate Limiting. |
 | **Elementum.Worker** | Presentation (Driving Adapter) | Background daemon for periodic price ingestion, candle consolidation, retention cleanup, and `System.Diagnostics.Metrics` instrumentation (`IngestionMetrics`). |
@@ -92,14 +92,14 @@ flowchart TB
         UC_LIVE["LivePricesUseCase"]
         UC_HIST["GetPriceHistoryUseCase"]
         UC_INGEST["IngestPricesUseCase"]
-        APP_PORTS["Outbound Interfaces<br/>(IMetalsApiClient, ILiveQuotesProvider)"]
+        APP_PORTS["Outbound Interfaces<br/>(IMetalsApiClient, ILiveQuotesProvider,<br/>IDistributedLockProvider, IDatabaseInitializer)"]
     end
 
     subgraph Domain["Domain"]
         ENTITIES["Entities & Aggregates<br/>(Metal, PriceHistory, DailyPriceSummary)"]
         VO["Value Objects<br/>(Currency, OhlcCandle)"]
         DS["Domain Services<br/>(TradingAnalysisCalculator)"]
-        DOMAIN_PORTS["Outbound Ports<br/>(IPriceHistoryReadRepository,<br/>IPriceHistoryWriteRepository, IDistributedLockProvider)"]
+        DOMAIN_PORTS["Outbound Ports<br/>(IPriceHistoryReadRepository,<br/>IPriceHistoryWriteRepository)"]
     end
 
     subgraph Infrastructure["Infrastructure"]

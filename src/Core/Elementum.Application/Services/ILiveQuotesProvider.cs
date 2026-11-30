@@ -10,5 +10,5 @@ public interface ILiveQuotesProvider
 {
     /// <exception cref="ExternalApiException">The upstream response is empty or is not valid JSON.</exception>
     /// <exception cref="UpstreamValidationException">The quote contains implausible values.</exception>
-    Task<EdelmetalleApiResponse> GetLiveQuoteAsync(CancellationToken cancellationToken = default);
+    Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken = default);
 }

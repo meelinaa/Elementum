@@ -7,7 +7,7 @@ namespace Elementum.Application.Mapping;
 
 /// <summary>
 /// Central mapper: Transforms domain and persistence entities to application-level DTOs,
-/// and maps external upstream vendor payloads into domain entities.
+/// and maps quotes into domain entities.
 /// </summary>
 public static class PriceHistoryMapper
 {
@@ -58,14 +58,14 @@ public static class PriceHistoryMapper
     }
 
     /// <summary>
-    /// Maps an incoming <see cref="EdelmetalleApiResponse"/> into one <see cref="PriceHistory"/> tick per metal and
+    /// Maps a <see cref="MarketQuote"/> into one <see cref="PriceHistory"/> tick per metal and
     /// currency. Metals that are missing in <paramref name="metalSymbolToIdMap"/> are skipped.
     /// </summary>
     public static IReadOnlyList<PriceHistory> ToPriceHistoryEntities(
-        this EdelmetalleApiResponse response,
+        this MarketQuote quote,
         IReadOnlyDictionary<string, int> metalSymbolToIdMap)
     {
-        ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(quote);
         ArgumentNullException.ThrowIfNull(metalSymbolToIdMap);
 
         return
@@ -76,10 +76,10 @@ public static class PriceHistoryMapper
                select PriceHistory.Create(
                    metalId: metalSymbolToIdMap[metal.Symbol],
                    currency: currency,
-                   entryDate: response.TradingDay,
-                   price: response.GetPrice(metal.Symbol, currency),
+                   entryDate: quote.TradingDay,
+                   price: quote.GetPrice(metal.Symbol, currency),
                    symbol: $"{metal.Symbol}{currency}",
-                   referenceTimestamp: response.Timestamp)
+                   referenceTimestamp: quote.Timestamp)
         ];
     }
 }

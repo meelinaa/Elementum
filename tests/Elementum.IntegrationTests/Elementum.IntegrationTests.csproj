@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Elementum.Tests" />
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 
 </Project>

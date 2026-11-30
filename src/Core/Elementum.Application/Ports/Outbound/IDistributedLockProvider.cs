@@ -1,4 +1,4 @@
-namespace Elementum.Domain.Ports.Outbound;
+namespace Elementum.Application.Ports.Outbound;
 
 /// <summary>
 /// Represents an acquired or unacquired distributed lock handle.

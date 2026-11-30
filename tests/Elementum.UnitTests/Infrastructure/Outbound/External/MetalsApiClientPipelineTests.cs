@@ -23,23 +23,23 @@ public class MetalsApiClientPipelineTests
 
     // RIGHT-BIC[E]P: a short upstream hiccup (200 with an empty body) is retried like a transient error
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenFirstBodyIsEmpty_RetriesAndReturnsPrices()
+    public async Task GetQuoteAsync_WhenFirstBodyIsEmpty_RetriesAndReturnsPrices()
     {
         // Arrange
         var network = new StubNetwork((attempt, _) => Task.FromResult(Ok(attempt == 1 ? "" : ValidBody)));
         await using var provider = BuildProvider(network);
 
         // Act
-        var result = await provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync();
+        var result = await provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync();
 
         // Assert
-        Assert.Equal(4410.6m, result?.GoldUsd);
+        Assert.Equal(4410.6m, result?.GetPrice("XAU", "USD"));
         Assert.Equal(2, network.Attempts);
     }
 
     // RIGHT-[B]ICEP: an upstream that stays empty is given up after the configured 3 retries
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenBodyStaysEmpty_ThrowsExternalApiExceptionAfterRetries()
+    public async Task GetQuoteAsync_WhenBodyStaysEmpty_ThrowsExternalApiExceptionAfterRetries()
     {
         // Arrange
         var network = new StubNetwork((_, _) => Task.FromResult(Ok("")));
@@ -47,13 +47,13 @@ public class MetalsApiClientPipelineTests
 
         // Act & Assert
         await Assert.ThrowsAsync<ExternalApiException>(
-            () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync());
+            () => provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync());
         Assert.Equal(4, network.Attempts);
     }
 
     // RIGHT-BIC[E]P: an upstream that never answers ends with Polly's timeout (mapped to 504 by the API)
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenUpstreamNeverAnswers_ThrowsTimeoutRejectedException()
+    public async Task GetQuoteAsync_WhenUpstreamNeverAnswers_ThrowsTimeoutRejectedException()
     {
         // Arrange
         var network = new StubNetwork(async (_, token) =>
@@ -65,12 +65,12 @@ public class MetalsApiClientPipelineTests
 
         // Act & Assert
         await Assert.ThrowsAsync<TimeoutRejectedException>(
-            () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync());
+            () => provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync());
     }
 
     // RIGHT-BIC[E]P: the Polly timeouts end with the headers, so a body that stalls needs its own limit
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenBodyStalls_ThrowsTimeoutException()
+    public async Task GetQuoteAsync_WhenBodyStalls_ThrowsTimeoutException()
     {
         // Arrange
         var network = new StubNetwork((_, _) => Task.FromResult(
@@ -80,13 +80,13 @@ public class MetalsApiClientPipelineTests
 
         // Act & Assert
         await Assert.ThrowsAsync<TimeoutException>(
-            () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync(testLimit.Token));
+            () => provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync(testLimit.Token));
     }
 
     // RIGHT-BIC[E]P: A cancelled call is normal, e.g. if a caller closes the connection or the Worker stops.
     // It must not look like an error in the log
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenCallerCancels_DoesNotLogAnError()
+    public async Task GetQuoteAsync_WhenCallerCancels_DoesNotLogAnError()
     {
         // Arrange
         using var caller = new CancellationTokenSource();
@@ -100,7 +100,7 @@ public class MetalsApiClientPipelineTests
 
         // Act
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync(caller.Token));
+            () => provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync(caller.Token));
 
         // Assert
         Assert.DoesNotContain(provider.GetFakeLogCollector().GetSnapshot(), record => record.Level >= LogLevel.Error);

@@ -1,5 +1,4 @@
 using Elementum.Application.Mapping;
-using Elementum.Application.Models;
 using Elementum.Domain.Entities;
 using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data;
@@ -190,19 +189,7 @@ public class PriceHistoryRepositoryTests
     {
         // Arrange
         var (db, repo) = CreateTestSetup();
-        var data = new EdelmetalleApiResponse
-        {
-            GoldUsd = 4410.6m,
-            GoldEur = 3803.8m,
-            SilverUsd = 65.7m,
-            SilverEur = 56.6m,
-            PlatinumUsd = 1773.5m,
-            PlatinumEur = 1529.59m,
-            PalladiumUsd = 1334m,
-            PalladiumEur = 1150.53m,
-            Timestamp = 1786975085,
-            ExchangeRateEurUsd = 1.15m
-        };
+        var data = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1786975085));
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
         var entities = data.ToPriceHistoryEntities(metalsMap);
@@ -219,7 +206,7 @@ public class PriceHistoryRepositoryTests
 
         var goldCandleUsd = await db.DailyPriceSummaries.FirstOrDefaultAsync(s => s.MetalId == 1 && s.Currency == "USD");
         Assert.NotNull(goldCandleUsd);
-        Assert.Equal(OhlcCandle.FromSinglePrice(4410.6m), goldCandleUsd.ToOhlcCandle());
+        Assert.Equal(OhlcCandle.FromSinglePrice(2420m), goldCandleUsd.ToOhlcCandle());
     }
 
     // [R]IGHT-BICEP: Verifies that retention pruning removes hourly ticks older than the threshold

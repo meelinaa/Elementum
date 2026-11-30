@@ -1,5 +1,4 @@
 using Elementum.Application.Mapping;
-using Elementum.Application.Models;
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Data.Repositories;
@@ -42,19 +41,7 @@ public class PriceHistoryIdempotencyTests
         var pruner = new PriceHistoryPruner();
         var repository = new PriceHistoryRepository(db, aggregator, pruner);
 
-        var payload = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500.00m,
-            GoldEur = 2280.00m,
-            SilverUsd = 30.00m,
-            SilverEur = 27.00m,
-            PlatinumUsd = 1000.00m,
-            PlatinumEur = 910.00m,
-            PalladiumUsd = 1050.00m,
-            PalladiumEur = 960.00m,
-            ExchangeRateEurUsd = 1.095m,
-            Timestamp = 1723900000
-        };
+        var payload = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1723900000));
 
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
         var entities = payload.ToPriceHistoryEntities(metalsMap);
@@ -81,19 +68,7 @@ public class PriceHistoryIdempotencyTests
         var repository = new PriceHistoryRepository(db, new DailyCandleAggregator(), new PriceHistoryPruner());
         var metalsMap = db.Metals.ToDictionary(m => m.Symbol, m => m.Id);
 
-        var firstPayload = new EdelmetalleApiResponse
-        {
-            GoldUsd = 2500.00m,
-            GoldEur = 2280.00m,
-            SilverUsd = 30.00m,
-            SilverEur = 27.00m,
-            PlatinumUsd = 1000.00m,
-            PlatinumEur = 910.00m,
-            PalladiumUsd = 1050.00m,
-            PalladiumEur = 960.00m,
-            ExchangeRateEurUsd = 1.095m,
-            Timestamp = 1723900000
-        };
+        var firstPayload = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1723900000));
 
         var secondPayload = firstPayload with { Timestamp = 1723903600 };
 
