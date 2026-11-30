@@ -10,11 +10,8 @@ public static class CliStrings
 
     // --- Footer & navigation ---
     public const string LastUpdateFromPrefix = "Last update from:";
-    public const string FooterBackToMenu = "[ESC/←] Back to menu";
-    public const string FooterToggleCurrency = "[C] Toggle Currency (EUR/USD)";
-    public const string FooterReloadHint = "[R] Reload data";
-    public const string PressToSelectEscBack = "Press 1–4 to select. [ESC/←] Back to menu.";
-    public const string PressToSelectHistoryEscBack = "Press 1–4 to select. [ESC] Back to metal selection.";
+    public const string FooterKeys = "[ESC/←] Back   [C] Switch currency (EUR/USD)   [R] Reload";
+    public const string PressToSelect = "Press 1–4 to select.";
 
     // --- Main menu ---
     public const string MenuTitle = "ELEMENTUM - METALS DASHBOARD";
@@ -50,12 +47,12 @@ public static class CliStrings
     public const string HistoryDailyDescription = "24 hours (last price of every hour)";
     public const string HistoryWeeklyDescription = "7 days (morning, midday, evening per day)";
     public const string HistoryMonthlyDescription = "30 days (daily close)";
-    public const string HistoryYearlyDescription = "12 months (average daily close)";
+    public const string HistoryYearlyDescription = "12 months (close of every month)";
     public const string HistoryNoDataMessage = "There are no saved prices for this period.";
     public const string HistoryNoDataTip = "Tip: Start the Worker. It saves prices and creates daily candles.";
     public const string HistorySparklineSectionTitle = "Sparkline";
     public const string HistoryPriceDevelopmentSectionTitle = "Price development";
 
     // --- Info view ---
-    public const string InfoTitle = "INFO — SYSTEM ARCHITECTURE & FEATURES";
+    public const string InfoTitle = "INFO";
 }

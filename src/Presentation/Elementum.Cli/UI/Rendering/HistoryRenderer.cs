@@ -25,9 +25,9 @@ public static class HistoryRenderer
         return period is null ? title : $"{title} · {period}";
     }
 
-    /// <summary>Outer box width. Views with many bars are wider than the others.</summary>
+    /// <summary>Outer box width. Views with many bars are wider than the others, but at most 79 characters.</summary>
     public static int ComputeHistoryViewWidth(int entryCount) =>
-        Math.Max(CliConstants.ViewWidth, 2 + YAxisLabelWidth + 4 + entryCount * 2);
+        Math.Max(CliConstants.ViewWidth, YAxisLabelWidth + 9 + entryCount * 2);
 
     /// <summary>Renders the period selection screen (Daily/Weekly/Monthly/Yearly).</summary>
     public static void RenderPeriodSelection(Metal metal)
@@ -40,7 +40,7 @@ public static class HistoryRenderer
         RenderOption(HistoryPeriod.Yearly, CliStrings.HistoryYearlyDescription);
         CliOutputHelper.RenderBoxBottom();
         Console.WriteLine();
-        Console.WriteLine("  " + CliStrings.PressToSelectHistoryEscBack);
+        Console.WriteLine("  " + CliStrings.PressToSelect);
         CliOutputHelper.RenderViewFooter();
 
         static void RenderOption(HistoryPeriod period, string description) =>
@@ -68,13 +68,14 @@ public static class HistoryRenderer
 
         var prices = points.Select(point => point.Price).ToArray();
 
-        CliOutputHelper.RenderSectionTitle($"{CliStrings.HistorySparklineSectionTitle} — {period}", width);
-        RenderSparkline(metal.Symbol, prices, currencySymbol);
+        CliOutputHelper.RenderSectionTitle(CliStrings.HistorySparklineSectionTitle, width);
+        RenderSparkline(metal.Symbol, prices, currencySymbol, width);
+        CliOutputHelper.RenderBoxBottom(width);
 
         CliOutputHelper.RenderSectionTitle($"{CliStrings.HistoryPriceDevelopmentSectionTitle} ({currency})", width);
-        RenderBarChart(prices);
+        RenderBarChart(prices, width);
+        CliOutputHelper.RenderBoxBottom(width);
 
-        Console.WriteLine();
         Console.WriteLine(BuildSummary(period, points));
         CliOutputHelper.RenderViewFooter(totalWidth: width);
     }
@@ -95,18 +96,21 @@ public static class HistoryRenderer
             : SparklineLevels[(int)Math.Round((price - min) / range * (SparklineLevels.Length - 1))]));
     }
 
-    private static void RenderSparkline(string symbol, decimal[] prices, string currencySymbol)
+    private static void RenderSparkline(string symbol, decimal[] prices, string currencySymbol, int width)
     {
         // A single price cannot be compared with another one.
         decimal? change = prices.Length > 1 ? (prices[^1] - prices[0]) / prices[0] * 100 : null;
 
-        Console.WriteLine();
-        Console.Write($"    {symbol,-6} │ {CliValueFormatter.FormatCurrency(prices[^1], currencySymbol)} │ ");
-        CliValueFormatter.WriteColoredValue(CliValueFormatter.FormatPercentWithSign(change), change);
-        Console.WriteLine($" │ {BuildSparkline(prices)}");
+        var start = $" {symbol} │ {CliValueFormatter.FormatCurrency(prices[^1], currencySymbol)} │ ";
+        var changeText = CliValueFormatter.FormatPercentWithSign(change);
+        var end = $" │ {BuildSparkline(prices)}";
+
+        Console.Write("  │" + start);
+        CliValueFormatter.WriteColoredValue(changeText, change);
+        Console.WriteLine(end.PadRight(width - 6 - start.Length - changeText.Length) + "│");
     }
 
-    private static void RenderBarChart(decimal[] prices)
+    private static void RenderBarChart(decimal[] prices, int width)
     {
         var min = prices.Min();
         var max = prices.Max();
@@ -126,18 +130,17 @@ public static class HistoryRenderer
                 ? CliValueFormatter.FormatPrice(min + range * row / BarChartHeight)
                 : "";
             var bars = string.Concat(barHeights.Select(height => height >= row ? "██" : "  "));
-            Console.WriteLine($"  {label.PadLeft(YAxisLabelWidth)} │{bars}");
+            CliOutputHelper.RenderBoxLine($"{label,YAxisLabelWidth} │{bars}", width);
         }
 
-        Console.WriteLine($"  {new string(' ', YAxisLabelWidth)} └──{new string('─', prices.Length * 2)}");
+        CliOutputHelper.RenderBoxLine($"{new string(' ', YAxisLabelWidth)} └{new string('─', prices.Length * 2)}", width);
     }
 
     private static string BuildSummary(HistoryPeriod period, IReadOnlyList<ChartPoint> points)
     {
         var format = period switch
         {
-            HistoryPeriod.Monthly => CliConstants.DisplayDateFormat,
-            HistoryPeriod.Yearly => CliConstants.DisplayMonthFormat,
+            HistoryPeriod.Monthly or HistoryPeriod.Yearly => CliConstants.DisplayDateFormat,
             _ => CliConstants.DisplayDateMinuteFormat
         };
         var first = CliValueFormatter.FormatTime(points[0].Time, format);

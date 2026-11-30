@@ -47,7 +47,6 @@ public static class DashboardRenderer
         }
 
         Console.WriteLine(TableFormatter.BuildBottomBorder(prefix, widths));
-        Console.WriteLine();
         CliOutputHelper.RenderViewFooter(CliValueFormatter.FormatTime(lastUpdate, CliConstants.DisplayDateTimeFormat));
     }
 }

@@ -145,19 +145,20 @@ public class ChartBuilderTests
             points);
     }
 
-    // RIGHT-BI[C]EP: every month has the average of its days. The same month of another year is separate
+    // RIGHT-BI[C]EP: every month has its real close. Before, the average of the current month looked like the current
+    // price, and the change compared averages. The same month of another year is separate
     [Fact]
-    public void BuildYearly_ReturnsAverageCloseOfEachMonthInOrder()
+    public void BuildYearly_ReturnsCloseOfEachMonthInOrder()
     {
         // Act
         var points = ChartBuilder.BuildYearly(
-            [Candle(2026, 1, 20, 3000m), Candle(2025, 1, 15, 4000m), Candle(2026, 1, 10, 2000m), Candle(2026, 2, 1, 1m)]);
+            [Candle(2026, 1, 30, 3000m), Candle(2025, 1, 15, 4000m), Candle(2026, 1, 10, 2000m), Candle(2026, 2, 1, 1m)]);
 
         // Assert
         Assert.Equal(
             [
-                new ChartPoint(Local("2025-01-01 00:00:00"), 4000m),
-                new ChartPoint(Local("2026-01-01 00:00:00"), 2500m),
+                new ChartPoint(Local("2025-01-15 00:00:00"), 4000m),
+                new ChartPoint(Local("2026-01-30 00:00:00"), 3000m),
                 new ChartPoint(Local("2026-02-01 00:00:00"), 1m)
             ],
             points);

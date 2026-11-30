@@ -16,9 +16,9 @@ public static class MenuRenderer
     /// <summary>Draws the whole menu (title, hint, all entries with the selection). The cursor stays below it.</summary>
     public static void Render(MainMenu menu)
     {
-        Console.WriteLine(new string('=', CliConstants.MenuWidth));
+        Console.WriteLine(new string('=', CliConstants.ViewWidth));
         Console.WriteLine(Center(CliStrings.MenuTitle));
-        Console.WriteLine(new string('=', CliConstants.MenuWidth));
+        Console.WriteLine(new string('=', CliConstants.ViewWidth));
         Console.WriteLine();
         Console.WriteLine(Center(CliStrings.MenuNavigateHint));
         Console.WriteLine();
@@ -34,9 +34,9 @@ public static class MenuRenderer
 
         // FooterLines
         Console.WriteLine();
-        Console.WriteLine(new string('-', CliConstants.MenuWidth));
+        Console.WriteLine(new string('-', CliConstants.ViewWidth));
         Console.WriteLine(Center(CliStrings.MenuFooterHint));
-        Console.WriteLine(new string('=', CliConstants.MenuWidth));
+        Console.WriteLine(new string('=', CliConstants.ViewWidth));
     }
 
     /// <summary>Draws the previous and the new selection.</summary>
@@ -47,7 +47,7 @@ public static class MenuRenderer
             return;
 
         var cursorRow = Console.CursorTop;
-        if (Console.WindowWidth < CliConstants.MenuWidth || cursorRow < GetLinesAboveCursor(menu, 0))
+        if (Console.WindowWidth < CliConstants.ViewWidth || cursorRow < GetLinesAboveCursor(menu, 0))
         {
             // The window is too small: the lines are wrapped, or the first entries are no longer visible.
             CliOutputHelper.SafeClear();
@@ -86,5 +86,5 @@ public static class MenuRenderer
         }
     }
 
-    private static string Center(string text) => new string(' ', (CliConstants.MenuWidth - text.Length) / 2) + text;
+    private static string Center(string text) => new string(' ', (CliConstants.ViewWidth - text.Length) / 2) + text;
 }

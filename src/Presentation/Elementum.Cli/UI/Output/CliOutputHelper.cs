@@ -31,49 +31,55 @@ public static class CliOutputHelper
     public static void RenderViewHeader(string title, int totalWidth = CliConstants.ViewWidth)
     {
         Console.WriteLine();
-        Console.WriteLine("╔" + new string('═', totalWidth - 2) + "╗");
-        Console.WriteLine("║ " + title.PadRight(totalWidth - 4) + " ║");
-        Console.WriteLine("╠" + new string('═', totalWidth - 2) + "╣");
+        RenderFrame(totalWidth, title);
     }
 
-    /// <summary>Draws a section title box (single-line, e.g. "Price development (USD)").</summary>
+    /// <summary>
+    /// Opens a section box. To save space, the title is part of the border, e.g. "┌─ Price development (USD) ───┐".
+    /// </summary>
     /// <param name="title">Section title text.</param>
     /// <param name="totalWidth">Outer width aligned with header/footer.</param>
     public static void RenderSectionTitle(string title, int totalWidth = CliConstants.ViewWidth)
     {
         Console.WriteLine();
-        Console.WriteLine("  ┌" + new string('─', totalWidth - 6) + "┐");
-        Console.WriteLine("  │ " + title.PadRight(totalWidth - 8) + " │");
-        Console.WriteLine("  ├" + new string('─', totalWidth - 6) + "┤");
+        Console.WriteLine($"  ┌─ {title} ".PadRight(totalWidth - 3, '─') + "┐");
     }
+
+    /// <summary>Writes one line between the borders of a section box.</summary>
+    public static void RenderBoxLine(string text, int totalWidth = CliConstants.ViewWidth) =>
+        Console.WriteLine("  │" + text.PadRight(totalWidth - 6) + "│");
 
     /// <summary>Writes a text into a section box. A text that is too long, e.g. a path, continues on the next line.</summary>
     public static void RenderBoxText(string text)
     {
         IEnumerable<string> lines = text.Length == 0 ? [""] : text.Chunk(BoxTextWidth).Select(line => new string(line));
         foreach (var line in lines)
-            Console.WriteLine("  │ " + line.PadRight(BoxTextWidth) + " │");
+            RenderBoxLine(" " + line);
     }
 
     /// <summary>Closes a section box.</summary>
-    public static void RenderBoxBottom() => Console.WriteLine("  └" + new string('─', BoxTextWidth + 2) + "┘");
+    public static void RenderBoxBottom(int totalWidth = CliConstants.ViewWidth) =>
+        Console.WriteLine("  └" + new string('─', totalWidth - 6) + "┘");
 
     /// <summary>Draws the view footer: optional time of the data, and the keys that work in every view.</summary>
     /// <param name="lastUpdate">Formatted time of the data. Without it, there is no such line.</param>
     /// <param name="totalWidth">Outer box width.</param>
     public static void RenderViewFooter(string? lastUpdate = null, int totalWidth = CliConstants.ViewWidth)
     {
-        Console.WriteLine();
-        Console.WriteLine("╟" + new string('─', totalWidth - 2) + "╢");
-        if (lastUpdate is not null)
-            RenderFooterLine($"{CliStrings.LastUpdateFromPrefix} {lastUpdate}");
-        RenderFooterLine(CliStrings.FooterBackToMenu);
-        RenderFooterLine(CliStrings.FooterToggleCurrency);
-        RenderFooterLine(CliStrings.FooterReloadHint);
-        Console.WriteLine("╚" + new string('═', totalWidth - 2) + "╝");
-        Console.WriteLine();
+        string[] lines = lastUpdate is null
+            ? [CliStrings.FooterKeys]
+            : [$"{CliStrings.LastUpdateFromPrefix} {lastUpdate}", CliStrings.FooterKeys];
 
-        void RenderFooterLine(string text) => Console.WriteLine("║ " + text.PadRight(totalWidth - 4) + " ║");
+        Console.WriteLine();
+        RenderFrame(totalWidth, lines);
+    }
+
+    private static void RenderFrame(int totalWidth, params string[] lines)
+    {
+        Console.WriteLine("╔" + new string('═', totalWidth - 2) + "╗");
+        foreach (var line in lines)
+            Console.WriteLine("║ " + line.PadRight(totalWidth - 4) + " ║");
+        Console.WriteLine("╚" + new string('═', totalWidth - 2) + "╝");
     }
 
     /// <summary>Writes an error message and where to find details. Long messages continue on the next line.</summary>
@@ -111,11 +117,12 @@ public static class CliOutputHelper
     public static void RenderMetalSelectionPrompt(string viewName)
     {
         RenderViewHeader($"{CliStrings.MetalSelectionHeader} - {viewName}");
+        Console.WriteLine();
         Console.WriteLine("  " + CliStrings.MetalSelectionQuestion);
         Console.WriteLine();
         Console.WriteLine("    " + string.Concat(Metal.All.Select((metal, index) => $"[{index + 1}] {metal.Name}".PadRight(14))).TrimEnd());
         Console.WriteLine();
-        Console.WriteLine("  " + CliStrings.PressToSelectEscBack);
+        Console.WriteLine("  " + CliStrings.PressToSelect);
         RenderViewFooter();
     }
 }

@@ -22,68 +22,88 @@ public static class TradingRenderer
     /// <param name="lastUpdate">Local time of the prices.</param>
     public static void Render(TradingPriceDto item, Metal metal, string currencySymbol, DateTime lastUpdate)
     {
+        var open = CliValueFormatter.FormatCurrency(item.OpenPrice, currencySymbol);
+
         CliOutputHelper.RenderViewHeader(GetTitle(metal));
+        RenderTradingData(item, currencySymbol, open);
+        RenderComparison(item, currencySymbol, open);
+        RenderVolatility(item, currencySymbol);
+        CliOutputHelper.RenderViewFooter(CliValueFormatter.FormatTime(lastUpdate, CliConstants.DisplayDateTimeFormat));
+    }
 
-        var dateStr = item.EntryDate.ToString(CliConstants.DisplayDateFormat, CultureInfo.CurrentCulture);
-        var highStr = CliValueFormatter.FormatCurrency(item.HighPrice, currencySymbol);
-        var lowStr = CliValueFormatter.FormatCurrency(item.LowPrice, currencySymbol);
-        var openStr = CliValueFormatter.FormatCurrency(item.OpenPrice, currencySymbol);
-        var changeStr = CliValueFormatter.FormatCurrencyWithSign(item.Change, currencySymbol);
-        var changePercentStr = CliValueFormatter.FormatPercentWithSign(item.ChangePercent);
-        var rateStr = item.ExchangeRateEurUsd.ToString("0.0000", CultureInfo.CurrentCulture);
+    /// <summary>High, low, open and change.</summary>
+    private static void RenderTradingData(TradingPriceDto item, string currencySymbol, string open)
+    {
+        var date = item.EntryDate.ToString(CliConstants.DisplayDateFormat, CultureInfo.CurrentCulture);
 
-        // Block 1: Trading data — High/Low, Open, Change
         CliOutputHelper.RenderSectionTitle("Trading data — High/Low, Open, Change");
-        var topHeader = $"  EXCHANGE: {item.Exchange}   CURRENCY: {item.Currency}   DATE: {dateStr}";
-        Console.WriteLine("  │" + topHeader.PadRight(66) + "│");
+        CliOutputHelper.RenderBoxLine($"  EXCHANGE: {item.Exchange}   CURRENCY: {item.Currency}   DATE: {date}");
         Console.WriteLine("  ├─────────────────────────────────┬────────────────────────────────┤");
-
-        var leftHigh = "  HIGH:".PadRight(16) + highStr.PadLeft(15) + "  ";
-        var rightLow = "  LOW:".PadRight(16) + lowStr.PadLeft(14) + "  ";
-        Console.WriteLine($"  │{leftHigh}│{rightLow}│");
-
-        var leftOpen = "  OPEN:".PadRight(16) + openStr.PadLeft(15) + "  ";
-        var rightRate = "  EUR/USD:".PadRight(16) + rateStr.PadLeft(14) + "  ";
-        Console.WriteLine($"  │{leftOpen}│{rightRate}│");
-
-        Console.Write("  │" + "  CHANGE:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(changeStr.PadLeft(15), item.Change);
-        Console.Write("  │" + "  CHANGE %:".PadRight(16));
-        CliValueFormatter.WriteColoredValue(changePercentStr.PadLeft(14), item.ChangePercent);
-        Console.WriteLine("  │");
+        RenderValues(
+            '│',
+            ("HIGH", CliValueFormatter.FormatCurrency(item.HighPrice, currencySymbol), null),
+            ("LOW", CliValueFormatter.FormatCurrency(item.LowPrice, currencySymbol), null));
+        RenderValues(
+            '│',
+            ("OPEN", open, null),
+            ("EUR/USD", item.ExchangeRateEurUsd.ToString("0.0000", CultureInfo.CurrentCulture), null));
+        RenderValues(
+            '│',
+            ("CHANGE", CliValueFormatter.FormatCurrencyWithSign(item.Change, currencySymbol), item.Change),
+            ("CHANGE %", CliValueFormatter.FormatPercentWithSign(item.ChangePercent), item.ChangePercent));
         Console.WriteLine("  └─────────────────────────────────┴────────────────────────────────┘");
+    }
 
-        // Block 2: Comparison — Today vs. Previous Close
-        var currentPriceStr = CliValueFormatter.FormatCurrency(item.Price, currencySymbol);
-        var prevCloseStr = CliValueFormatter.FormatCurrency(item.PrevClosePrice, currencySymbol);
-        var diffStr = CliValueFormatter.FormatCurrencyWithSign(item.DifferencePrevClose, currencySymbol);
-        var diffArrow = item.DifferencePrevClose switch { > 0 => " ▲", < 0 => " ▼", _ => "" };
-        var diffCombined = diffStr + diffArrow;
+    /// <summary>The current price and the previous close.</summary>
+    private static void RenderComparison(TradingPriceDto item, string currencySymbol, string open)
+    {
+        var price = CliValueFormatter.FormatCurrency(item.Price, currencySymbol);
+        var previousClose = CliValueFormatter.FormatCurrency(item.PrevClosePrice, currencySymbol);
+        var arrow = item.DifferencePrevClose switch { > 0 => " ▲", < 0 => " ▼", _ => "" };
+        var difference = CliValueFormatter.FormatCurrencyWithSign(item.DifferencePrevClose, currencySymbol) + arrow;
 
         CliOutputHelper.RenderSectionTitle("Comparison — Today vs. Previous Close");
         Console.WriteLine("  │   CURRENT     │    OPEN       │    PREV CLOSE   │   DIFFERENCE   │");
         Console.WriteLine("  ├───────────────┼───────────────┼─────────────────┼────────────────┤");
-        Console.Write($"  │ {currentPriceStr.PadLeft(13)} │ {openStr.PadLeft(13)} │ {prevCloseStr.PadLeft(15)} │ ");
-        CliValueFormatter.WriteColoredValue(diffCombined.PadLeft(14), item.DifferencePrevClose);
+        Console.Write($"  │ {price,13} │ {open,13} │ {previousClose,15} │ ");
+        CliValueFormatter.WriteColoredValue(difference.PadLeft(14), item.DifferencePrevClose);
         Console.WriteLine(" │");
         Console.WriteLine("  └───────────────┴───────────────┴─────────────────┴────────────────┘");
 
         Console.Write("  Status: ");
         CliValueFormatter.WriteColoredValue(GetStatusText(item.Status), item.DifferencePrevClose);
         Console.WriteLine();
+    }
 
-        // Block 3: Volatility & Range
-        var rangeStr = CliValueFormatter.FormatCurrency(item.VolatilityRange, currencySymbol);
-        var rangePctStr = CliValueFormatter.FormatPercent(item.VolatilityPercent);
-
+    /// <summary>Distance between the high and the low.</summary>
+    private static void RenderVolatility(TradingPriceDto item, string currencySymbol)
+    {
         CliOutputHelper.RenderSectionTitle("Daily volatility & range");
-        var rowVol1 = "  DAY HIGH:".PadRight(16) + highStr.PadLeft(14) + "      " + "DAY LOW:".PadRight(16) + lowStr.PadLeft(14);
-        var rowVol2 = "  RANGE:".PadRight(16) + rangeStr.PadLeft(14) + "      " + "PERCENT:".PadRight(16) + rangePctStr.PadLeft(14);
-        Console.WriteLine("  │" + rowVol1.PadRight(66) + "│");
-        Console.WriteLine("  │" + rowVol2.PadRight(66) + "│");
-        Console.WriteLine("  └" + new string('─', 66) + "┘");
+        RenderValues(
+            ' ',
+            ("RANGE", CliValueFormatter.FormatCurrency(item.VolatilityRange, currencySymbol), null),
+            ("PERCENT", CliValueFormatter.FormatPercent(item.VolatilityPercent), null));
+        CliOutputHelper.RenderBoxBottom();
+    }
 
-        CliOutputHelper.RenderViewFooter(CliValueFormatter.FormatTime(lastUpdate, CliConstants.DisplayDateTimeFormat));
+    /// <summary>Writes two values next to each other into a section box. Only a change has a color.</summary>
+    private static void RenderValues(
+        char separator,
+        (string Label, string Text, decimal? Change) left,
+        (string Label, string Text, decimal? Change) right)
+    {
+        Console.Write("  │");
+        RenderValue(left, width: 15);
+        Console.Write(separator);
+        RenderValue(right, width: 14);
+        Console.WriteLine("│");
+
+        static void RenderValue((string Label, string Text, decimal? Change) value, int width)
+        {
+            Console.Write($"  {value.Label}:".PadRight(16));
+            CliValueFormatter.WriteColoredValue(value.Text.PadLeft(width), value.Change);
+            Console.Write("  ");
+        }
     }
 
     private static string GetStatusText(MarketStatusDto? status) => status switch

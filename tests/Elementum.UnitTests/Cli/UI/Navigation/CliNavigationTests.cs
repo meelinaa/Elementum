@@ -88,11 +88,11 @@ public sealed class CliNavigationTests : IDisposable
     {
         Assert.Equal(
             """
-            =================================================================================
-                                      ELEMENTUM - METALS DASHBOARD
-            =================================================================================
+            ========================================================================
+                                  ELEMENTUM - METALS DASHBOARD
+            ========================================================================
 
-                             [↑/↓] Navigate | [Enter/→] Select | [ESC] Exit
+                         [↑/↓] Navigate | [Enter/→] Select | [ESC] Exit
 
              ▶ [D] DASHBOARD    - Market overview: all metals, price & % change
 
@@ -102,9 +102,9 @@ public sealed class CliNavigationTests : IDisposable
                [I] INFO         - About Elementum, API address & log files
                [X] EXIT         - Close the application
 
-            ---------------------------------------------------------------------------------
-                               Arrow keys + Enter, or the key in brackets
-            =================================================================================
+            ------------------------------------------------------------------------
+                           Arrow keys + Enter, or the key in brackets
+            ========================================================================
 
             """.ReplaceLineEndings(),
             _console.Text);
@@ -129,7 +129,7 @@ public sealed class CliNavigationTests : IDisposable
     [InlineData("D", "CURRENT MARKET OVERVIEW")]
     [InlineData("t", "SELECT METAL - TRADING")]
     [InlineData("h", "SELECT METAL - HISTORY")]
-    [InlineData("i", "INFO — SYSTEM ARCHITECTURE & FEATURES")]
+    [InlineData("i", "INFO")]
     public async Task MenuKey_OpensItsView(string key, string expectedTitle)
     {
         Assert.Contains($"║ {expectedTitle} ", await PressAsync(key));
@@ -239,7 +239,7 @@ public sealed class CliNavigationTests : IDisposable
     // [R]IGHT-BICEP: the long periods use daily candles, because old ticks are deleted: 30 days, or 12 whole months
     [Theory]
     [InlineData("3", "Monthly", "2026-10-31", "29.11.2026")]
-    [InlineData("4", "Yearly", "2025-12-01", "11.2026")]
+    [InlineData("4", "Yearly", "2025-12-01", "29.11.2026")]
     public async Task History_LongPeriods_UseDailyCandles(string key, string period, string expectedFrom, string expectedTime)
     {
         // Act
@@ -277,6 +277,50 @@ public sealed class CliNavigationTests : IDisposable
         Assert.Contains("200.00 $", _console.Text);
         Assert.Contains("Price development (EUR)", await PressAsync("c"));
         Assert.Contains("200.00 €", _console.Text);
+    }
+
+    // RIGHT-[B]ICEP: every view fits into small windows, even with as many values as possible. Many terminals have 80
+    // columns. Windows Terminal starts with 30 rows, and the last one is for the cursor
+    [Theory]
+    [InlineData(Menu)]
+    [InlineData("CURRENT MARKET OVERVIEW", "d")]
+    [InlineData("SELECT METAL - TRADING", "t")]
+    [InlineData("TRADING & DAILY ANALYSIS — PALLADIUM", "t", "4")]
+    [InlineData("SELECT METAL - HISTORY", "h")]
+    [InlineData("HISTORY — PALLADIUM", "h", "4")]
+    [InlineData("HISTORY — PALLADIUM (XPD) · Daily", "h", "4", "1")]
+    [InlineData("HISTORY — PALLADIUM (XPD) · Weekly", "h", "4", "2")]
+    [InlineData("HISTORY — PALLADIUM (XPD) · Monthly", "h", "4", "3")]
+    [InlineData("HISTORY — PALLADIUM (XPD) · Yearly", "h", "4", "4")]
+    [InlineData("INFO", "i")]
+    public async Task Views_FitIntoSmallWindows(string title, params string[] keys)
+    {
+        // Arrange - one tick per hour for 8 days, and one candle per day for 12 months
+        var now = _clock.GetUtcNow();
+        _api.Setup(api => api.GetMarketOverviewAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SampleDtos.LiveMarketOverview with { Items = [.. Enumerable.Repeat(SampleDtos.LiveMetalPrice, 4)] });
+        _api.Setup(api => api.GetTicksAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+                [.. from hour in Enumerable.Range(0, 8 * 24)
+                    select SampleDtos.Tick with { Price = 12345m + hour, ReferenceTimestamp = now.AddHours(-hour).ToUnixTimeSeconds() }]);
+        _api.Setup(api => api.GetDailyCandlesAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, string _, DateOnly first, DateOnly last, CancellationToken _) =>
+                [.. from day in Enumerable.Range(0, last.DayNumber - first.DayNumber + 1)
+                    select SampleDtos.DailyCandle with { Date = first.AddDays(day), Close = 12345m + day }]);
+
+        // Act
+        if (keys.Length > 0)
+            await PressAsync(keys);
+
+        // Assert - without a real console, the loading message before the data is still there. The view starts up to two
+        // rows above its title. The text ends with a line break, so the cursor is in the row below
+        var rows = _console.Text.Split(Environment.NewLine)[..^1];
+        var titleRow = Array.FindLastIndex(rows, row => row.Contains(title, StringComparison.Ordinal));
+        Assert.NotEqual(-1, titleRow);
+        Assert.InRange(rows[Math.Max(0, titleRow - 2)..].Length, 1, 29);
+        Assert.InRange(rows.Max(row => row.Length), 1, 80);
     }
 
     // RIGHT-BIC[E]P: a failed request shows an error. Reloading and going back still work

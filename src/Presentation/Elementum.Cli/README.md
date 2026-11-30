@@ -38,6 +38,8 @@ If the URL is missing or is not an `http(s)` URL, or if a settings file is damag
 
 ## Features & Navigation
 
+Every view fits into a window with 80 × 30 characters.
+
 | Menu Item | Description |
 |-----------|-------------|
 | **Dashboard** | Current prices of all four metals in USD and EUR, and the change in percent in the selected currency. |
@@ -55,7 +57,7 @@ If a value is missing, the CLI shows `n/a`. Between midnight (UTC) and the first
 | **Daily** | Last price of each of the last 24 hours | Ticks |
 | **Weekly** | Last price in the morning (until 11:00), at midday (until 17:00), and in the evening of 7 days, in local time | Ticks |
 | **Monthly** | Close of each of the last 30 days | Daily candles |
-| **Yearly** | Average close of each of the last 12 months | Daily candles |
+| **Yearly** | Close of each of the last 12 months. In the current month, this is the latest saved price. | Daily candles |
 
 The short periods end with the newest saved tick. The Worker deletes ticks after 7 days by default. It keeps the daily candles, so the long periods are complete.
 

@@ -52,8 +52,28 @@ public class CliOutputHelperTests
 
         // Assert
         var lines = console.Text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(9, lines.Length);
+        Assert.Equal(7, lines.Length);
         Assert.All(lines, line => Assert.Equal(width, line.Length));
         Assert.Contains("║ Last update from: 29.11.2026 ", console.Text);
+    }
+
+    // [R]IGHT-BICEP: all parts of a section box have the same width, also with a long title
+    [Theory]
+    [InlineData(72)]
+    [InlineData(79)]
+    public void Boxes_HaveSameWidth(int width)
+    {
+        // Arrange
+        using var console = new ConsoleCapture();
+
+        // Act
+        CliOutputHelper.RenderSectionTitle("A title with many words, but it still fits into the border", width);
+        CliOutputHelper.RenderBoxLine("text", width);
+        CliOutputHelper.RenderBoxBottom(width);
+
+        // Assert
+        var lines = console.Text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["  ┌─ A", "  │tex", "  └───"], lines.Select(line => line[..6]));
+        Assert.All(lines, line => Assert.Equal(width - 2, line.Length));
     }
 }

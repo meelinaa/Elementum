@@ -58,7 +58,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 ### Changed
 
-- **CLI:** All metals, currencies, and periods in the charts, error messages that say what to do and how long to wait, a menu that also works in small windows, and log files with the correlation ID of the API. Missing values are shown as `n/a`. It only depends on the contracts of the API. If an answer does not match them, for example because it comes from another version, it is an error. Before, missing prices were shown as 0.
+- **CLI:** All metals, currencies, and periods in the charts, error messages that say what to do and how long to wait, and log files with the correlation ID of the API. Every view fits into a window with 80 × 30 characters. Missing values are shown as `n/a`. It only depends on the contracts of the API. If an answer does not match them, for example because it comes from another version, it is an error. Before, missing prices were shown as 0.
 - **Speed:** The live prices are calculated at most every 30 seconds. Parallel requests share one database query or one upstream call. ETags are calculated from the content.
 - **Worker:** It repeats a failed run after a short time, makes up for a missed daily maintenance, and returns an exit code for single runs (`--run-once`).
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
@@ -70,6 +70,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 
 - **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day. Once the prices of a day have been deleted, its candle never changes again, even if the retention period is extended.
 - **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages. In percentages, a 5 is always rounded up, like in prices. Before, 0.125 % became 0.12 %.
+- **Yearly chart of the CLI:** It shows the close of every month. Before, it showed averages, so the latest value was not the current price, and the change only compared averages.
 - **Invalid upstream data:** Empty, invalid, or implausible quotes are rejected, for example if the prices in dollars and euros do not match the exchange rate. Before, the API could return a price of 0. The time limit now covers the whole upstream call.
 - **Broken upstream:** After two failed calls in a row, it gets a break of 30 seconds. Before, almost every request called it again. If it asks for a long pause (`Retry-After`), the call fails immediately instead of after 30 seconds.
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes save prices for the same candle, it always matches all prices.

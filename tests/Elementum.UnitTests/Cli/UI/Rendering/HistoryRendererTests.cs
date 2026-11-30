@@ -31,36 +31,29 @@ public class HistoryRendererTests
 
             ╔══════════════════════════════════════════════════════════════════════╗
             ║ HISTORY — GOLD (XAU) · Daily                                         ║
-            ╠══════════════════════════════════════════════════════════════════════╣
-
-              ┌──────────────────────────────────────────────────────────────────┐
-              │ Sparkline — Daily                                                │
-              ├──────────────────────────────────────────────────────────────────┤
-
-                XAU    │ 1,004.00 € │ +0.40 % │ ▁▅▃█
-
-              ┌──────────────────────────────────────────────────────────────────┐
-              │ Price development (EUR)                                          │
-              ├──────────────────────────────────────────────────────────────────┤
-                1,004.00 │      ██
-                         │      ██
-                         │      ██
-                         │      ██
-                1,002.00 │  ██  ██
-                         │  ██  ██
-                         │  ██████
-                         │  ██████
-                1,000.00 │████████
-                         └──────────
-
-              Entries: 4  ·  From 29.11.2026 08:30 to 29.11.2026 11:30
-
-            ╟──────────────────────────────────────────────────────────────────────╢
-            ║ [ESC/←] Back to menu                                                 ║
-            ║ [C] Toggle Currency (EUR/USD)                                        ║
-            ║ [R] Reload data                                                      ║
             ╚══════════════════════════════════════════════════════════════════════╝
 
+              ┌─ Sparkline ──────────────────────────────────────────────────────┐
+              │ XAU │ 1,004.00 € │ +0.40 % │ ▁▅▃█                                │
+              └──────────────────────────────────────────────────────────────────┘
+
+              ┌─ Price development (EUR) ────────────────────────────────────────┐
+              │  1,004.00 │      ██                                              │
+              │           │      ██                                              │
+              │           │      ██                                              │
+              │           │      ██                                              │
+              │  1,002.00 │  ██  ██                                              │
+              │           │  ██  ██                                              │
+              │           │  ██████                                              │
+              │           │  ██████                                              │
+              │  1,000.00 │████████                                              │
+              │           └────────                                              │
+              └──────────────────────────────────────────────────────────────────┘
+              Entries: 4  ·  From 29.11.2026 08:30 to 29.11.2026 11:30
+
+            ╔══════════════════════════════════════════════════════════════════════╗
+            ║ [ESC/←] Back   [C] Switch currency (EUR/USD)   [R] Reload            ║
+            ╚══════════════════════════════════════════════════════════════════════╝
 
             """.ReplaceLineEndings(),
             console.Text);
@@ -78,7 +71,7 @@ public class HistoryRendererTests
         HistoryRenderer.RenderCharts(Metal.All[1], HistoryPeriod.Weekly, CreatePoints(1500m, 1000m), "USD", "$");
 
         // Assert
-        Assert.Contains("XAG    │ 1.000,00 $ │ -33,33 % │ █▁", console.Text);
+        Assert.Contains("│ XAG │ 1.000,00 $ │ -33,33 % │ █▁ ", console.Text);
         Assert.Contains("1.500,00 │██", console.Text);
         Assert.Contains("1.250,00 │██", console.Text);
         Assert.Contains("1.000,00 │████", console.Text);
@@ -132,16 +125,16 @@ public class HistoryRendererTests
         Assert.Contains("║ HISTORY — GOLD (XAU) · Monthly ", console.Text);
         Assert.Contains("  There are no saved prices for this period.", console.Text);
         Assert.Contains("  Tip: Start the Worker.", console.Text);
-        Assert.Contains("[ESC/←] Back to menu", console.Text);
+        Assert.Contains("[ESC/←] Back ", console.Text);
         Assert.DoesNotContain("Entries", console.Text);
     }
 
-    // [R]IGHT-BICEP: the summary shows times for ticks, days for candles, and months for the averages
+    // [R]IGHT-BICEP: the summary shows times for ticks, and days for candles
     [Theory]
     [InlineData(HistoryPeriod.Daily, "From 29.11.2026 08:30 to 29.11.2026 09:30")]
     [InlineData(HistoryPeriod.Weekly, "From 29.11.2026 08:30 to 29.11.2026 09:30")]
     [InlineData(HistoryPeriod.Monthly, "From 29.11.2026 to 29.11.2026")]
-    [InlineData(HistoryPeriod.Yearly, "From 11.2026 to 11.2026")]
+    [InlineData(HistoryPeriod.Yearly, "From 29.11.2026 to 29.11.2026")]
     public void RenderCharts_SummaryUsesFormatOfPeriod(HistoryPeriod period, string expected)
     {
         // Arrange
@@ -154,12 +147,12 @@ public class HistoryRendererTests
         Assert.Contains($"  Entries: 2  ·  {expected}{Environment.NewLine}", console.Text);
     }
 
-    // RIGHT-[B]ICEP: the frame gets wider if the bars need more space
+    // RIGHT-[B]ICEP: the frame gets wider if the bars need more space, but still fits into 80 columns
     [Theory]
     [InlineData(0, 72)]
-    [InlineData(28, 72)]
-    [InlineData(29, 74)]
-    [InlineData(30, 76)]
+    [InlineData(26, 72)]
+    [InlineData(27, 73)]
+    [InlineData(30, 79)]
     public void RenderCharts_FrameIsWideEnoughForAllBars(int entries, int expectedWidth)
     {
         // Arrange
@@ -171,7 +164,7 @@ public class HistoryRendererTests
 
         // Assert
         Assert.Equal(expectedWidth, HistoryRenderer.ComputeHistoryViewWidth(entries));
-        Assert.Equal(entries == 0 ? 72 : expectedWidth, console.Text.Split(Environment.NewLine).Max(line => line.Length));
+        Assert.Equal(expectedWidth, console.Text.Split(Environment.NewLine).Max(line => line.Length));
     }
 
     // [R]IGHT-BICEP: the height of each character shows where the price is between the lowest and the highest one
@@ -200,14 +193,14 @@ public class HistoryRendererTests
         Assert.Contains("║ HISTORY — PALLADIUM (XPD) ", console.Text);
         Assert.Contains(
             """
-              ├──────────────────────────────────────────────────────────────────┤
+              ┌─ Select view ────────────────────────────────────────────────────┐
               │ [1] Daily       — 24 hours (last price of every hour)            │
               │ [2] Weekly      — 7 days (morning, midday, evening per day)      │
               │ [3] Monthly     — 30 days (daily close)                          │
-              │ [4] Yearly      — 12 months (average daily close)                │
+              │ [4] Yearly      — 12 months (close of every month)               │
               └──────────────────────────────────────────────────────────────────┘
 
-              Press 1–4 to select. [ESC] Back to metal selection.
+              Press 1–4 to select.
             """.ReplaceLineEndings(),
             console.Text);
     }
