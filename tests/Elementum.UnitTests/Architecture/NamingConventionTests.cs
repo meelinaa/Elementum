@@ -5,7 +5,7 @@ using NetArchTest.Rules;
 namespace Elementum.UnitTests.Architecture;
 
 /// <summary>
-/// Verifies enterprise naming conventions across Domain, Application, and Api layers.
+/// Verifies the naming conventions of the domain, application, and API layers.
 /// NetArchTest structural rules — not categorized under RIGHT-BICEP behavioral tests.
 /// </summary>
 public class NamingConventionTests

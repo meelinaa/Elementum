@@ -11,7 +11,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "======================================================" -ForegroundColor Cyan
-Write-Host "  Starting Elementum Services (Full Stack)            " -ForegroundColor Cyan
+Write-Host "  Starting Elementum                                  " -ForegroundColor Cyan
 Write-Host "======================================================" -ForegroundColor Cyan
 
 $rootDir = Split-Path -Parent $PSScriptRoot

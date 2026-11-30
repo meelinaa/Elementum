@@ -14,11 +14,10 @@ namespace Elementum.Application.Inbound.UseCases.Ingestion;
 /// <summary>
 /// Interactor / Implementation for ingesting precious metal prices.
 /// Loads a validated quote, maps it to domain entities, and persists them.
-/// Uses zero-allocation, source-generated <see cref="IngestionLogMessages"/>.
 /// </summary>
 public class IngestPricesUseCase : IIngestPricesUseCase
 {
-    /// <summary>Quotes are normally about 15 minutes old. Much older ones point to a frozen upstream feed.</summary>
+    /// <summary>Quotes are normally only a few minutes old. Much older ones point to a frozen upstream feed.</summary>
     private static readonly TimeSpan StaleQuoteThreshold = TimeSpan.FromHours(2);
 
     /// <summary>One price for every metal and currency.</summary>

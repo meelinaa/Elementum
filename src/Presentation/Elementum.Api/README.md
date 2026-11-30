@@ -1,15 +1,16 @@
 # Elementum.Api
 
-ASP.NET Core **REST API** for **Elementum**. It exposes clean, read-only access to precious metal live prices, technical trading indicators, historical price ticks, and daily candles stored in MySQL.
+ASP.NET Core **REST API** for **Elementum**. It is read-only and returns the current prices, trading indicators, saved prices (ticks), and daily candles.
 
 ---
 
 ## Architectural Role
 
-- **Controllers:** Modularity with dedicated controllers (`LivePricesController`, `PriceHistoryController`).
-- **Use Cases:** Driven by application interactors (`ILivePricesUseCase`, `IGetPriceHistoryUseCase`).
-- **Decoupled Contracts (DTOs):** Exposes strongly-typed DTOs (`LiveMarketOverviewDto`, `TradingPriceDto`, `PriceHistoryPageDto`, `DailyCandlesDto`) mapped via `PriceHistoryMapper`.
-- **Fail-Fast Configuration:** Configuration options (`MetalsApiOptions`, `RateLimitingOptions`) are validated on startup (`ValidateDataAnnotations().ValidateOnStart()`).
+- **Controllers:** `LivePricesController` and `PriceHistoryController` call the use cases (`ILivePricesUseCase`, `IGetPriceHistoryUseCase`). They only add the `Cache-Control` header and the links to other pages.
+- **Contracts (DTOs):** The application layer creates all responses (`LiveMarketOverviewDto`, `TradingPriceDto`, `PriceHistoryPageDto`, `DailyCandlesDto`). Entities never leave the API.
+- **Configuration:** All options (`MetalsApiOptions`, `RateLimitingOptions`) are checked when the API starts (`ValidateDataAnnotations().ValidateOnStart()`).
+
+[ARCHITECTURE.md](../../../ARCHITECTURE.md#answering-requests) describes how the API answers a request.
 
 ---
 
@@ -20,7 +21,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | Feature | Description |
 |---------|-------------|
 | **No authentication (by design)** | Public GET-only surface; see above. |
-| **IP-Based Rate Limiting** | Native `Microsoft.AspNetCore.RateLimiting`, separate for every client IP address (for IPv6: every `/64` network). Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
+| **IP-Based Rate Limiting** | `Microsoft.AspNetCore.RateLimiting`, separate for every client IP address (for IPv6: every `/64` network). Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
 | **Trusted Proxies** | `X-Forwarded-For` and `X-Forwarded-Proto` are only accepted from loopback and the networks in `ReverseProxy:TrustedNetworks` (CIDR notation). Without this, clients could forge the header and bypass the rate limit. |
 | **Fail-Fast Options** | The API does not start if a setting is missing or invalid (connection strings including Redis, API URLs, rate limit). This is checked before the migrations change the database. |
 | **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). Without configured origins, no other website can read the responses. |
@@ -30,7 +31,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **Caching** | Price history for 60 seconds (memory and optional Redis), live prices for 30 seconds and upstream quotes for 5 minutes (memory only). ETags are calculated from the content. Parallel requests for the same data share one query or upstream call. A Redis outage does not slow down the requests. |
 | **Security Headers** | A strict Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, and `no-referrer` on every response, including errors. Only the docs page allows its one pinned, integrity-checked script. |
 | **Per-Request Timeouts** | Configured timeout policies (`Strict` = 5s, `Default` = 30s, `DataCruncher` = 60s); returns `504 Gateway Timeout` when exceeded. |
-| **Structured Logging & Tracing** | Serilog logging. Every log line of a request contains its `X-Correlation-ID`. An ID sent by the client is only used if it looks like one (up to 64 letters, digits, and `.` `_` `:` `-`). Only server errors (`5xx`) are logged as errors, so client mistakes do not trigger alerts. Successful health probes are not logged. |
+| **Structured Logging & Tracing** | Serilog logging. The log lines of a request contain its `X-Correlation-ID`. The only exceptions are database queries and calls of the metals API whose result is cached. Parallel requests share them, so they do not belong to a single request. An ID sent by the client is only used if it looks like one (up to 64 letters, digits, and `.` `_` `:` `-`). Only server errors (`5xx`) are logged as errors, so client mistakes do not trigger alerts. Successful health probes are not logged. |
 | **Metrics** | Requests, response times, errors, rate limit, upstream, database, and resources. Sent with OpenTelemetry (OTLP) if `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so there is no public `/metrics` endpoint (see the [Docker README](../../../docker/README.md#monitoring)). Health probes do not count as requests. |
 | **Health Checks** | `/health/live` (process liveness) and `/health/ready` (database connectivity). They have no rate limit, so the database is checked at most every 5 seconds, and the reverse proxy does not forward them. |
 | **API Reference** | OpenAPI 3.1 document (`/openapi/v1.json`) and Scalar page (`/scalar/v1`, short link `/docs`). Enabled in Development and in Docker Compose. Controlled by `ApiDocs:Enabled`. |

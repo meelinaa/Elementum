@@ -1,7 +1,7 @@
 namespace Elementum.Worker.Logging;
 
 /// <summary>
-/// Source-generated, zero-allocation logging for metals ingestion jobs.
+/// Source-generated log messages of the ingestion job.
 /// </summary>
 public static partial class MetalsIngestionJobLogMessages
 {

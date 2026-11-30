@@ -18,7 +18,7 @@ Docker Compose stack for **MySQL 8.4**, **Redis 7**, **Elementum.Api**, and **El
    cp .env.example .env
    ```
    Set `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, and `MYSQL_PASSWORD` in `.env` before starting (placeholders in `.env.example` only — never commit real secrets).
-2. Build and start the full stack, and wait until it is ready:
+2. Build and start everything, and wait until it is ready:
    ```bash
    docker compose up -d --build --wait
    ```

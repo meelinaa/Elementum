@@ -8,7 +8,6 @@ namespace Elementum.Infrastructure.Outbound.External;
 
 /// <summary>
 /// Health check that verifies whether the metals API is reachable.
-/// Uses <see cref="MetalsApiHealthCheckLogMessages"/> for zero-allocation logging.
 /// </summary>
 public class MetalsApiHealthCheck : IHealthCheck
 {

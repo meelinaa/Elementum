@@ -1,6 +1,6 @@
 # Screenshots
 
-The [root README](../../README.md#screenshots) uses these images. They only show sample data.
+The [root README](../../README.md#screenshots) and the [README of the CLI](../../src/Presentation/Elementum.Cli/README.md) use these images. They only show sample data.
 
 | File | Content |
 |------|---------|
@@ -16,4 +16,4 @@ The images of the CLI show the output of the real application in a drawn termina
 - Use PNG files with twice the displayed size, so the text is sharp on every display.
 - Reduce the number of colors to 256. This makes the files about 60 % smaller, without a visible difference.
 - Do not show any private data, for example user names in paths.
-- Also update the alternative text (`alt`) in the README. It describes the image for people who cannot see it.
+- Also update the alternative texts (`alt`) in both READMEs. They describe the images for people who cannot see them.

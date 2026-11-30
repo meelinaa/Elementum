@@ -1,7 +1,7 @@
 namespace Elementum.Worker.Logging;
 
 /// <summary>
-/// Source-generated, high-performance, zero-allocation logging for the Worker background daemon.
+/// Source-generated log messages of the Worker.
 /// </summary>
 public static partial class WorkerLogMessages
 {

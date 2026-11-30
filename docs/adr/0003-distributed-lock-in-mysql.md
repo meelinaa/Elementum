@@ -26,4 +26,5 @@ The data is safe even if two imports overlap: a unique index prevents duplicate 
 
 - No additional infrastructure is needed.
 - After a crash, it can take up to 30 seconds until another Worker can start an import.
+- A Worker that could not get the lock tries again a minute later. If the first import is finished by then, it also imports the current prices. This is not necessary, but it does not harm the data.
 - The Workers compare the end of the lock with their own clocks, so these must not differ by more than a few seconds. Servers usually synchronize their clocks automatically.
