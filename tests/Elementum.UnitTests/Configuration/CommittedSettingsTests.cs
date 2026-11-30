@@ -3,6 +3,9 @@ using Elementum.Api.Options;
 using Elementum.Application.Options;
 using Elementum.Cli.Config;
 using Microsoft.Extensions.Configuration;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 
 namespace Elementum.UnitTests.Configuration;
 
@@ -62,6 +65,24 @@ public class CommittedSettingsTests
         Assert.DoesNotContain(settings.AsEnumerable(), entry =>
             entry.Key.Contains("password", StringComparison.OrdinalIgnoreCase)
             || entry.Value?.Contains("password", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    // RIGHT-BIC[E]P: at lower levels, Polly logs the complete result of every call. With 2000 prices, a single request
+    // filled the log with 168 KB. Warnings, for example about retries, must still appear
+    [Theory]
+    [InlineData("Elementum.Api")]
+    [InlineData("Elementum.Worker")]
+    public void LogLevel_OnlyAllowsWarningsOfPolly(string project)
+    {
+        // Arrange
+        using var logger = new LoggerConfiguration().ReadFrom.Configuration(Load(project)).CreateLogger();
+
+        // Act
+        var pollyLogger = logger.ForContext(Constants.SourceContextPropertyName, "Polly");
+
+        // Assert
+        Assert.False(pollyLogger.IsEnabled(LogEventLevel.Information));
+        Assert.True(pollyLogger.IsEnabled(LogEventLevel.Warning));
     }
 
     private static IConfigurationRoot Load(string project) =>

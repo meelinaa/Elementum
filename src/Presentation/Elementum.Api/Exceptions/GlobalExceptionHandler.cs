@@ -23,7 +23,9 @@ public sealed class GlobalExceptionHandler(
         var mapping = ExceptionStatusMapper.Map(exception);
         var level = GetLogLevel(mapping.StatusCode);
         string path = httpContext.Request.Path;
-        ApiLogMessages.RequestFailed(logger, level, httpContext.Request.Method, path, mapping.StatusCode, exception);
+        // An unknown metal is only a wrong request. Without its stack trace, such requests cannot flood the log.
+        var loggedException = exception is UnknownMetalException ? null : exception;
+        ApiLogMessages.RequestFailed(logger, level, httpContext.Request.Method, path, mapping.StatusCode, loggedException);
 
         httpContext.Response.StatusCode = mapping.StatusCode;
 

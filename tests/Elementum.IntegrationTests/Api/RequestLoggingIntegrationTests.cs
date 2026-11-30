@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net;
 using Elementum.Api.Middleware;
 using Elementum.Application.Exceptions;
 using Elementum.IntegrationTests.Fixtures;
@@ -74,6 +75,25 @@ public class RequestLoggingIntegrationTests
         var requestLines = sink.Events.Select(e => e.RenderMessage(CultureInfo.InvariantCulture)).Where(m => m.Contains(" responded ")).ToList();
         Assert.DoesNotContain(requestLines, line => line.Contains("/health/live"));
         Assert.Contains(requestLines, line => line.Contains("/api/v1/prices/live"));
+    }
+
+    // RIGHT-BIC[E]P: the results of database queries can be very large, so they must not be part of the log
+    [Fact]
+    public async Task HistoryRequest_DoesNotLogItsResult()
+    {
+        // Arrange
+        var sink = new CollectingSink();
+        await using var baseFactory = new CustomWebApplicationFactory();
+        await using var factory = baseFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(sink)));
+
+        // Act
+        var response = await factory.CreateClient().GetAsync("/api/v1/history/XAU");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(sink.Events, e => e.RenderMessage(CultureInfo.InvariantCulture).Contains(" responded 200 "));
+        Assert.DoesNotContain(sink.Events, e => e.Properties.ContainsKey("Result"));
     }
 
     private sealed class CollectingSink : ILogEventSink

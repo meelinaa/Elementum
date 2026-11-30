@@ -55,7 +55,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Structure:** `src/` is grouped by layer, and `tests/` mirrors it. The contracts of the API have their own project.
 - **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), Serilog 11, and a MySQL driver without known vulnerabilities.
 - **Docker images:** The build no longer needs packages from the Ubuntu servers. The images do not contain `curl` anymore, and the health check is only in the Dockerfiles.
-- **Log:** Every error is logged only once, and a cancelled call is no longer an error.
+- **Log:** Every error is logged only once, and a cancelled call is no longer an error. In the Docker setup, every container keeps at most 30 MB of logs.
 
 ### Fixed
 
