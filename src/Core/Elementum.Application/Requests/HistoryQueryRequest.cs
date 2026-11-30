@@ -8,7 +8,7 @@ public record HistoryQueryRequest
     /// <summary>EUR or USD. Without it, the result contains both.</summary>
     public string? Currency { get; init; }
 
-    /// <summary>First day (UTC), e.g. 2026-08-01. Default: 30 days before the last day.</summary>
+    /// <summary>First day (UTC), e.g. 2026-08-01. Default: 29 days before the last day, so there are 30 days.</summary>
     public string? From { get; init; }
 
     /// <summary>Last day (UTC), e.g. 2026-08-31. Default: today.</summary>

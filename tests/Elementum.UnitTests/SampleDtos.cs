@@ -74,7 +74,7 @@ internal static class SampleDtos
         Take = 500,
         TotalCount = 1,
         HasMore = false,
-        From = new DateOnly(2026, 7, 19),
+        From = new DateOnly(2026, 7, 20),
         To = new DateOnly(2026, 8, 18)
     };
 

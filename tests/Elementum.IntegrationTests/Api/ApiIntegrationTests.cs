@@ -234,6 +234,7 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
     [InlineData("from=1999-12-31", "From")]
     [InlineData("to=0001-01-15", "To")]
     [InlineData("to=9999-12-31", "To")]
+    [InlineData("from=2026-08-20&to=2026-08-10", "From")]
     public async Task GetPriceHistory_WhenValueIsInvalid_Returns400ForIt(string query, string expectedField)
     {
         // Act
@@ -244,6 +245,31 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
         Assert.Equal([expectedField], problem?.Errors.Keys);
         Assert.Equal("/api/v1/history/XAU", problem?.Instance);
+    }
+
+    // RIGHT-BIC[E]P: the response lists every problem. Before, a value that could not be converted hid all others, and a
+    // wrong symbol hid those of the query
+    [Fact]
+    public async Task GetPriceHistory_WhenSeveralValuesAreInvalid_ReturnsAllProblems()
+    {
+        // Act
+        var response = await _client.GetAsync("/api/v1/history/X?skip=abc&take=0&currency=GBP&from=2026-13-01");
+
+        // Assert
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal(["Currency", "From", "Skip", "Symbol", "Take"], problem?.Errors.Keys.Order());
+    }
+
+    // RIGHT-[B]ICEP: the links also work at the first possible date. Before, the API rejected its own link
+    [Fact]
+    public async Task GetPriceHistory_WhenRangeStartsAtFirstDate_HasValidLinks()
+    {
+        // Act
+        var page = await GetPageAsync("/api/v1/history/XAU?to=2000-01-10&skip=1");
+
+        // Assert
+        Assert.Equal(new DateOnly(2000, 1, 1), page.From);
+        Assert.Equal(0, (await GetPageAsync(page.PrevPageUrl)).Skip);
     }
 
     // [R]IGHT-BICEP: Scalar API documentation endpoint returns HTML UI

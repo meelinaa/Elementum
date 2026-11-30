@@ -115,6 +115,36 @@ public class ValidationFilterTests
         Assert.Equal(("Skip", expectedMessage), (field, Assert.Single(messages)));
     }
 
+    // RIGHT-BIC[E]P: the response contains the problems of all arguments, and all problems of the same value
+    [Fact]
+    public async Task OnActionExecutionAsync_WhenThereAreSeveralProblems_ReturnsAllOfThem()
+    {
+        // Arrange
+        var validator = new Mock<IValidator<TestValidationModel>>();
+        validator.SetupSequence(v => v.ValidateAsync(It.IsAny<ValidationContext<object>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult([new ValidationFailure("Symbol", "first"), new ValidationFailure("Symbol", "second")]))
+            .ReturnsAsync(new ValidationResult([new ValidationFailure("Currency", "third")]));
+        var services = new Mock<IServiceProvider>();
+        services.Setup(s => s.GetService(typeof(IValidator<TestValidationModel>))).Returns(validator.Object);
+
+        var filter = new ValidationFilter(services.Object);
+        var context = CreateActionExecutingContext(new Dictionary<string, object?>
+        {
+            ["route"] = new TestValidationModel(),
+            ["query"] = new TestValidationModel()
+        });
+        context.ModelState.AddModelError("Skip", "not converted");
+
+        // Act
+        await filter.OnActionExecutionAsync(context, () => throw new InvalidOperationException("Must not be called."));
+
+        // Assert
+        var problem = Assert.IsType<ValidationProblemDetails>(Assert.IsType<BadRequestObjectResult>(context.Result).Value);
+        Assert.Equal(
+            ["Skip: not converted", "Symbol: first, second", "Currency: third"],
+            problem.Errors.Select(error => $"{error.Key}: {string.Join(", ", error.Value)}"));
+    }
+
     // RIGHT-[B]ICEP: null arguments are skipped gracefully without throwing NullReferenceException
     [Fact]
     public async Task OnActionExecutionAsync_WhenArgumentIsNull_InvokesNextWithoutError()

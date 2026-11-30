@@ -9,13 +9,16 @@ public static class HistoryQueryLimits
 {
     public const int DefaultTake = 500;
     public const int MaxTake = 2000;
-    public const int DefaultLookbackDays = 30;
+
+    /// <summary>Number of days without dates in the request, including the last one.</summary>
+    public const int DefaultDays = 30;
+
     public const string DateFormat = "yyyy-MM-dd";
 
     /// <summary>Longest range for daily candles: one year.</summary>
     public const int MaxCandleDays = 366;
 
-    /// <summary>There is no older data. Also avoids dates that cannot be calculated with, e.g. 30 days before year 1.</summary>
+    /// <summary>There is no older data. Also avoids dates that cannot be calculated with, e.g. 29 days before year 1.</summary>
     public static readonly DateOnly MinDate = new(2000, 1, 1);
 
     public static int ClampTake(int? take)
@@ -29,24 +32,15 @@ public static class HistoryQueryLimits
     public static int ClampSkip(int skip) => Math.Max(skip, 0);
 
     /// <summary>
-    /// Resolves optional ISO dates: omitted range defaults to the last <see cref="DefaultLookbackDays"/> days;
-    /// a single bound fills the other (from → today, to → to minus lookback).
+    /// Resolves optional ISO dates. By default, the range ends today and contains <see cref="DefaultDays"/> days.
     /// </summary>
     public static (DateOnly From, DateOnly To) ResolveRange(string? from, string? to, DateOnly today)
     {
-        var parsedFrom = TryParseDate(from);
-        var parsedTo = TryParseDate(to);
+        var last = TryParseDate(to) ?? today;
+        var first = TryParseDate(from) ?? last.AddDays(1 - DefaultDays);
 
-        if (parsedFrom is null && parsedTo is null)
-            return (today.AddDays(-DefaultLookbackDays), today);
-
-        if (parsedFrom is null)
-            return (parsedTo!.Value.AddDays(-DefaultLookbackDays), parsedTo.Value);
-
-        if (parsedTo is null)
-            return (parsedFrom.Value, today);
-
-        return (parsedFrom.Value, parsedTo.Value);
+        // The links to the other pages contain these dates, so the first one must also be allowed.
+        return (first < MinDate ? MinDate : first, last);
     }
 
     /// <summary>Parses an ISO date (<c>yyyy-MM-dd</c>). Returns null if it is missing or invalid.</summary>
