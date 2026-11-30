@@ -274,7 +274,7 @@ These affect live prices and trading, which need current data from the metals AP
 | Status | Title | Meaning |
 |--------|-------|---------|
 | `502` | `Upstream service error` | The metals API failed or sent an empty, invalid, or implausible response. |
-| `503` | `Service unavailable` | The circuit breaker is open after several failures in a row (`Retry-After: 5`). |
+| `503` | `Service unavailable` | The metals API has failed several times in a row, so it gets a short break. `Retry-After` says when it ends. |
 | `504` | `Gateway timeout` | The metals API did not answer in time, or the request took too long (`Retry-After: 5`). The request limit also applies to the price history. |
 
 ```json

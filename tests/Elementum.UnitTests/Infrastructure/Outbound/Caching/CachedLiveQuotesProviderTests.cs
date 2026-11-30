@@ -1,10 +1,12 @@
 using Elementum.Application.Models;
 using Elementum.Application.Services;
+using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Caching;
 using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
+using Polly.CircuitBreaker;
 
 namespace Elementum.UnitTests.Infrastructure.Outbound.Caching;
 
@@ -15,24 +17,25 @@ public class CachedLiveQuotesProviderTests
     /// <summary>A request that does not finish must fail the test instead of blocking it.</summary>
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
 
+    private readonly FakeTimeProvider _clock = new();
     private readonly Mock<ILiveQuotesProvider> _innerMock = new();
 
-    private CachedLiveQuotesProvider CreateDecorator(IDistributedCache? distributedCache = null) =>
+    private ILiveQuotesProvider CreateDecorator(IDistributedCache? distributedCache = null) =>
         CreateDecorator(() => _innerMock.Object, distributedCache);
 
-    private static CachedLiveQuotesProvider CreateDecorator(
-        Func<ILiveQuotesProvider> createInner,
-        IDistributedCache? distributedCache = null)
+    /// <summary>Creates the decorator with the real registration. Only the inner provider and the clock are replaced.</summary>
+    private ILiveQuotesProvider CreateDecorator(Func<ILiveQuotesProvider> createInner, IDistributedCache? distributedCache = null)
     {
         var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<TimeProvider>(_clock);
+        services.AddElementumHybridCaching();
+        services.AddKeyedScoped(CachingDecorator.InnerServiceKey, (_, _) => createInner());
         if (distributedCache is not null)
             services.AddSingleton(distributedCache);
 
-        services.AddHybridCache();
-        services.AddKeyedScoped(CachingDecorator.InnerServiceKey, (_, _) => createInner());
-        var provider = services.BuildServiceProvider();
-        return new CachedLiveQuotesProvider(
-            provider.GetRequiredService<IServiceScopeFactory>(), provider.GetRequiredService<HybridCache>());
+        var decorator = services.BuildServiceProvider().CreateScope().ServiceProvider.GetRequiredService<ILiveQuotesProvider>();
+        return Assert.IsType<CachedLiveQuotesProvider>(decorator);
     }
 
     // [R]IGHT-BICEP: The second call gets the same cached instance without invoking the inner provider
@@ -84,6 +87,54 @@ public class CachedLiveQuotesProviderTests
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidOperationException>(() => decorator.GetLiveQuoteAsync());
+        Assert.Same(Quote, await decorator.GetLiveQuoteAsync());
+    }
+
+    // RIGHT-BICE[P]: After two failures in a row, the upstream gets a break of 30 seconds. Then, one call checks whether
+    // it works again
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenTwoCallsFail_PausesFor30Seconds()
+    {
+        // Arrange
+        var decorator = CreateDecorator();
+        _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("API failure"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => decorator.GetLiveQuoteAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => decorator.GetLiveQuoteAsync());
+
+        // Act & Assert - no calls for 30 seconds
+        var exception = await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
+        _clock.Advance(TimeSpan.FromSeconds(29));
+        await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+        _innerMock.Verify(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        // Act & Assert - it still fails, so the next break starts after a single call
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => decorator.GetLiveQuoteAsync());
+        await Assert.ThrowsAsync<BrokenCircuitException>(() => decorator.GetLiveQuoteAsync());
+        _innerMock.Verify(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+
+        // Act & Assert - it works again
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        _innerMock.Setup(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Quote);
+        Assert.Same(Quote, await decorator.GetLiveQuoteAsync());
+    }
+
+    // RIGHT-BIC[E]P: If clients close their connections, the upstream is not broken
+    [Fact]
+    public async Task GetLiveQuoteAsync_WhenCallsAreCancelled_DoesNotPause()
+    {
+        // Arrange
+        var decorator = CreateDecorator();
+        _innerMock.SetupSequence(i => i.GetLiveQuoteAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException())
+            .ThrowsAsync(new TaskCanceledException())
+            .ReturnsAsync(Quote);
+
+        // Act & Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => decorator.GetLiveQuoteAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => decorator.GetLiveQuoteAsync());
         Assert.Same(Quote, await decorator.GetLiveQuoteAsync());
     }
 

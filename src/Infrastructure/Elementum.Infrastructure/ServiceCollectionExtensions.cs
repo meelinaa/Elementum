@@ -26,6 +26,9 @@ namespace Elementum.Infrastructure;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
+    /// <summary>Longest pause before a retry that the upstream can ask for. After a longer one, the call fails.</summary>
+    private static readonly TimeSpan MaxRequestedPause = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Registers all Elementum Infrastructure dependencies (DbContext, Ports, External API, Resiliency, HybridCache).
     /// </summary>
@@ -58,15 +61,21 @@ public static class ServiceCollectionExtensions
                 options.Retry.BackoffType = DelayBackoffType.Exponential;
                 options.Retry.Delay = TimeSpan.FromSeconds(2);
 
-                // The upstream sometimes answers HTTP 200 with an empty body for a moment. Retry that like a transient error.
-                options.Retry.ShouldHandle = args => ValueTask.FromResult(
-                    HttpClientResiliencePredicates.IsTransient(args.Outcome) || IsEmptySuccess(args.Outcome.Result));
-
                 // Circuit breaker: open for 1 minute after 5 consecutive failures within a 2-minute sampling window.
                 options.CircuitBreaker.FailureRatio = 1.0;   // trip on consecutive failures
                 options.CircuitBreaker.MinimumThroughput = 5; // at least 5 calls before tripping
                 options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(2);
                 options.CircuitBreaker.BreakDuration = TimeSpan.FromMinutes(1);
+            })
+            .Configure((options, serviceProvider) =>
+            {
+                // The upstream sometimes answers HTTP 200 with an empty body for a moment. Retry that like a transient
+                // error. But if it asks for a long pause, another attempt would not fit into the time limit, and the
+                // upstream does not want it, either.
+                var timeProvider = serviceProvider.GetRequiredService<TimeProvider>();
+                options.Retry.ShouldHandle = args => ValueTask.FromResult(
+                    (HttpClientResiliencePredicates.IsTransient(args.Outcome) || IsEmptySuccess(args.Outcome.Result))
+                    && GetRequestedPause(args.Outcome.Result, timeProvider) <= MaxRequestedPause);
             });
 
         // Limit for the whole call including the body (see MetalsApiClient). Longer than the total request timeout
@@ -81,6 +90,15 @@ public static class ServiceCollectionExtensions
 
     private static bool IsEmptySuccess(HttpResponseMessage? response) =>
         response is { IsSuccessStatusCode: true, Content.Headers.ContentLength: 0 };
+
+    /// <summary>Returns how long the next attempt would have to wait because of the Retry-After header.</summary>
+    private static TimeSpan GetRequestedPause(HttpResponseMessage? response, TimeProvider timeProvider) =>
+        response?.Headers.RetryAfter switch
+        {
+            { Delta: { } pause } => pause,
+            { Date: { } end } => end - timeProvider.GetUtcNow(),
+            _ => TimeSpan.Zero
+        };
 
     /// <summary>
     /// Registers HybridCache with L1 (In-Memory) + optional L2 (Redis) and Stampede Protection.
@@ -126,6 +144,13 @@ public static class ServiceCollectionExtensions
 
         services.AddKeyedScoped<ILiveQuotesProvider, LiveQuotesProvider>(CachingDecorator.InnerServiceKey);
         services.Replace(ServiceDescriptor.Scoped<ILiveQuotesProvider, CachedLiveQuotesProvider>());
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddResiliencePipeline(LiveQuotesCircuitBreaker.PipelineName, (builder, context) =>
+        {
+            builder.TimeProvider = context.ServiceProvider.GetRequiredService<TimeProvider>();
+            builder.AddCircuitBreaker(LiveQuotesCircuitBreaker.CreateOptions());
+        });
 
         return services;
     }
