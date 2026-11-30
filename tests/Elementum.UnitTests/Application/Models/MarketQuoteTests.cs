@@ -4,7 +4,7 @@ using Elementum.Domain.Constants;
 
 namespace Elementum.UnitTests.Application.Models;
 
-public class EdelmetalleApiResponseTests
+public class MarketQuoteTests
 {
     // RIGHT-[B]ICEP: The trading day is the UTC day of the quote, in every time zone
     [Theory]
@@ -13,11 +13,8 @@ public class EdelmetalleApiResponseTests
     [InlineData("2026-08-18T01:30:00+02:00", "2026-08-17")]
     public void TradingDay_IsUtcDayOfTimestamp(string quoteTime, string expectedDay)
     {
-        // Arrange
-        var time = DateTimeOffset.Parse(quoteTime, CultureInfo.InvariantCulture);
-
         // Act
-        var quote = new EdelmetalleApiResponse { Timestamp = time.ToUnixTimeSeconds() };
+        var quote = TestQuote.Create(DateTimeOffset.Parse(quoteTime, CultureInfo.InvariantCulture));
 
         // Assert
         Assert.Equal(DateOnly.ParseExact(expectedDay, "yyyy-MM-dd", CultureInfo.InvariantCulture), quote.TradingDay);
@@ -28,16 +25,15 @@ public class EdelmetalleApiResponseTests
     public void GetPrice_ReturnsTheRightPriceForEveryMetalAndCurrency()
     {
         // Arrange
-        var quote = new EdelmetalleApiResponse
+        var quote = TestQuote.Create(DateTimeOffset.UnixEpoch) with
         {
-            GoldUsd = 1m,
-            GoldEur = 2m,
-            SilverUsd = 3m,
-            SilverEur = 4m,
-            PlatinumUsd = 5m,
-            PlatinumEur = 6m,
-            PalladiumUsd = 7m,
-            PalladiumEur = 8m
+            Prices = new Dictionary<string, MetalPrice>
+            {
+                ["XAU"] = new(Usd: 1m, Eur: 2m),
+                ["XAG"] = new(Usd: 3m, Eur: 4m),
+                ["XPT"] = new(Usd: 5m, Eur: 6m),
+                ["XPD"] = new(Usd: 7m, Eur: 8m)
+            }
         };
 
         // Act
@@ -61,7 +57,8 @@ public class EdelmetalleApiResponseTests
     [InlineData("XAU", "GBP")]
     public void GetPrice_WhenThereIsNone_Throws(string symbol, string currency)
     {
-        var exception = Assert.Throws<ArgumentException>(() => new EdelmetalleApiResponse().GetPrice(symbol, currency));
+        var exception = Assert.Throws<ArgumentException>(
+            () => TestQuote.Create(DateTimeOffset.UnixEpoch).GetPrice(symbol, currency));
 
         Assert.Equal($"The quote has no price for '{symbol}' in '{currency}'.", exception.Message);
     }

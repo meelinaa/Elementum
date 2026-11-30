@@ -1,6 +1,5 @@
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Ports.Outbound;
-using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Logging;
 using Elementum.Worker.Observability;
 

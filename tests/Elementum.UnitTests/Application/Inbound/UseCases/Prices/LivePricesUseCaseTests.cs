@@ -16,18 +16,18 @@ public class LivePricesUseCaseTests
     /// <summary>Day of the quote. It is in the past, so the tests also cover a quote that is not from today.</summary>
     private static readonly DateOnly Day = new(2026, 8, 17);
 
-    private static readonly EdelmetalleApiResponse Quote = new()
+    private static readonly MarketQuote Quote = new()
     {
-        GoldUsd = 2500m,
-        GoldEur = 2300m,
-        SilverUsd = 30m,
-        SilverEur = 27m,
-        PlatinumUsd = 1000m,
-        PlatinumEur = 900m,
-        PalladiumUsd = 1100m,
-        PalladiumEur = 1050m,
+        Source = "TEST",
         Timestamp = new DateTimeOffset(Day, new TimeOnly(23, 59, 59), TimeSpan.Zero).ToUnixTimeSeconds(),
-        ExchangeRateEurUsd = 1.15m
+        ExchangeRateEurUsd = 1.15m,
+        Prices = new Dictionary<string, MetalPrice>
+        {
+            ["XAU"] = new(Usd: 2500m, Eur: 2300m),
+            ["XAG"] = new(Usd: 30m, Eur: 27m),
+            ["XPT"] = new(Usd: 1000m, Eur: 900m),
+            ["XPD"] = new(Usd: 1100m, Eur: 1050m)
+        }
     };
 
     private readonly Mock<ILiveQuotesProvider> _quotesProviderMock = new();

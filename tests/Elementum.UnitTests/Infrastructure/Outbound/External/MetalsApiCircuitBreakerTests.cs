@@ -119,7 +119,7 @@ public sealed class MetalsApiCircuitBreakerTests : IDisposable
     {
         using var limit = new CancellationTokenSource(MaxWait);
         var call = Record.ExceptionAsync(
-            () => _provider.GetRequiredService<IMetalsApiClient>().GetEdelmetallePricesAsync(limit.Token));
+            () => _provider.GetRequiredService<IMetalsApiClient>().GetQuoteAsync(limit.Token));
 
         while (!call.IsCompleted)
         {

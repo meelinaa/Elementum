@@ -78,7 +78,7 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var dto = await response.Content.ReadFromJsonAsync<TradingPriceDto>();
         Assert.NotNull(dto);
         Assert.Equal("USD", dto.Currency);
-        Assert.Equal(2500.50m, dto.Price);
+        Assert.Equal(2420m, dto.Price);
     }
 
     // [R]IGHT-BICEP: history currency filter returns only ticks in the requested code

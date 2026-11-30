@@ -57,7 +57,7 @@ public class ServerErrorIntegrationTests
         // Arrange
         var exception = (Exception)Activator.CreateInstance(exceptionType)!;
         await using var baseFactory = new CustomWebApplicationFactory();
-        await using var factory = ReplaceUpstream(baseFactory, _ => Task.FromException<EdelmetalleApiResponse>(exception));
+        await using var factory = ReplaceUpstream(baseFactory, _ => Task.FromException<MarketQuote>(exception));
 
         // Act
         var response = await factory.CreateClient().GetAsync("/api/v1/prices/live");
@@ -99,7 +99,7 @@ public class ServerErrorIntegrationTests
 
     private WebApplicationFactory<Program> ReplaceUpstream(
         WebApplicationFactory<Program> factory,
-        Func<CancellationToken, Task<EdelmetalleApiResponse>> getPrices) =>
+        Func<CancellationToken, Task<MarketQuote>> getPrices) =>
         AddSink(factory).WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             services.RemoveAll<IMetalsApiClient>();
@@ -124,9 +124,9 @@ public class ServerErrorIntegrationTests
         Assert.Equal((500, "An error occurred"), (problem?.Status, problem?.Title));
     }
 
-    private sealed class StubMetalsApiClient(Func<CancellationToken, Task<EdelmetalleApiResponse>> getPrices) : IMetalsApiClient
+    private sealed class StubMetalsApiClient(Func<CancellationToken, Task<MarketQuote>> getPrices) : IMetalsApiClient
     {
-        public Task<EdelmetalleApiResponse> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default) =>
+        public Task<MarketQuote> GetQuoteAsync(CancellationToken cancellationToken = default) =>
             getPrices(cancellationToken);
     }
 

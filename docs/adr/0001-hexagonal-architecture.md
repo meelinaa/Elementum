@@ -23,5 +23,5 @@ Without checks, such boundaries usually disappear over time, because a direct ca
 ## Consequences
 
 - The core can be tested without a database or network, so the unit tests only take a few seconds.
-- A new price provider only needs a new adapter and mapping.
+- A new price provider only needs a new adapter. The adapter converts its response into the quote model of the application. An architecture test makes sure that the core does not know any JSON format.
 - There are more projects, interfaces, and mappings than an application of this size strictly needs. This is intended, because the project also shows how to structure a larger application.

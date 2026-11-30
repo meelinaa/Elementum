@@ -2,7 +2,6 @@ using System.Diagnostics.Metrics;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Ports.Outbound;
-using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
 using Microsoft.Extensions.DependencyInjection;

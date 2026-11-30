@@ -1,4 +1,4 @@
-using Elementum.Domain.Ports.Outbound;
+using Elementum.Application.Ports.Outbound;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Data.Entities;
 using Elementum.Infrastructure.Outbound.Locking.Logging;

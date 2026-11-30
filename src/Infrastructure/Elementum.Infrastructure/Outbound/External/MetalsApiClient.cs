@@ -46,7 +46,7 @@ public class MetalsApiClient : IMetalsApiClient
     }
 
     /// <inheritdoc />
-    public async Task<EdelmetalleApiResponse> GetEdelmetallePricesAsync(CancellationToken cancellationToken = default)
+    public async Task<MarketQuote> GetQuoteAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -67,18 +67,18 @@ public class MetalsApiClient : IMetalsApiClient
             response.EnsureSuccessStatusCode();
 
             await using var stream = await response.Content.ReadAsStreamAsync(callTimeout.Token);
-            var quote = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, callTimeout.Token)
+            var payload = await JsonSerializer.DeserializeAsync<EdelmetalleApiResponse>(stream, JsonOptions, callTimeout.Token)
                 ?? throw ExternalApiException.InvalidPayload();
 
             MetalsApiClientLogMessages.PricesFetchedSuccessfully(
                 _logger,
-                quote.GoldUsd,
-                quote.GoldEur,
-                quote.SilverUsd,
-                quote.SilverEur,
-                quote.ExchangeRateEurUsd);
+                payload.GoldUsd,
+                payload.GoldEur,
+                payload.SilverUsd,
+                payload.SilverEur,
+                payload.ExchangeRateEurUsd);
 
-            return quote;
+            return payload.ToMarketQuote();
         }
         catch (JsonException ex)
         {

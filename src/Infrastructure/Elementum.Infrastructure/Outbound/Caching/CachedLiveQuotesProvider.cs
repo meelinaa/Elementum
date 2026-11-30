@@ -35,8 +35,8 @@ public class CachedLiveQuotesProvider : ILiveQuotesProvider
     }
 
     /// <inheritdoc />
-    public async Task<EdelmetalleApiResponse> GetLiveQuoteAsync(CancellationToken cancellationToken = default) =>
-        await _cache.GetOrCallAsync<ILiveQuotesProvider, EdelmetalleApiResponse>(
+    public async Task<MarketQuote> GetLiveQuoteAsync(CancellationToken cancellationToken = default) =>
+        await _cache.GetOrCallAsync<ILiveQuotesProvider, MarketQuote>(
             _scopeFactory,
             CacheKey,
             async (inner, token) => await inner.GetLiveQuoteAsync(token),

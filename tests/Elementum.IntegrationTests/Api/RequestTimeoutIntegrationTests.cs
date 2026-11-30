@@ -24,7 +24,7 @@ public class RequestTimeoutIntegrationTests
         await using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             var hangingClient = new Mock<IMetalsApiClient>();
-            hangingClient.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            hangingClient.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
                 .Returns(async (CancellationToken cancellationToken) =>
                 {
                     await Task.Delay(Timeout.Infinite, cancellationToken);

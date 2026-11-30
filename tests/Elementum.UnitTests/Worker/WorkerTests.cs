@@ -2,7 +2,6 @@ using System.Threading.Channels;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
-using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
 using Microsoft.Extensions.DependencyInjection;

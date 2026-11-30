@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Mapping;
+using Elementum.Application.Models;
 using Elementum.Application.Options;
 using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.Logging;
@@ -52,7 +53,7 @@ public class MetalsApiClientTests
 
     // [R]IGHT-BICEP: Verifies that valid JSON payload is correctly deserialized via HTTP streaming
     [Fact]
-    public async Task GetEdelmetallePricesAsync_ParsesJsonCorrectly()
+    public async Task GetQuoteAsync_ParsesJsonCorrectly()
     {
         // Arrange
         var factory = CreateHttpClientFactory(SampleJson);
@@ -61,25 +62,24 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act
-        var result = await client.GetEdelmetallePricesAsync();
+        var result = await client.GetQuoteAsync();
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal(4410.6m, result.GoldUsd);
-        Assert.Equal(3803.8m, result.GoldEur);
-        Assert.Equal(65.7105m, result.SilverUsd);
-        Assert.Equal(56.675m, result.SilverEur);
-        Assert.Equal(1773.5m, result.PlatinumUsd);
-        Assert.Equal(1529.59m, result.PlatinumEur);
-        Assert.Equal(1334m, result.PalladiumUsd);
-        Assert.Equal(1150.53m, result.PalladiumEur);
-        Assert.Equal(1786975085, result.Timestamp);
-        Assert.Equal(1.15952468584048m, result.ExchangeRateEurUsd);
+        Assert.Equal(("EDELMETALLE", 1786975085L, 1.15952468584048m), (result.Source, result.Timestamp, result.ExchangeRateEurUsd));
+        Assert.Equal(
+            new Dictionary<string, MetalPrice>
+            {
+                ["XAU"] = new(Usd: 4410.6m, Eur: 3803.8m),
+                ["XAG"] = new(Usd: 65.7105m, Eur: 56.675m),
+                ["XPT"] = new(Usd: 1773.5m, Eur: 1529.59m),
+                ["XPD"] = new(Usd: 1334m, Eur: 1150.53m)
+            },
+            result.Prices);
     }
 
     // RIGHT-BI[C]EP: Client and mapper fit together — the upstream JSON becomes all 8 ticks with the right prices
     [Fact]
-    public async Task GetEdelmetallePricesAsync_ResultCanBeMappedToAllTicks()
+    public async Task GetQuoteAsync_ResultCanBeMappedToAllTicks()
     {
         // Arrange
         var factory = CreateHttpClientFactory(SampleJson);
@@ -89,7 +89,7 @@ public class MetalsApiClientTests
         var metalIds = new Dictionary<string, int> { ["XAU"] = 1, ["XAG"] = 2, ["XPT"] = 3, ["XPD"] = 4 };
 
         // Act
-        var quote = await client.GetEdelmetallePricesAsync();
+        var quote = await client.GetQuoteAsync();
 
         // Assert
         Assert.NotNull(quote);
@@ -105,7 +105,7 @@ public class MetalsApiClientTests
 
     // RIGHT-[B]ICEP: Verifies handling of minimal empty JSON object with default values
     [Fact]
-    public async Task GetEdelmetallePricesAsync_EmptyJsonObject_DeserializesWithDefaultValues()
+    public async Task GetQuoteAsync_EmptyJsonObject_DeserializesWithDefaultValues()
     {
         // Arrange
         var factory = CreateHttpClientFactory("{}");
@@ -114,17 +114,16 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act
-        var result = await client.GetEdelmetallePricesAsync();
+        var result = await client.GetQuoteAsync();
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal(0m, result.GoldUsd);
-        Assert.Equal(0m, result.GoldEur);
+        Assert.Equal(4, result.Prices.Count);
+        Assert.All(result.Prices.Values, price => Assert.Equal(new MetalPrice(Usd: 0m, Eur: 0m), price));
     }
 
     // RIGHT-BIC[E]P: Verifies that HTTP 500 server error propagates HttpRequestException
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenHttp500ServerError_ThrowsHttpRequestException()
+    public async Task GetQuoteAsync_WhenHttp500ServerError_ThrowsHttpRequestException()
     {
         // Arrange
         var factory = CreateHttpClientFactory("Internal Server Error", HttpStatusCode.InternalServerError);
@@ -133,12 +132,12 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetEdelmetallePricesAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetQuoteAsync());
     }
 
     // RIGHT-BIC[E]P: Verifies that HTTP 404 Not Found propagates HttpRequestException
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenHttp404NotFound_ThrowsHttpRequestException()
+    public async Task GetQuoteAsync_WhenHttp404NotFound_ThrowsHttpRequestException()
     {
         // Arrange
         var factory = CreateHttpClientFactory("Not Found", HttpStatusCode.NotFound);
@@ -147,14 +146,14 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetEdelmetallePricesAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetQuoteAsync());
     }
 
     // RIGHT-BIC[E]P: HTTP 200 without valid JSON is an upstream error (502), not an internal error (500)
     [Theory]
     [InlineData("")]
     [InlineData("<html><body>Bad Gateway</body></html>")]
-    public async Task GetEdelmetallePricesAsync_WhenBodyIsNotJson_ThrowsExternalApiException(string body)
+    public async Task GetQuoteAsync_WhenBodyIsNotJson_ThrowsExternalApiException(string body)
     {
         // Arrange
         var factory = CreateHttpClientFactory(body);
@@ -163,13 +162,13 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<ExternalApiException>(() => client.GetEdelmetallePricesAsync());
+        var exception = await Assert.ThrowsAsync<ExternalApiException>(() => client.GetQuoteAsync());
         Assert.IsType<JsonException>(exception.InnerException);
     }
 
     // RIGHT-[B]ICEP: "null" is valid JSON, but not a quote
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenBodyIsJsonNull_ThrowsExternalApiException()
+    public async Task GetQuoteAsync_WhenBodyIsJsonNull_ThrowsExternalApiException()
     {
         // Arrange
         var factory = CreateHttpClientFactory("null");
@@ -178,12 +177,12 @@ public class MetalsApiClientTests
         var client = new MetalsApiClient(factory, logger, options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ExternalApiException>(() => client.GetEdelmetallePricesAsync());
+        await Assert.ThrowsAsync<ExternalApiException>(() => client.GetQuoteAsync());
     }
 
     // RIGHT-BIC[E]P: Verifies that cancellation token abort throws OperationCanceledException
     [Fact]
-    public async Task GetEdelmetallePricesAsync_WhenCancelled_ThrowsOperationCanceledException()
+    public async Task GetQuoteAsync_WhenCancelled_ThrowsOperationCanceledException()
     {
         // Arrange
         var factory = CreateHttpClientFactory(SampleJson);
@@ -194,6 +193,6 @@ public class MetalsApiClientTests
         cts.Cancel();
 
         // Act & Assert
-        await Assert.ThrowsAsync<OperationCanceledException>(() => client.GetEdelmetallePricesAsync(cts.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.GetQuoteAsync(cts.Token));
     }
 }

@@ -24,7 +24,7 @@ public class UpstreamUnexpectedFailureWebApplicationFactory : CustomWebApplicati
         builder.ConfigureServices(services =>
         {
             var mockMetalsApi = new Mock<IMetalsApiClient>();
-            mockMetalsApi.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            mockMetalsApi.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("unexpected upstream bug"));
 
             services.RemoveAll<IMetalsApiClient>();

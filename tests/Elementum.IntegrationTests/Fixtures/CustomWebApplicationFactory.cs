@@ -1,4 +1,3 @@
-using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data;
@@ -76,20 +75,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             // Mock external HTTP client for deterministic offline testing
             var mockMetalsApi = new Mock<IMetalsApiClient>();
-            mockMetalsApi.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new EdelmetalleApiResponse
-                {
-                    GoldUsd = 2500.50m,
-                    GoldEur = 2280.80m,
-                    SilverUsd = 30.70m,
-                    SilverEur = 28.60m,
-                    PlatinumUsd = 1000m,
-                    PlatinumEur = 910m,
-                    PalladiumUsd = 1050m,
-                    PalladiumEur = 960m,
-                    Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-                    ExchangeRateEurUsd = 1.095m
-                });
+            mockMetalsApi.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(TestQuote.Create(DateTimeOffset.UtcNow));
 
             services.RemoveAll<IMetalsApiClient>();
             services.AddSingleton(mockMetalsApi.Object);

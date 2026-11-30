@@ -8,5 +8,5 @@ public sealed class UpstreamValidationException : ApplicationException
     private UpstreamValidationException(string message) : base(message) { }
 
     public static UpstreamValidationException FromErrors(IEnumerable<string> errors) =>
-        new($"Upstream Edelmetalle API data validation failed: {string.Join(' ', errors)}");
+        new($"The quote of the upstream is not plausible: {string.Join(' ', errors)}");
 }

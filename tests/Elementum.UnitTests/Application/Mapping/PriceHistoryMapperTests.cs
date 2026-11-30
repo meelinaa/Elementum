@@ -6,19 +6,7 @@ namespace Elementum.UnitTests.Application.Mapping;
 
 public class PriceHistoryMapperTests
 {
-    private static readonly EdelmetalleApiResponse Quote = new()
-    {
-        GoldUsd = 2500m,
-        GoldEur = 2300m,
-        SilverUsd = 30m,
-        SilverEur = 27m,
-        PlatinumUsd = 1000m,
-        PlatinumEur = 900m,
-        PalladiumUsd = 1100m,
-        PalladiumEur = 1050m,
-        Timestamp = 1786975085,
-        ExchangeRateEurUsd = 1.15m
-    };
+    private static readonly MarketQuote Quote = TestQuote.Create(DateTimeOffset.FromUnixTimeSeconds(1786975085));
 
     // [R]IGHT-BICEP: Verifies that Metal entity correctly maps to MetalDto
     [Fact]
@@ -77,10 +65,10 @@ public class PriceHistoryMapperTests
         // Assert
         Assert.Equal(
             [
-                (1, "USD", "XAUUSD", 2500m), (1, "EUR", "XAUEUR", 2300m),
-                (2, "USD", "XAGUSD", 30m), (2, "EUR", "XAGEUR", 27m),
-                (3, "USD", "XPTUSD", 1000m), (3, "EUR", "XPTEUR", 900m),
-                (4, "USD", "XPDUSD", 1100m), (4, "EUR", "XPDEUR", 1050m)
+                (1, "USD", "XAUUSD", 2420m), (1, "EUR", "XAUEUR", 2200m),
+                (2, "USD", "XAGUSD", 33m), (2, "EUR", "XAGEUR", 30m),
+                (3, "USD", "XPTUSD", 990m), (3, "EUR", "XPTEUR", 900m),
+                (4, "USD", "XPDUSD", 1100m), (4, "EUR", "XPDEUR", 1000m)
             ],
             ticks.Select(t => (t.MetalId, t.Currency, t.Symbol, t.Price)));
         Assert.All(ticks, t => Assert.Equal((Quote.TradingDay, Quote.Timestamp), (t.EntryDate, t.ReferenceTimestamp)));

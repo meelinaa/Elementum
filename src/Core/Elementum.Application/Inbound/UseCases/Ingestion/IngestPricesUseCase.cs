@@ -80,7 +80,7 @@ public class IngestPricesUseCase : IIngestPricesUseCase
     }
 
     private async Task<int> SaveQuoteAsync(
-        EdelmetalleApiResponse quote,
+        MarketQuote quote,
         DateTimeOffset now,
         DateOnly oldestKeptDay,
         CancellationToken cancellationToken)
