@@ -9,4 +9,7 @@ public sealed class ExternalApiException : ApplicationException
 
     public static ExternalApiException InvalidPayload(Exception? innerException = null) =>
         new("External metals API returned an empty or invalid response body.", innerException);
+
+    public static ExternalApiException IncompleteResponse(Exception innerException) =>
+        new("The connection to the external metals API broke before its response was complete.", innerException);
 }

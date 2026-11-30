@@ -85,6 +85,11 @@ public class MetalsApiClient : IMetalsApiClient
             // HTTP 200 with an empty body or, for example, an HTML maintenance page.
             throw ExternalApiException.InvalidPayload(ex);
         }
+        catch (IOException ex)
+        {
+            // The connection broke while the body was read. Earlier, it would be an HttpRequestException.
+            throw ExternalApiException.IncompleteResponse(ex);
+        }
         catch (OperationCanceledException ex) when (callTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"The metals API did not send a complete response within {client.Timeout.TotalSeconds:0.#} seconds.", ex);

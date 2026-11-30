@@ -39,7 +39,7 @@ public sealed class MetalsApiCircuitBreakerTests : IDisposable
 
     // RIGHT-BI[C]EP: The Worker repeats a failed run after one minute. Two failed runs are enough to open the circuit
     [Fact]
-    public async Task WhenFiveAttemptsFail_RejectsCallsForOneMinuteWithoutNetwork()
+    public async Task WhenFiveAttemptsFail_RejectsCallsFor30SecondsWithoutNetwork()
     {
         // Act & Assert - the first run makes 4 attempts
         _network.IsDown = true;
@@ -51,10 +51,10 @@ public sealed class MetalsApiCircuitBreakerTests : IDisposable
         Assert.IsType<BrokenCircuitException>(await CallAsync());
         Assert.Equal(5, _network.Requests);
 
-        // Calls are rejected for one minute, even if the upstream works again. Up to 3 seconds of it are already over,
+        // Calls are rejected for 30 seconds, even if the upstream works again. Up to 3 seconds of them are already over,
         // because the second run waited before its next attempt, which was rejected
         _network.IsDown = false;
-        _clock.Advance(TimeSpan.FromSeconds(57));
+        _clock.Advance(TimeSpan.FromSeconds(27));
         Assert.IsType<BrokenCircuitException>(await CallAsync());
         Assert.Equal(5, _network.Requests);
 
@@ -65,7 +65,7 @@ public sealed class MetalsApiCircuitBreakerTests : IDisposable
         Assert.Equal(7, _network.Requests);
     }
 
-    // RIGHT-[B]ICEP: If the upstream still fails after the minute, a single attempt opens the circuit again
+    // RIGHT-[B]ICEP: If the upstream still fails after the break, a single attempt opens the circuit again
     [Fact]
     public async Task WhenUpstreamStillFailsAfterBreak_OpensAgainAfterOneAttempt()
     {
@@ -75,7 +75,7 @@ public sealed class MetalsApiCircuitBreakerTests : IDisposable
         await CallAsync();
 
         // Act
-        _clock.Advance(TimeSpan.FromMinutes(1));
+        _clock.Advance(TimeSpan.FromSeconds(30));
         var exception = await CallAsync();
 
         // Assert

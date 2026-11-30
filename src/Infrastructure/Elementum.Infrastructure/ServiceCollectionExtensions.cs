@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
 using Polly.Registry;
+using Polly.Telemetry;
 using StackExchange.Redis;
 
 namespace Elementum.Infrastructure;
@@ -44,6 +45,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMetalsApiClient, MetalsApiClient>();
         services.AddSingleton<IDistributedLockProvider, EfCoreDistributedLockProvider>();
 
+        // By default, opening a circuit breaker is another error with the same exception. The failed requests are already
+        // errors. It is still a warning, because if nobody waited for the failed call, only this entry contains the cause.
+        services.Configure<TelemetryOptions>(options => options.SeverityProvider = args =>
+            args.Event.EventName == "OnCircuitOpened" ? ResilienceEventSeverity.Warning : args.Event.Severity);
+
         // Register HTTP client for the metals API with Polly v8 standard resilience pipeline (Timeout + Retry + Circuit Breaker)
         var metalsApiClient = services.AddHttpClient(MetalsApiClient.HttpClientName);
         metalsApiClient
@@ -61,11 +67,12 @@ public static class ServiceCollectionExtensions
                 options.Retry.BackoffType = DelayBackoffType.Exponential;
                 options.Retry.Delay = TimeSpan.FromSeconds(2);
 
-                // Circuit breaker: open for 1 minute after 5 consecutive failures within a 2-minute sampling window.
+                // Circuit breaker: open after 5 consecutive failures within a 2-minute sampling window. Its break must not
+                // be longer than the one in LiveQuotesCircuitBreaker. Otherwise, the API would announce a break that is too short.
                 options.CircuitBreaker.FailureRatio = 1.0;   // trip on consecutive failures
                 options.CircuitBreaker.MinimumThroughput = 5; // at least 5 calls before tripping
                 options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(2);
-                options.CircuitBreaker.BreakDuration = TimeSpan.FromMinutes(1);
+                options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(30);
             })
             .Configure((options, serviceProvider) =>
             {

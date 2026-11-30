@@ -5,6 +5,7 @@ using Elementum.Application.Exceptions;
 using Elementum.Application.Options;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Infrastructure;
+using Elementum.Infrastructure.Outbound.Caching;
 using Elementum.Infrastructure.Outbound.External;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
@@ -110,7 +111,30 @@ public class MetalsApiClientPipelineTests
     [Fact]
     public async Task MetalsApiClient_TimeoutIsLimitedAndLongerThanPollysTotalTimeout()
     {
-        // Arrange
+        // Act
+        var (pipeline, callTimeout) = await ReadRealSettingsAsync();
+
+        // Assert
+        Assert.InRange(callTimeout, pipeline.TotalRequestTimeout.Timeout + TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+    }
+
+    // RIGHT-BI[C]EP: both circuit breakers must fit to each other, and to the limit for the whole call
+    [Fact]
+    public async Task CircuitBreakers_FitToEachOtherAndToTheTimeout()
+    {
+        // Act
+        var (pipeline, callTimeout) = await ReadRealSettingsAsync();
+        var liveQuotes = LiveQuotesCircuitBreaker.CreateOptions();
+
+        // Assert - two calls that take as long as possible fit into the observed period
+        Assert.True(liveQuotes.SamplingDuration > 2 * callTimeout);
+
+        // Assert - the API announces the break of the live quotes, so the HTTP client must not pause for longer
+        Assert.InRange(pipeline.CircuitBreaker.BreakDuration, TimeSpan.FromSeconds(1), liveQuotes.BreakDuration);
+    }
+
+    private static async Task<(HttpStandardResilienceOptions Pipeline, TimeSpan CallTimeout)> ReadRealSettingsAsync()
+    {
         var services = new ServiceCollection();
         services.AddElementumInfrastructure("Server=127.0.0.1;Port=1;Database=x;User=x;Password=x;");
         await using var provider = services.BuildServiceProvider();
@@ -118,11 +142,8 @@ public class MetalsApiClientPipelineTests
             .Get($"{MetalsApiClient.HttpClientName}-standard");
         Assert.Equal(5, pipeline.CircuitBreaker.MinimumThroughput); // not the default (100), so these are our options
 
-        // Act
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(MetalsApiClient.HttpClientName);
-
-        // Assert
-        Assert.InRange(client.Timeout, pipeline.TotalRequestTimeout.Timeout + TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+        return (pipeline, client.Timeout);
     }
 
     private static HttpResponseMessage Ok(string body) =>
