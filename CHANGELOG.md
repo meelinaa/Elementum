@@ -62,6 +62,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Daily candles:** They are calculated from all prices of a day. Before, the result depended on the order and the time of the imports. A price that arrives after midnight belongs to its own day.
 - **Trading analysis:** It compares with the close of the latest earlier day with data. Before, it always used yesterday, so it was wrong after weekends and outages.
 - **Invalid upstream data:** Empty, invalid, or implausible quotes are rejected, for example if the prices in dollars and euros do not match the exchange rate. Before, the API could return a price of 0. The time limit now covers the whole upstream call.
+- **Broken upstream:** After two failed calls in a row, it gets a break of 30 seconds. Before, almost every request called it again. If it asks for a long pause (`Retry-After`), the call fails immediately instead of after 30 seconds.
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes change the same candle, no change is lost.
 - **Redis outage:** Requests continue without Redis instead of waiting for it.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.

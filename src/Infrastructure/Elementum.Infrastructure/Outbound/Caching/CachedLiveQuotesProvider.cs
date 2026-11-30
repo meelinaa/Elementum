@@ -2,12 +2,15 @@ using Elementum.Application.Models;
 using Elementum.Application.Services;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Polly;
+using Polly.Registry;
 
 namespace Elementum.Infrastructure.Outbound.Caching;
 
 /// <summary>
 /// Infrastructure Decorator for <see cref="ILiveQuotesProvider"/> providing 5-minute caching with stampede protection:
-/// parallel requests without a cached quote share one upstream call.
+/// parallel requests without a cached quote share one upstream call. If it fails repeatedly, the
+/// <see cref="LiveQuotesCircuitBreaker"/> gives the upstream a break.
 /// </summary>
 public class CachedLiveQuotesProvider : ILiveQuotesProvider
 {
@@ -24,14 +27,20 @@ public class CachedLiveQuotesProvider : ILiveQuotesProvider
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly HybridCache _cache;
+    private readonly ResiliencePipeline _circuitBreaker;
 
-    public CachedLiveQuotesProvider(IServiceScopeFactory scopeFactory, HybridCache cache)
+    public CachedLiveQuotesProvider(
+        IServiceScopeFactory scopeFactory,
+        HybridCache cache,
+        ResiliencePipelineProvider<string> pipelineProvider)
     {
         ArgumentNullException.ThrowIfNull(scopeFactory);
         ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(pipelineProvider);
 
         _scopeFactory = scopeFactory;
         _cache = cache;
+        _circuitBreaker = pipelineProvider.GetPipeline(LiveQuotesCircuitBreaker.PipelineName);
     }
 
     /// <inheritdoc />
@@ -39,7 +48,8 @@ public class CachedLiveQuotesProvider : ILiveQuotesProvider
         await _cache.GetOrCallAsync<ILiveQuotesProvider, MarketQuote>(
             _scopeFactory,
             CacheKey,
-            async (inner, token) => await inner.GetLiveQuoteAsync(token),
+            (inner, token) => _circuitBreaker.ExecuteAsync(
+                async pipelineToken => await inner.GetLiveQuoteAsync(pipelineToken), token),
             CacheOptions,
             cancellationToken);
 }

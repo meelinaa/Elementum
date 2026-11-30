@@ -201,7 +201,7 @@ public static class ApiServiceCollectionExtensions
         context.RequestAborted = CancellationToken.None;
 
         var mapping = ExceptionStatusMapper.Map(new TimeoutException());
-        context.Response.Headers.RetryAfter = GlobalExceptionHandler.TransientErrorRetryAfterSeconds;
+        context.Response.Headers.RetryAfter = GlobalExceptionHandler.DefaultRetryAfterSeconds;
 
         await context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteForAnyAcceptHeaderAsync(new ProblemDetailsContext
         {

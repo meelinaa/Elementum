@@ -84,14 +84,18 @@ public class ExceptionMappingIntegrationTests : IClassFixture<CustomWebApplicati
     }
 }
 
-public class UpstreamFailureExceptionMappingIntegrationTests : IClassFixture<UpstreamFailureWebApplicationFactory>
+/// <summary>Every test needs its own application, because the upstream gets a break after two failed calls.</summary>
+public sealed class UpstreamFailureExceptionMappingIntegrationTests : IAsyncDisposable
 {
+    private readonly UpstreamFailureWebApplicationFactory _factory = new();
     private readonly HttpClient _client;
 
-    public UpstreamFailureExceptionMappingIntegrationTests(UpstreamFailureWebApplicationFactory factory)
+    public UpstreamFailureExceptionMappingIntegrationTests()
     {
-        _client = factory.CreateClient();
+        _client = _factory.CreateClient();
     }
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     // RIGHT-BIC[E]P: empty upstream response propagates as 502 through GlobalExceptionHandler, not 500
     [Fact]

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Polly.CircuitBreaker;
 
 namespace Elementum.UnitTests.Api.Exceptions;
 
@@ -86,7 +87,6 @@ public class GlobalExceptionHandlerTests
             (new ArgumentException(), 500),
             (UnsupportedCurrencyException.ForCode("GBP"), 500),
             (ExternalApiException.InvalidPayload(), 502),
-            (new Polly.CircuitBreaker.BrokenCircuitException(), 503),
             (new TimeoutException(), 504)
         ];
 
@@ -103,6 +103,24 @@ public class GlobalExceptionHandlerTests
             Assert.Equal((LogLevel.Error, exception), (entry.Level, entry.Exception));
             Assert.Equal($"HTTP request GET /api/v1/prices/live failed with status {status}.", entry.Message);
         }
+    }
+
+    // RIGHT-BIC[E]P: during a break, every request fails. The log already contains the errors that caused the break
+    [Fact]
+    public async Task TryHandleAsync_WhenCircuitIsOpen_LogsAnErrorWithoutStackTrace()
+    {
+        // Arrange
+        var handler = CreateHandler(environmentName: Environments.Production);
+
+        // Act
+        await handler.TryHandleAsync(
+            CreateHttpContext("GET", "/api/v1/prices/live"), new BrokenCircuitException(), CancellationToken.None);
+
+        // Assert
+        var entry = _logger.LatestRecord;
+        Assert.Equal("HTTP request GET /api/v1/prices/live failed with status 503.", entry.Message);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Null(entry.Exception);
     }
 
     // RIGHT-BIC[E]P: anyone can ask for unknown metals. With a stack trace, each of these requests wrote 26 lines to the log
@@ -139,21 +157,27 @@ public class GlobalExceptionHandlerTests
         Assert.Equal(exception.Message, _capturedContext!.ProblemDetails.Detail);
     }
 
-    // [R]IGHT-BICEP: 503 Service Unavailable sets Retry-After header for transient backoff
-    [Fact]
-    public async Task TryHandleAsync_When503ServiceUnavailable_SetsRetryAfterHeader()
+    // [R]IGHT-BICEP: during a break, Retry-After says when it ends. It is rounded up, so clients do not call too early
+    [Theory]
+    [InlineData(30.0, "30")]
+    [InlineData(12.1, "13")]
+    [InlineData(0.0, "1")] // The break is just ending
+    [InlineData(null, "5")] // Unknown
+    public async Task TryHandleAsync_WhenCircuitIsOpen_SetsRetryAfterToTheEndOfTheBreak(double? seconds, string expected)
     {
         // Arrange
         var handler = CreateHandler(environmentName: Environments.Production);
         var context = CreateHttpContext("GET", "/api/v1/prices/live");
-        var exception = new Polly.CircuitBreaker.BrokenCircuitException("Circuit is open");
+        var exception = seconds is { } value
+            ? new BrokenCircuitException(TimeSpan.FromSeconds(value))
+            : new BrokenCircuitException();
 
         // Act
         await handler.TryHandleAsync(context, exception, CancellationToken.None);
 
         // Assert
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
-        Assert.Equal("5", context.Response.Headers.RetryAfter.ToString());
+        Assert.Equal(expected, context.Response.Headers.RetryAfter.ToString());
     }
 
     // [R]IGHT-BICEP: 504 Gateway Timeout sets Retry-After header

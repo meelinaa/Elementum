@@ -22,6 +22,7 @@ Caching is done with Microsoft's `HybridCache`, in decorators around the use cas
 - Cached objects are immutable, so all requests can share one instance instead of copying it.
 - Quotes do not use Redis. A quote from Redis could already be almost 5 minutes old, and the memory cache would keep it for up to 5 more minutes.
 - If Redis is down, requests continue immediately without it.
+- Errors are not cached, so a single failure does not affect later requests. But after two failed calls for a quote in a row, a circuit breaker gives the upstream a break of 30 seconds. Otherwise, almost every request would call a broken upstream again. Unlike the circuit breaker of the HTTP client, it also counts responses without a plausible quote.
 
 ## Alternatives
 

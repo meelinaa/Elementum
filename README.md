@@ -69,7 +69,7 @@
 - **Configuration:** Fail-Fast Options Pattern with DataAnnotations validation (`ValidateDataAnnotations().ValidateOnStart()`)
 - **Data & Persistence:** MySQL 8.4, Entity Framework Core 10 ([why not 11?](docs/adr/0008-dotnet-11-and-ef-core-10.md)), structured initialization & migrations
 - **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid`): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
-- **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
+- **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Another circuit breaker also counts responses without a plausible quote. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
 - **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`), and metrics with OpenTelemetry (OTLP). Optional: Prometheus with tested alert rules, and a ready-made Grafana dashboard
 - **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**, and persistence/migration tests use **Testcontainers MySQL**. An **end-to-end test** runs the real Worker, MySQL, and API together, and a **smoke test** checks the full Docker Compose stack over HTTP. **Architecture tests** (NetArchTest) check the dependency rules, and **mutation tests** (Stryker.NET) check the quality of the unit tests.
 
