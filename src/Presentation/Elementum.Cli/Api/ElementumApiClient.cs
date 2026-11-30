@@ -30,7 +30,11 @@ public sealed class ElementumApiClient : IElementumApiClient
     /// An answer with missing values, for example of another API or another version, is an error. Otherwise, the
     /// missing values would look like real ones, for example like a price of 0.
     /// </summary>
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerOptions.Web) { RespectNullableAnnotations = true };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerOptions.Web)
+    {
+        RespectNullableAnnotations = true,
+        Converters = { new SafeTextConverter() }
+    };
 
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;
@@ -104,7 +108,11 @@ public sealed class ElementumApiClient : IElementumApiClient
         try
         {
             using var response = await _httpClient.GetAsync(endpoint, cancellationToken);
-            var answer = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            // Reads everything as UTF-8, like the answers of the API. ReadAsStringAsync would fail if the error page of a
+            // proxy has a charset that .NET does not know. Then the status would get lost.
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken));
+            var answer = await reader.ReadToEndAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
                 throw CreateError(response, answer);
 
@@ -163,12 +171,8 @@ public sealed class ElementumApiClient : IElementumApiClient
         }
     }
 
-    /// <summary>
-    /// Shortens the text and replaces control characters. Otherwise, the answer of another server could change the
-    /// colors of the terminal or add lines to the log file.
-    /// </summary>
     private static string ToSingleLine(string text) =>
-        string.Concat(text.Take(MaxErrorLength).Select(character => char.IsControl(character) ? ' ' : character));
+        SafeTextConverter.Clean(text[..Math.Min(text.Length, MaxErrorLength)]);
 
     private sealed record CachedAnswer(object Answer, DateTimeOffset ValidUntil);
 

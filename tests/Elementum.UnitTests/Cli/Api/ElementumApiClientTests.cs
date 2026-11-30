@@ -256,6 +256,41 @@ public class ElementumApiClientTests
             details.Message);
     }
 
+    // RIGHT-BIC[E]P: .NET does not know every charset, but the status of an error page must not get lost because of it
+    [Fact]
+    public async Task Requests_WhenCharsetIsUnknown_StillReportTheStatus()
+    {
+        // Arrange
+        _handler.Status = HttpStatusCode.BadGateway;
+        _handler.Answers = ["<html>Bad Gateway</html>"];
+        _handler.ChangeResponse = response =>
+            response.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html; charset=windows-1252");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiRequestException>(
+            () => _client.GetMarketOverviewAsync(CancellationToken.None));
+
+        // Assert
+        var details = Assert.IsType<HttpRequestException>(exception.InnerException);
+        Assert.Equal(HttpStatusCode.BadGateway, details.StatusCode);
+        Assert.EndsWith("answer: <html>Bad Gateway</html>", details.Message);
+    }
+
+    // RIGHT-BIC[E]P: the texts of another server cannot change the terminal, e.g. its colors
+    [Fact]
+    public async Task Answers_DoNotContainControlCharacters()
+    {
+        // Arrange
+        var gold = SampleDtos.LiveMetalPrice with { Symbol = "XAU\u009b31m", Name = "Gold\u001b[2J\r\n" };
+        _handler.Answers = [Json(SampleDtos.LiveMarketOverview with { Items = [gold] })];
+
+        // Act
+        var overview = await _client.GetMarketOverviewAsync(CancellationToken.None);
+
+        // Assert
+        Assert.Equal(("XAU 31m", "Gold [2J  "), (overview.Items[0].Symbol, overview.Items[0].Name));
+    }
+
     // RIGHT-BIC[E]P: an untrusted certificate is reported as such. Before, the API looked as if it was not running
     [Fact]
     public async Task Requests_WhenCertificateIsNotTrusted_SayIt()
