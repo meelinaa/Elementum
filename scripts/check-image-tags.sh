@@ -11,7 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # expect_tags <release> <expected image tags> <all git tags>
 expect_tags() {
   local tags
-  tags="$(tr ' ' '\n' <<< "$3" | bash image-tags.sh "$1" | paste -sd ' ')"
+  tags="$(tr ' ' '\n' <<< "$3" | bash image-tags.sh "$1" | paste -sd ' ' -)"
   if [ "$tags" != "$2" ]; then
     echo "FAILED: with the git tags '$3', $1 results in '$tags' instead of '$2'" >&2
     exit 1
