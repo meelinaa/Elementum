@@ -89,12 +89,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
 
   # ---------------------------------------------------------------------------
   # Elementum.Worker (Background worker)
@@ -118,12 +112,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:5094/health/live"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
 
   # ---------------------------------------------------------------------------
   # Reverse proxy: HTTPS termination (Let's Encrypt / local TLS). API stays HTTP.
