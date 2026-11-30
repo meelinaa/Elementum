@@ -198,6 +198,10 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Decides which tags the images of a release get.
+      - name: Test the image tags of a release
+        run: bash scripts/check-image-tags.sh
+
       # Compose files, Prometheus configuration and the tests of the alert rules.
       - name: Check the monitoring
         run: bash scripts/check-monitoring.sh

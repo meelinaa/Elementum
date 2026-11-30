@@ -6,6 +6,9 @@
 # Removes everything afterwards.
 #
 # Usage: bash scripts/smoke-test.sh      Requires: Docker with Compose, curl
+#
+# By default, it builds the images. The release sets SMOKE_API_IMAGE and
+# SMOKE_WORKER_IMAGE to test its finished images instead.
 # ==============================================================================
 set -euo pipefail
 
@@ -51,8 +54,9 @@ request() {
   curl -sk4 --path-as-is --max-time 15 "$@"
 }
 
+# Prints 000 if there is no answer. Without "|| true", the script would then stop without any message.
 status_of() {
-  request -o /dev/null -w '%{http_code}' "$@"
+  request -o /dev/null -w '%{http_code}' "$@" || true
 }
 
 # expect_body <description> <URL> <expected text>
@@ -64,8 +68,16 @@ expect_body() {
   echo "ok: $1"
 }
 
-echo "=== Building and starting the stack"
-compose up --build --detach --wait --wait-timeout 300
+if [ -n "${SMOKE_API_IMAGE:-}${SMOKE_WORKER_IMAGE:-}" ]; then
+  echo "=== Starting the stack with finished images"
+  # Compose uses images with these names instead of building them. The cleanup only removes the names.
+  docker tag "${SMOKE_API_IMAGE:?is missing}" elementum-smoke-api
+  docker tag "${SMOKE_WORKER_IMAGE:?is missing}" elementum-smoke-worker
+  compose up --no-build --detach --wait --wait-timeout 300
+else
+  echo "=== Building and starting the stack"
+  compose up --build --detach --wait --wait-timeout 300
+fi
 
 echo "=== Checking the API"
 expect_body "API is ready, database is reachable" "${api_url}/health/ready" '"Status": "Healthy"'

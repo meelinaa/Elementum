@@ -1,6 +1,11 @@
 name: Release & Container Publishing
 
-# Runs all checks of the CI for a version tag (e.g. v1.2.3), then publishes the images for amd64 and arm64.
+# For a version tag (e.g. v1.2.3):
+#   1. Run all checks of the CI.
+#   2. Build the images for amd64 and arm64 once, with a list of their contents (SBOM). They do not have a tag yet, so
+#      nobody gets them by accident. Only their digest identifies them.
+#   3. Scan exactly these images and start the whole stack with them, on both platforms.
+#   4. Add the tags to the tested images.
 # To repeat a release, choose its tag under "Run workflow".
 on:
   push:
@@ -34,21 +39,23 @@ jobs:
       checks: write
     uses: ./.github/workflows/ci.yml
 
-  publish-images:
-    name: Build & Push ${{ matrix.image }}
+  build-images:
+    name: Build Images
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        include:
-          - image: elementum-api
-            dockerfile: src/Presentation/Elementum.Api/Dockerfile
-          - image: elementum-worker
-            dockerfile: src/Presentation/Elementum.Worker/Dockerfile
+    env:
+      LABELS: |
+        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+        org.opencontainers.image.version=${{ github.ref_name }}
+        org.opencontainers.image.licenses=MIT
+    outputs:
+      api: ghcr.io/${{ github.repository_owner }}/elementum-api@${{ steps.api.outputs.digest }}
+      worker: ghcr.io/${{ github.repository_owner }}/elementum-worker@${{ steps.worker.outputs.digest }}
 
     steps:
       - name: Checkout Repository
@@ -66,25 +73,136 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The tag v1.2.3 results in the image tags 1.2.3, 1.2, 1 and latest.
-      - name: Create the tags and labels
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-
-      - name: Build and push the image
+      - name: Build and push the API without a tag
+        id: api
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: src/Presentation/Elementum.Api/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/elementum-api,push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ env.LABELS }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=elementum-api
+          cache-to: type=gha,scope=elementum-api,mode=max
+
+      - name: Build and push the Worker without a tag
+        id: worker
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: src/Presentation/Elementum.Worker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/elementum-worker,push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ env.LABELS }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=elementum-worker
+          cache-to: type=gha,scope=elementum-worker,mode=max
+
+  test-images:
+    name: Test Images (${{ matrix.platform }})
+    needs: build-images
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-latest
+          - platform: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      # The smoke test uses these images instead of building its own ones.
+      SMOKE_API_IMAGE: ${{ needs.build-images.outputs.api }}
+      SMOKE_WORKER_IMAGE: ${{ needs.build-images.outputs.worker }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download the images
+        run: |
+          docker pull "$SMOKE_API_IMAGE"
+          docker pull "$SMOKE_WORKER_IMAGE"
+
+      - name: Start the stack with these images and check it
+        run: bash scripts/smoke-test.sh
+
+      - name: Scan the API with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.SMOKE_API_IMAGE }}
+          format: table
+          exit-code: 1
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scan the Worker with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.SMOKE_WORKER_IMAGE }}
+          format: table
+          exit-code: 1
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+  publish-images:
+    name: Publish Images
+    needs: [build-images, test-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # The complete history also contains all version tags. They show which release is the newest one.
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Copies the tested image without any change, so its digest stays the same.
+      - name: Add the tags to the tested images
+        env:
+          API_IMAGE: ${{ needs.build-images.outputs.api }}
+          WORKER_IMAGE: ${{ needs.build-images.outputs.worker }}
+        run: |
+          git tag --list > all-tags.txt
+          tags="$(bash scripts/image-tags.sh "$GITHUB_REF_NAME" < all-tags.txt)"
+          for image in "$API_IMAGE" "$WORKER_IMAGE"; do
+            arguments=()
+            for tag in $tags; do
+              arguments+=(--tag "${image%@*}:$tag")
+            done
+            docker buildx imagetools create "${arguments[@]}" "$image"
+            echo "- \`${image}\`: $(paste -sd ' ' <<< "$tags")" >> "$GITHUB_STEP_SUMMARY"
+          done
