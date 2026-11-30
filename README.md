@@ -32,10 +32,10 @@ Four metals would not need this much architecture. That is intended: the project
 
 ## Known limits
 
-- **Not for trading:** The prices come from a single, public source. They are usually a few minutes old, and the API keeps them for up to 5 more minutes. If this source is down, only the saved prices are available.
+- **Not for trading:** The prices come from a single, public source. They are usually a few minutes old, and the API caches them for up to 5.5 minutes. If this source is down, only the saved prices are available.
 - **No data from the past:** The source only offers current prices. If the Worker does not run for a whole day, this day has no candle. Single prices are deleted after 7 days by default, and only the candles are kept.
 - **No accounts:** The API is public and read-only ([why?](docs/adr/0005-public-read-only-api.md)). Each instance counts the requests for the rate limit on its own.
-- **No web interface and no load tests:** Therefore, this documentation contains no performance figures.
+- **No web interface and no load tests:** There are no figures for the performance under load.
 
 ---
 
