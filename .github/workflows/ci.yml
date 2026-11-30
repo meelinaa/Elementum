@@ -111,21 +111,7 @@ jobs:
 
       # --- 4. Security — vulnerable packages (blocking on High/Critical) ---
       - name: Check NuGet Vulnerabilities
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Scanning for vulnerable NuGet packages..."
-          output="$(dotnet list Elementum.slnx package --vulnerable --include-transitive 2>&1 || true)"
-          echo "$output"
-
-          if echo "$output" | grep -qE '>\s+\S+\s+\S+\s+(High|Critical)\s'; then
-            echo "::error::Blocking: High or Critical vulnerable NuGet packages detected. Update or replace affected dependencies."
-            exit 1
-          fi
-
-          if echo "$output" | grep -qE '>\s+\S+\s+\S+\s+(Moderate|Low)\s'; then
-            echo "::warning::Non-blocking: Moderate or Low severity NuGet vulnerabilities detected."
-          fi
+        run: bash scripts/check-vulnerabilities.sh
 
       # --- 5. Supply Chain Security — SBOM Generation (SPDX Artifact) ---
       - name: Generate Software Bill of Materials (SBOM)

@@ -72,3 +72,4 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - `X-Forwarded-For` is only accepted from trusted proxies. Before, clients could use it to bypass the rate limit.
 - Correlation IDs of clients are checked, so nobody can add fake entries to the log.
 - All GitHub Actions are pinned to a commit.
+- The CI also finds known vulnerabilities in packages that are referenced directly. Before, it only checked indirect packages. It also fails if this check does not work.
