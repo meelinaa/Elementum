@@ -1,11 +1,12 @@
+using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.ValueObjects;
+using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Elementum.IntegrationTests.Infrastructure.Outbound.Data;
 
@@ -19,28 +20,54 @@ public sealed class MigrationMySqlTests
         _connectionString = fixture.ConnectionString;
     }
 
-    // [R]IGHT-BICEP: EF ApplyMigrationsAndSeedAsync applies pending migrations and seeds the metals catalog
+    private ServiceProvider CreateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddElementumDbContext(_connectionString);
+        return services.BuildServiceProvider();
+    }
+
+    // [R]IGHT-BICEP: the initializer applies pending migrations and adds the metals
     [Fact]
-    public async Task ApplyMigrationsAndSeedAsync_OnEmptyDatabase_AppliesInitialCreateAndSeedsMetals()
+    public async Task InitializeAsync_OnEmptyDatabase_AppliesMigrationsAndAddsMetals()
     {
         await MySqlTestContext.DropAllTablesAsync(_connectionString);
+        await using var services = CreateServices();
 
-        var services = new ServiceCollection();
-        services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
-        services.AddDbContext<ElementumDbContext>(options =>
-            options.UseMySql(_connectionString, ElementumDbContext.ServerVersion));
-        await using var provider = services.BuildServiceProvider();
+        await services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
 
-        await provider.ApplyMigrationsAndSeedAsync();
-
-        await using var scope = provider.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ElementumDbContext>();
-
+        await using var db = MySqlTestContext.Create(_connectionString);
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
         Assert.Contains(applied, name => name.Contains("InitialCreate", StringComparison.Ordinal));
         Assert.Equal(4, await db.Metals.CountAsync());
         Assert.Contains(await db.Metals.ToListAsync(), m => m.Symbol == "XAU");
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+    }
+
+    // RIGHT-BIC[E]P: the Worker calls it before every run. It must try again after a failure, but not after a success
+    [Fact]
+    public async Task InitializeAsync_IsRepeatedUntilItSucceeds()
+    {
+        // Arrange
+        await MySqlTestContext.DropAllTablesAsync(_connectionString);
+        await using var services = CreateServices();
+        var initializer = services.GetRequiredService<IDatabaseInitializer>();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        // Act
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => initializer.InitializeAsync(cancelled.Token));
+        await initializer.InitializeAsync();
+
+        // Assert
+        await using var db = MySqlTestContext.Create(_connectionString);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+
+        // Assert - now, it does not use the database anymore
+        await MySqlTestContext.DropAllTablesAsync(_connectionString);
+        await initializer.InitializeAsync();
+        Assert.NotEmpty(await db.Database.GetPendingMigrationsAsync());
     }
 
     // RIGHT-BIC[E]P: API and Worker start at the same time. Both may have to apply the same migrations and may find
@@ -49,7 +76,7 @@ public sealed class MigrationMySqlTests
     [InlineData("0")] // First start with an empty database
     [InlineData("20260821092731_ConstrainMetalsSymbol")] // Upgrade from an older version
     [InlineData(null)] // All migrations are applied, only the metals are missing
-    public async Task ApplyMigrationsAndSeedAsync_WhenHostsStartAtTheSameTime_MigratesAndSeedsOnce(string? startMigration)
+    public async Task InitializeAsync_WhenHostsStartAtTheSameTime_MigratesAndSeedsOnce(string? startMigration)
     {
         // Several rounds and hosts, because the race needs a matching moment.
         for (var round = 0; round < 3; round++)
@@ -69,11 +96,8 @@ public sealed class MigrationMySqlTests
 
         async Task StartHostAsync()
         {
-            await using var provider = new ServiceCollection()
-                .AddLogging()
-                .AddDbContext<ElementumDbContext>(options => options.UseMySql(_connectionString, ElementumDbContext.ServerVersion))
-                .BuildServiceProvider();
-            await provider.ApplyMigrationsAndSeedAsync();
+            await using var services = CreateServices();
+            await services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
         }
     }
 

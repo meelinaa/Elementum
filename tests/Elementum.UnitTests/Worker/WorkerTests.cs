@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Options;
+using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
@@ -19,6 +20,7 @@ public sealed class WorkerTests : IAsyncLifetime
 
     private readonly ObservableClock _clock = new(new DateTimeOffset(2026, 8, 17, 10, 20, 0, TimeSpan.Zero));
     private readonly FakeLogger<Elementum.Worker.Worker> _logger = new();
+    private readonly Mock<IDatabaseInitializer> _databaseInitializerMock = new();
     private readonly Mock<IIngestPricesUseCase> _useCaseMock = new();
     private readonly Mock<IDistributedLock> _lockMock = new();
     private readonly ServiceProvider _services;
@@ -37,6 +39,7 @@ public sealed class WorkerTests : IAsyncLifetime
             .AddMetrics()
             .AddSingleton<TimeProvider>(_clock)
             .AddSingleton<IngestionMetrics>()
+            .AddSingleton(_databaseInitializerMock.Object)
             .AddSingleton(_useCaseMock.Object)
             .AddSingleton(lockProviderMock.Object)
             .AddScoped<MetalsIngestionJob>()
@@ -179,6 +182,24 @@ public sealed class WorkerTests : IAsyncLifetime
         await AssertNextRunAfterAsync(TimeSpan.FromMinutes(2));
         await AssertNextRunAfterAsync(new TimeSpan(0, 0, 37, 0, 500));
         await AssertNextRunAfterAsync(TimeSpan.FromMinutes(1));
+    }
+
+    // RIGHT-BIC[E]P: As a Windows service, the Worker can start before MySQL is ready. It must not stop because of this
+    [Fact]
+    public async Task ExecuteAsync_WhenDatabaseIsNotReady_TriesAgainAfterOneMinute()
+    {
+        // Arrange
+        _databaseInitializerMock.SetupSequence(d => d.InitializeAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("MySQL is not ready yet"))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        await StartWorkerAsync();
+
+        // Assert - failure at 10:20, success at 10:21
+        await AssertNextRunAfterAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(new TimeSpan(0, 0, 39, 0, 500), await _clock.ReadNextWaitAsync());
+        VerifyRuns(1);
     }
 
     // RIGHT-BIC[E]P: The other instance may have crashed. Its lock expires soon, so waiting for an hour is too long

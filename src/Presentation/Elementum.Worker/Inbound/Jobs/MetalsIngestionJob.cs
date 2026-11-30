@@ -1,4 +1,5 @@
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Logging;
 using Elementum.Worker.Observability;
@@ -18,22 +19,26 @@ public class MetalsIngestionJob
     private static readonly TimeSpan LockLeaseDuration = TimeSpan.FromSeconds(30);
 
     private readonly ILogger<MetalsIngestionJob> _logger;
+    private readonly IDatabaseInitializer _databaseInitializer;
     private readonly IIngestPricesUseCase _ingestPricesUseCase;
     private readonly IngestionMetrics _metrics;
     private readonly IDistributedLockProvider _lockProvider;
 
     public MetalsIngestionJob(
         ILogger<MetalsIngestionJob> logger,
+        IDatabaseInitializer databaseInitializer,
         IIngestPricesUseCase ingestPricesUseCase,
         IngestionMetrics metrics,
         IDistributedLockProvider lockProvider)
     {
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(databaseInitializer);
         ArgumentNullException.ThrowIfNull(ingestPricesUseCase);
         ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(lockProvider);
 
         _logger = logger;
+        _databaseInitializer = databaseInitializer;
         _ingestPricesUseCase = ingestPricesUseCase;
         _metrics = metrics;
         _lockProvider = lockProvider;
@@ -45,6 +50,10 @@ public class MetalsIngestionJob
     {
         try
         {
+            // Not at the start of the Worker: as a Windows service, it can start before MySQL is ready. As a part of
+            // the run, it is repeated like everything else. The lock also needs its table.
+            await _databaseInitializer.InitializeAsync(cancellationToken);
+
             await using var lockHandle = await _lockProvider.TryAcquireLockAsync(
                 IngestionLockResource,
                 LockLeaseDuration,

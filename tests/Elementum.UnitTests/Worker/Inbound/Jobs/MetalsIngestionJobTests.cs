@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using Elementum.Application.Exceptions;
 using Elementum.Application.Inbound.UseCases.Ingestion;
+using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Ports.Outbound;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Observability;
@@ -18,6 +19,7 @@ public sealed class MetalsIngestionJobTests : IDisposable
     /// <summary>A run that does not stop must fail the test instead of blocking it.</summary>
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(10);
 
+    private readonly Mock<IDatabaseInitializer> _databaseInitializerMock = new();
     private readonly Mock<IIngestPricesUseCase> _useCaseMock = new();
     private readonly Mock<IDistributedLockProvider> _lockProviderMock = new();
     private readonly Mock<IDistributedLock> _lockMock = new();
@@ -44,7 +46,11 @@ public sealed class MetalsIngestionJobTests : IDisposable
         _pricesSaved = new MetricCollector<long>(meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.prices_saved");
 
         _job = new MetalsIngestionJob(
-            _logger, _useCaseMock.Object, new IngestionMetrics(meterFactory, _clock), _lockProviderMock.Object);
+            _logger,
+            _databaseInitializerMock.Object,
+            _useCaseMock.Object,
+            new IngestionMetrics(meterFactory, _clock),
+            _lockProviderMock.Object);
         _lastSuccess = new MetricCollector<long>(
             meterFactory, IngestionMetrics.MeterName, "elementum.ingestion.last_success.time");
     }
@@ -169,6 +175,21 @@ public sealed class MetalsIngestionJobTests : IDisposable
         await Assert.ThrowsAsync<UpstreamValidationException>(() => _job.RunAsync());
         AssertSingleError(nameof(UpstreamValidationException));
         _lockMock.Verify(l => l.DisposeAsync(), Times.Once);
+    }
+
+    // RIGHT-BIC[E]P: Without the current tables, not even the lock can be requested. The run fails, so it is repeated
+    [Fact]
+    public async Task RunAsync_WhenDatabaseCannotBePrepared_RecordsErrorAndRethrows()
+    {
+        // Arrange
+        _databaseInitializerMock.Setup(d => d.InitializeAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException("MySQL is not ready yet"));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<TimeoutException>(() => _job.RunAsync());
+        AssertSingleError(nameof(TimeoutException));
+        _lockProviderMock.Verify(
+            p => p.TryAcquireLockAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // RIGHT-BIC[E]P: If the database is down, the lock already fails. This must be counted as an error, too

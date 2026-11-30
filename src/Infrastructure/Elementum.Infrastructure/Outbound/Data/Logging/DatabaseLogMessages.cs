@@ -30,10 +30,4 @@ public static partial class DatabaseLogMessages
         Level = LogLevel.Information,
         Message = "Metals master catalog seeded successfully.")]
     public static partial void MetalsCatalogSeeded(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 3207,
-        Level = LogLevel.Error,
-        Message = "Error during Entity Framework Core database migration and schema initialization.")]
-    public static partial void MigrationError(ILogger logger, Exception ex);
 }

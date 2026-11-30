@@ -65,7 +65,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Parallel instances:** Hosts that start at the same time do not disturb each other during migrations. A lost lock stops the import. If two processes change the same candle, no change is lost.
 - **Redis outage:** Requests continue without Redis instead of waiting for it.
 - **API:** Timeouts result in `504`, and error responses keep their status code for every `Accept` header. The API reference works again, and the names of its parameters match the paths.
-- **First start:** A fresh clone starts without private settings. Errors during the start are always logged. A wrong Redis setting already stops the start.
+- **Start:** A fresh clone starts without private settings. Errors during the start are always logged. Wrong settings, including Redis, stop the start before the database is changed. If the database is not ready yet, the Worker tries again instead of stopping.
 
 ### Security
 

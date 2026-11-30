@@ -16,8 +16,9 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 3. **Daily Maintenance:**
    - Is due on the first run after the start, and then once after every `DailyRollupHour`. Missed maintenance is caught up by the next run.
    - Recalculates the candles of all days that still have ticks, then deletes the ticks older than `RetentionDays`. Candles are kept permanently.
-4. **Fail-Fast Configuration (`WorkerScheduleOptions`):**
-   - Startup validation via `ValidateDataAnnotations().ValidateOnStart()`.
+4. **Safe Start:**
+   - All settings are checked first, also before a single run. If one is wrong, the Worker stops before it changes the database.
+   - Every run starts by applying pending EF Core migrations, until this has succeeded once. If MySQL is not ready yet, for example after restarting the computer, the run is repeated like any other failed run.
 5. **Observability & Metrics (`IngestionMetrics`):**
    - Own metrics (see below), and those of .NET and the libraries. They are sent with OpenTelemetry (OTLP) if `OTEL_EXPORTER_OTLP_ENDPOINT` is set (see the [Docker README](../../../docker/README.md#monitoring)). A single run sends them at its end.
    - A warning in the log if the quote is more than two hours old, because the upstream may be frozen.
@@ -25,7 +26,7 @@ Background ingestion and data consolidation daemon for **Elementum**. Periodical
 
 | Metric | Name in Prometheus | Meaning |
 |--------|--------------------|---------|
-| `elementum.ingestion.runs` | `elementum_ingestion_runs_total` | Finished runs by `outcome`: `success`, `error`, or `skipped` because another instance was already importing. Failed runs include those that could not request the lock. |
+| `elementum.ingestion.runs` | `elementum_ingestion_runs_total` | Finished runs by `outcome`: `success`, `error`, or `skipped` because another instance was already importing. Failed runs include those that could not update the database or request the lock. |
 | `elementum.ingestion.errors` | `elementum_ingestion_errors_total` | Failed runs by `error.type` (the type of the exception). |
 | `elementum.ingestion.prices_saved` | `elementum_ingestion_prices_saved_total` | New prices. Does not increase if the upstream still sends the previous quote. |
 | `elementum.ingestion.last_success.time` | `elementum_ingestion_last_success_time_seconds` | Time of the last successful run (Unix time). Does not exist before the first one. |
