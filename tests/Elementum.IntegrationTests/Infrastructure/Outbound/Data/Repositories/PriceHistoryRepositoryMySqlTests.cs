@@ -94,6 +94,31 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         Assert.Equal(1.09419533m, (await check.DailyPriceSummaries.SingleAsync()).ExchangeRateEurUsd);
     }
 
+    // RIGHT-B[I]CEP: ticks in both currencies have the same time. Even then, every tick is on exactly one page
+    [Fact]
+    public async Task GetPriceHistory_WhenTicksHaveTheSameTime_ReturnsEveryTickOnce()
+    {
+        // Arrange
+        var queries = new QueryCounter();
+        await using var db = MySqlTestContext.Create(_connectionString, queries);
+        var repository = CreateRepository(db);
+        await repository.SavePricesAsync([Tick(2500m, timestamp: 1000L), Tick(2300m, timestamp: 1000L, currency: "EUR")]);
+
+        // Act
+        var (firstPage, totalCount) = await repository.GetPriceHistoryByMetalSymbolAndDateRangeAsync(
+            "XAU", Day, Day, currency: null, skip: 0, take: 1);
+        var (secondPage, _) = await repository.GetPriceHistoryByMetalSymbolAndDateRangeAsync(
+            "XAU", Day, Day, currency: null, skip: 1, take: 1);
+
+        // Assert
+        Assert.Equal(2, totalCount);
+        Assert.Equal(["EUR", "USD"], firstPage.Concat(secondPage).Select(tick => tick.Currency).Order());
+
+        // Assert - if the order is not unique, MySQL may return a tick on two pages and leave out another one. With only
+        // a few ticks, this rarely happens. So the test also checks that the query orders by the unique ID at the end
+        Assert.Matches(@"ORDER BY .*`Id`\s+LIMIT", queries.LastSelect);
+    }
+
     // RIGHT-BICE[P]: the number of queries does not grow with the number of prices
     [Theory]
     [InlineData(1)]
@@ -264,6 +289,8 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
     {
         public int Selects { get; private set; }
 
+        public string LastSelect { get; private set; } = "";
+
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
             CommandEventData eventData,
@@ -271,7 +298,10 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
             CancellationToken cancellationToken = default)
         {
             if (eventData.CommandSource == CommandSource.LinqQuery)
+            {
                 Selects++;
+                LastSelect = command.CommandText;
+            }
 
             return ValueTask.FromResult(result);
         }
