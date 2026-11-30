@@ -93,6 +93,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IMetalsApiClient>();
             services.AddSingleton(mockMetalsApi.Object);
+
+            // There are no migrations for this database. CreateHost fills it.
+            services.RemoveAll<IDatabaseInitializer>();
+            services.AddSingleton(Mock.Of<IDatabaseInitializer>());
         });
     }
 

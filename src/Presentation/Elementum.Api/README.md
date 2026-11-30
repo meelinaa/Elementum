@@ -22,7 +22,7 @@ Authentication is **intentionally omitted**. Elementum.Api is a public, read-onl
 | **No authentication (by design)** | Public GET-only surface; see above. |
 | **IP-Based Rate Limiting** | Native `Microsoft.AspNetCore.RateLimiting`, separate for every client IP address (for IPv6: every `/64` network). Exceeded limits return `429 Too Many Requests` with `ProblemDetails`. Health probes are not limited. |
 | **Trusted Proxies** | `X-Forwarded-For` and `X-Forwarded-Proto` are only accepted from loopback and the networks in `ReverseProxy:TrustedNetworks` (CIDR notation). Without this, clients could forge the header and bypass the rate limit. |
-| **Fail-Fast Options** | Startup validation prevents the application from booting if critical configuration (connection strings including Redis, API URLs, rate limit) is missing or invalid. |
+| **Fail-Fast Options** | The API does not start if a setting is missing or invalid (connection strings including Redis, API URLs, rate limit). This is checked before the migrations change the database. |
 | **CORS** | Development: `AllowAnyOrigin`. Production (`FrontendPolicy`): `Cors:AllowedOrigins` from config / Compose `CORS_ALLOWED_ORIGIN` (HTTPS frontend origin). Without configured origins, no other website can read the responses. |
 | **HTTPS** | TLS terminates at the reverse proxy (Compose profile `edge`, Caddy). API containers stay HTTP on the Docker network. |
 | **Problem Details** | Standardized JSON error format (`application/problem+json`, RFC 9457, formerly RFC 7807) for all errors. Internal errors are always `500`. Only wrong requests (`400`, `404`) include a message for the caller. Messages of other errors could reveal internal details, so they are only sent in Development. |

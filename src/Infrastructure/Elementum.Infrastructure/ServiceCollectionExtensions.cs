@@ -166,12 +166,16 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers <see cref="ElementumDbContext"/>, the repository with retries for transient errors, and its services.
+    /// Registers <see cref="ElementumDbContext"/>, its initialization, the repository with retries for transient errors,
+    /// and its services.
     /// </summary>
     public static IServiceCollection AddElementumDbContext(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<ElementumDbContext>(options =>
             options.UseMySql(connectionString, ElementumDbContext.ServerVersion));
+
+        // A singleton, because it remembers whether it has already succeeded.
+        services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IDailyCandleAggregator, DailyCandleAggregator>();
         services.AddScoped<IPriceHistoryPruner, PriceHistoryPruner>();

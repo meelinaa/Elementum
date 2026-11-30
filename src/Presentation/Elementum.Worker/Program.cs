@@ -1,11 +1,11 @@
 using System.Globalization;
-using Elementum.Infrastructure.Outbound.Data;
 using Elementum.Infrastructure.Outbound.Telemetry;
 using Elementum.Worker.Hosting;
 using Elementum.Worker.Inbound.Jobs;
 using Elementum.Worker.Logging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Extensions.Logging;
 
@@ -31,8 +31,10 @@ try
     await using var app = builder.Build();
     logger = app.Services.GetRequiredService<ILogger<Program>>();
 
+    // The host does this again when it starts, but a single run does not start it. The job also changes the database,
+    // and this must not happen with wrong settings.
+    await app.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
     app.Services.StartMetricsExport();
-    await app.Services.ApplyMigrationsAndSeedAsync();
 
     if (isSingleRun)
     {

@@ -32,7 +32,7 @@ Without `.env`, Compose stops with a message that says what to do.
 
 | Service | Compose Name | Internal Port | Host Port (Default) | Description |
 |---------|--------------|---------------|---------------------|-------------|
-| **MySQL** | `mysql` | `3306` | `127.0.0.1:3307` | Database. The API and Worker create and update the tables on startup (EF Core migrations). |
+| **MySQL** | `mysql` | `3306` | `127.0.0.1:3307` | Database. The API creates and updates the tables when it starts, and the Worker does this in its first run (EF Core migrations). |
 | **Redis** | `redis` | `6379` | `127.0.0.1:6379` | Optional second cache level. Has no password, so it is only reachable from this computer. |
 | **REST API** | `api` | `8080` | `127.0.0.1:5093` | `Elementum.Api` (HTTP on the Docker network; TLS via `proxy`) |
 | **Worker** | `worker` | `5094` | `127.0.0.1:5094` | `Elementum.Worker` background daemon |
