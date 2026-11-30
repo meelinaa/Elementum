@@ -204,5 +204,5 @@ jobs:
               arguments+=(--tag "${image%@*}:$tag")
             done
             docker buildx imagetools create "${arguments[@]}" "$image"
-            echo "- \`${image}\`: $(paste -sd ' ' <<< "$tags")" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`${image}\`: $(paste -sd ' ' - <<< "$tags")" >> "$GITHUB_STEP_SUMMARY"
           done

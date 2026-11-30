@@ -28,7 +28,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A release (tag) has no new commits. They were scanned when they were pushed to their branch. Without new commits,
+      # a manually started release would scan the whole history.
       - name: Scan for secrets
+        if: github.ref_type != 'tag'
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
