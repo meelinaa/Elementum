@@ -15,13 +15,15 @@ using var startupLoggerFactory = new SerilogLoggerFactory(
     new LoggerConfiguration().WriteTo.Console(formatProvider: CultureInfo.InvariantCulture).CreateLogger(), dispose: true);
 Microsoft.Extensions.Logging.ILogger logger = startupLoggerFactory.CreateLogger<Program>();
 
-var isSingleRun = args.Any(a => a.Equals("--run-once", StringComparison.OrdinalIgnoreCase) ||
-                                a.Equals("--once", StringComparison.OrdinalIgnoreCase) ||
-                                a.Equals("-1", StringComparison.OrdinalIgnoreCase));
+string[] singleRunOptions = ["--run-once", "--once", "-1"];
+var isSingleRun = args.Any(arg => singleRunOptions.Contains(arg, StringComparer.OrdinalIgnoreCase));
 
 try
 {
-    var builder = WebApplication.CreateBuilder(args);
+    // These options have no value. The configuration would use the next argument as their value, so this argument
+    // would be ignored, e.g. --WorkerSchedule:RetentionDays=30.
+    var builder = WebApplication.CreateBuilder(
+        args.Where(arg => !singleRunOptions.Contains(arg, StringComparer.OrdinalIgnoreCase)).ToArray());
 
     builder.ConfigureWorkerListening();
     builder.ConfigureWorkerSerilog();
