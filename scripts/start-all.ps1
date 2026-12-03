@@ -1,6 +1,7 @@
 # ==============================================================================
-# Elementum - All-in-One Startup Script (PowerShell)
-# Starts: MySQL (Docker) -> Database Auto-Migration -> API -> Worker -> CLI
+# Elementum - Startup Script (PowerShell)
+# Starts: MySQL (Docker) -> API (updates the database) -> Worker
+# Start the CLI yourself when the script says that everything is running.
 #
 # Before the first start: copy docker\.env.example to docker\.env and set the MySQL values.
 # API and Worker use the same values. A local appsettings.Development.json or an existing
@@ -17,9 +18,26 @@ Write-Host "======================================================" -ForegroundC
 $rootDir = Split-Path -Parent $PSScriptRoot
 $dockerComposeFile = Join-Path $rootDir "docker\docker-compose.yml"
 $envFile = Join-Path $rootDir "docker\.env"
+$apiDir = Join-Path $rootDir "src\Presentation\Elementum.Api"
+$workerDir = Join-Path $rootDir "src\Presentation\Elementum.Worker"
+$cliDir = Join-Path $rootDir "src\Presentation\Elementum.Cli"
+$apiUrl = "http://localhost:5093"
+$workerUrl = "http://localhost:5094"
+
+# Returns the HTTP status code of a URL, or 0 if nothing answers.
+function Get-StatusCode([string]$url) {
+    try {
+        return [int](Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3).StatusCode
+    } catch [System.Net.WebException] {
+        if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }
+        return 0
+    } catch {
+        return 0
+    }
+}
 
 # 1. Check configuration and Docker
-Write-Host "`n[1/4] Checking configuration and Docker..." -ForegroundColor Yellow
+Write-Host "`n[1/5] Checking configuration and Docker..." -ForegroundColor Yellow
 if (-not (Test-Path $envFile)) {
     Write-Host "  [!] docker\.env is missing." -ForegroundColor Red
     Write-Host "      Copy docker\.env.example to docker\.env and set the MySQL user and passwords." -ForegroundColor Yellow
@@ -31,21 +49,27 @@ if ($placeholders.Count -gt 0) {
     Write-Host "      Set real values before the first start. MySQL keeps the first password it was started with." -ForegroundColor Yellow
     exit 1
 }
-try {
-    $dockerInfo = docker info 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        throw "Docker is not running."
-    }
-    Write-Host "  -> Docker is running." -ForegroundColor Green
-} catch {
+# Only the exit code counts. In Windows PowerShell, a warning of Docker would otherwise look like an error.
+$ErrorActionPreference = "Continue"
+docker info --format "{{.ServerVersion}}" *> $null
+$dockerRunning = $LASTEXITCODE -eq 0
+$ErrorActionPreference = "Stop"
+if (-not $dockerRunning) {
     Write-Host "  [!] Docker Desktop is not running or not installed." -ForegroundColor Red
     Write-Host "      Please start Docker Desktop and run this script again." -ForegroundColor Yellow
+    exit 1
+}
+Write-Host "  -> Docker is running." -ForegroundColor Green
+# A second start would fail, or a Worker would run twice.
+if ((Get-StatusCode "$apiUrl/health/live") -ne 0 -or (Get-StatusCode "$workerUrl/health") -ne 0) {
+    Write-Host "  [!] Elementum seems to be running already: port 5093 or 5094 answers." -ForegroundColor Red
+    Write-Host "      Stop it first with Q in the window of this script, or with scripts\stop-all.bat." -ForegroundColor Yellow
     exit 1
 }
 
 # 2. Start MySQL and wait until it is healthy. Redis is optional and not needed here.
 #    An open port is not enough: during its first start, MySQL is not ready yet although the port already answers.
-Write-Host "`n[2/4] Starting MySQL and waiting until it is ready (first start: up to 1 minute)..." -ForegroundColor Yellow
+Write-Host "`n[2/5] Starting MySQL and waiting until it is ready (first start: up to 1 minute)..." -ForegroundColor Yellow
 # Older versions used another volume. Without this check, their data would seem to be lost.
 $volumes = docker volume ls --quiet
 if ($volumes -contains "docker_mysql_data") {
@@ -74,6 +98,17 @@ $connectionString = $composeConfig.services.api.environment.ConnectionStrings__D
     -replace '^Server=mysql;Port=3306;', "Server=127.0.0.1;Port=$mysqlPort;"
 $connectionString = $connectionString.Replace('$$', '$')  # "docker compose config" prints "$" as "$$"
 
+# 3. Build everything once. If two "dotnet run" build the same projects at the same time, one of them can fail.
+Write-Host "`n[3/5] Building the API, the Worker, and the CLI (first time: up to 2 minutes)..." -ForegroundColor Yellow
+foreach ($projectDir in $apiDir, $workerDir, $cliDir) {
+    dotnet build $projectDir --nologo --verbosity quiet
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  [!] The build failed. The errors are shown above." -ForegroundColor Red
+        exit 1
+    }
+}
+Write-Host "  -> Build finished." -ForegroundColor Green
+
 # Starts a project in its own window. Passes the connection string only if the project has no local settings.
 # The variable is removed again, so it does not stay in the calling PowerShell session.
 function Start-ElementumProject([string]$projectDir) {
@@ -82,84 +117,76 @@ function Start-ElementumProject([string]$projectDir) {
     $passConnectionString = -not $hasLocalSettings -and -not (Test-Path "Env:$name")
     if ($passConnectionString) { Set-Item "Env:$name" $connectionString }
     try {
-        return Start-Process dotnet -ArgumentList "run --project `"$projectDir`"" -WorkingDirectory $projectDir -PassThru
+        return Start-Process dotnet -ArgumentList "run --no-build --project `"$projectDir`"" -WorkingDirectory $projectDir -PassThru
     } finally {
         if ($passConnectionString) { Remove-Item "Env:$name" }
     }
 }
 
-# 3. Start Elementum.Api and Elementum.Worker
-Write-Host "`n[3/4] Launching Elementum.Api and Elementum.Worker..." -ForegroundColor Yellow
+# Stops the API and the Worker, also if "dotnet run" has already ended without them.
+function Stop-ElementumProjects {
+    foreach ($process in $apiProcess, $workerProcess) {
+        if ($process) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    }
+    Get-Process -Name "Elementum.Api", "Elementum.Worker" -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -like "$rootDir\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 
-$apiDir = Join-Path $rootDir "src\Presentation\Elementum.Api"
-$workerDir = Join-Path $rootDir "src\Presentation\Elementum.Worker"
-$cliDir = Join-Path $rootDir "src\Presentation\Elementum.Cli"
+# Waits until a URL answers. Gives up if the process has ended or after the timeout.
+function Wait-ForProject($process, [string]$url, [int[]]$expected, [int]$seconds) {
+    for ($i = 0; $i -lt $seconds; $i++) {
+        if ($process.HasExited) { return $false }
+        if ($expected -contains (Get-StatusCode $url)) { return $true }
+        Start-Sleep -Seconds 1
+        Write-Host -NoNewline "."
+    }
+    return $false
+}
 
-# Start API in separate process window
+# 4. Start Elementum.Api and Elementum.Worker. The API updates the database when it starts.
+Write-Host "`n[4/5] Starting the API and the Worker in their own windows..." -ForegroundColor Yellow
 $apiProcess = Start-ElementumProject $apiDir
-Write-Host "  -> Elementum.Api starting (PID: $($apiProcess.Id))..." -ForegroundColor Green
-
-# Start Worker in separate process window
 $workerProcess = Start-ElementumProject $workerDir
-Write-Host "  -> Elementum.Worker starting (PID: $($workerProcess.Id))..." -ForegroundColor Green
 
-# Wait for API to become reachable on port 5093
-Write-Host "`nWaiting for API (http://localhost:5093) to complete startup..." -ForegroundColor Yellow
-$apiReady = $false
-$apiRetries = 0
-while ($apiRetries -lt 30) {
-    $apiRetries++
-    try {
-        $tcpClient = New-Object System.Net.Sockets.TcpClient
-        $asyncResult = $tcpClient.BeginConnect("127.0.0.1", 5093, $null, $null)
-        $success = $asyncResult.AsyncWaitHandle.WaitOne(1000, $false)
-        if ($success -and $tcpClient.Connected) {
-            $tcpClient.EndConnect($asyncResult)
-            $tcpClient.Close()
-            $apiReady = $true
-            break
-        }
-        $tcpClient.Close()
-    } catch { }
-    Start-Sleep -Seconds 1
-    Write-Host -NoNewline "."
+Write-Host -NoNewline "  Waiting until the API can reach the database"
+if (-not (Wait-ForProject $apiProcess "$apiUrl/health/ready" @(200) 120)) {
+    Write-Host "`n  [!] The API did not start. To see the error, run it in a terminal:" -ForegroundColor Red
+    Write-Host "      dotnet run --project `"$apiDir`"" -ForegroundColor Yellow
+    Stop-ElementumProjects
+    exit 1
 }
+Write-Host "`n  -> The API is ready." -ForegroundColor Green
 
-if ($apiReady) {
-    Write-Host "`n  -> API is online and listening on http://localhost:5093" -ForegroundColor Green
-} else {
-    Write-Host "`n  [!] Note: API startup taking longer than expected. Check the API console window for logs." -ForegroundColor Yellow
+# The Worker also answers with 503 if the metals API cannot be reached. It is running anyway.
+Write-Host -NoNewline "  Waiting for the Worker"
+if (-not (Wait-ForProject $workerProcess "$workerUrl/health" @(200, 503) 60)) {
+    Write-Host "`n  [!] The Worker did not start. To see the error, run it in a terminal:" -ForegroundColor Red
+    Write-Host "      dotnet run --project `"$workerDir`"" -ForegroundColor Yellow
+    Stop-ElementumProjects
+    exit 1
 }
+Write-Host "`n  -> The Worker is running." -ForegroundColor Green
 
-# 4. Start Elementum.Cli
-Write-Host "`n[4/4] Launching Elementum.Cli Terminal Dashboard..." -ForegroundColor Yellow
-$cliProcess = Start-Process dotnet -ArgumentList "run --project `"$cliDir`"" -WorkingDirectory $cliDir -PassThru
-Write-Host "  -> Elementum.Cli started (PID: $($cliProcess.Id))" -ForegroundColor Green
-
+# 5. Everything is running. The CLI is started separately.
 Write-Host "`n======================================================" -ForegroundColor Cyan
-Write-Host "  All services are running!                           " -ForegroundColor Green
+Write-Host "  [5/5] Elementum is running.                         " -ForegroundColor Green
 Write-Host "======================================================" -ForegroundColor Cyan
-Write-Host "  * CLI Terminal:       Running in separate window" -ForegroundColor White
-Write-Host "  * API Base URL:       http://localhost:5093" -ForegroundColor White
-Write-Host "  * API Live Prices:    http://localhost:5093/api/v1/prices/live" -ForegroundColor White
-Write-Host "  * API Health:         http://localhost:5093/health/live" -ForegroundColor White
-Write-Host "  * Worker Health:      http://localhost:5094/health" -ForegroundColor White
-Write-Host "  * API Reference:      http://localhost:5093/scalar/v1" -ForegroundColor White
+Write-Host "  * API Base URL:       $apiUrl" -ForegroundColor White
+Write-Host "  * API Live Prices:    $apiUrl/api/v1/prices/live" -ForegroundColor White
+Write-Host "  * API Health:         $apiUrl/health/ready" -ForegroundColor White
+Write-Host "  * Worker Health:      $workerUrl/health" -ForegroundColor White
+Write-Host "  * API Reference:      $apiUrl/scalar/v1" -ForegroundColor White
 Write-Host "  * MySQL Database:     127.0.0.1:$mysqlPort" -ForegroundColor White
 Write-Host "======================================================" -ForegroundColor Cyan
-Write-Host "`nAuto-migrations & master data seeding are executed automatically on startup." -ForegroundColor Gray
-Write-Host "`nClosing the CLI window or pressing 'Q' in this window will stop all services.`n" -ForegroundColor Yellow
+Write-Host "`nStart the CLI in another terminal:" -ForegroundColor Yellow
+Write-Host "  dotnet run --project `"$cliDir`"" -ForegroundColor White
+Write-Host "`nPress Q in this window to stop the API, the Worker, and MySQL. scripts\stop-all.bat stops everything, too.`n" -ForegroundColor Yellow
 
+$warned = $false
 while ($true) {
-    # Check if CLI window was closed
-    if ($cliProcess.HasExited) {
-        Write-Host "`nCLI was closed. Stopping backend services..." -ForegroundColor Yellow
-        try { Stop-Process -Id $apiProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
-        try { Stop-Process -Id $workerProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
-        Write-Host "Stopping Docker containers..." -ForegroundColor Yellow
-        docker compose -f $dockerComposeFile stop mysql
-        Write-Host "All services stopped." -ForegroundColor Green
-        break
+    if (-not $warned -and ($apiProcess.HasExited -or $workerProcess.HasExited)) {
+        Write-Host "[!] The API or the Worker has stopped. Press Q to stop the rest, and then start this script again." -ForegroundColor Red
+        $warned = $true
     }
 
     try {
@@ -167,9 +194,7 @@ while ($true) {
             $key = [Console]::ReadKey($true)
             if ($key.Key -eq [ConsoleKey]::Q) {
                 Write-Host "`nStopping services..." -ForegroundColor Yellow
-                try { Stop-Process -Id $apiProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
-                try { Stop-Process -Id $workerProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
-                try { Stop-Process -Id $cliProcess.Id -Force -ErrorAction SilentlyContinue } catch {}
+                Stop-ElementumProjects
                 Write-Host "Stopping Docker containers..." -ForegroundColor Yellow
                 docker compose -f $dockerComposeFile stop mysql
                 Write-Host "All services stopped." -ForegroundColor Green

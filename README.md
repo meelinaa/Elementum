@@ -72,9 +72,9 @@ docker compose -f docker/docker-compose.yml down --remove-orphans
 <details>
 <summary><b>Start with one click on Windows</b></summary>
 
-After steps 1 and 2, double-click `scripts\start-all.bat`. It starts MySQL in Docker, and the API, the Worker, and the CLI in separate windows. This also needs the .NET 11 SDK. The script passes the passwords from `docker/.env` to the API and the Worker.
+After steps 1 and 2, double-click `scripts\start-all.bat`. It starts MySQL in Docker, and the API and the Worker in separate windows. As soon as both are running, it shows how to start the CLI in another terminal. This also needs the .NET 11 SDK. The script passes the passwords from `docker/.env` to the API and the Worker.
 
-To stop everything, close the CLI window, or press `Q` in the window of the script. You can also run `scripts\stop-all.bat`.
+To stop everything, press `Q` in the window of the script, or run `scripts\stop-all.bat`.
 
 </details>
 
