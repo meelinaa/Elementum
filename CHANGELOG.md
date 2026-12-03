@@ -66,7 +66,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 - **Dependencies:** EF Core 10 with the MySQL provider from Microting (before: EF Core 9 with Pomelo), the Serilog packages for .NET 11, and a MySQL driver without known vulnerabilities.
 - **Releases:** The images are only built once. Exactly these images are tested on amd64 and arm64, and only then get their tags. Before, there were no tests before a release and no arm64 images. Repeating an old release does not change `latest` anymore. Each image contains a list of its contents (SBOM).
 - **Docker images:** The build no longer needs packages from the Ubuntu servers. The images do not contain `curl` anymore, and the health check is only in the Dockerfiles.
-- **Start on Windows:** `scripts\start-all.bat` starts MySQL, the API, and the Worker, and you start the CLI yourself. It only reports success when the API can reach the database and the Worker answers. Before, it also started the CLI, and closing the CLI stopped everything. A warning of Docker no longer looks like an error.
+- **Start on Windows:** `scripts\start-all.bat` starts MySQL, the API, and the Worker, and you start the CLI yourself. It only reports success when the API can reach the database and the Worker answers. Before, it also started the CLI, and closing the CLI stopped everything. A warning of Docker no longer looks like an error, and a CLI that is still open no longer stops the start.
 - **Log:** Every failed request and every failed run of the Worker only causes one error in the log. A request that the client cancels is no longer an error. In the Docker setup, every container keeps at most 30 MB of logs.
 
 ### Fixed
