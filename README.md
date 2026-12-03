@@ -15,7 +15,7 @@
   <img src="docs/screenshots/cli-demo.gif" alt="Demo of the terminal client: market overview, trading analysis of gold in EUR and USD, price chart of gold for 30 days, and of silver for 12 months" width="780" />
 </div>
 
-Elementum is a **portfolio project** for .NET. Every hour, a **Worker** imports the prices of a public metals API and calculates daily candles. A **REST API** returns the current prices, trading indicators, and the price history. A **terminal client** (CLI) shows them in tables and charts.
+Elementum is a **portfolio project** for .NET. Every hour, a **Worker** imports the prices of a public metals API and calculates daily candles. A **REST API** returns the current prices, trading indicators, and the price history. A **terminal client** (CLI) shows them in tables and charts. Older daily candles can be imported from a CSV file.
 
 Four metals would not need this much architecture. That is intended: the project shows how to build, test, and run a service whose data stays correct, even if several instances write at the same time, the connection breaks, or an update is interrupted.
 
@@ -33,7 +33,7 @@ Four metals would not need this much architecture. That is intended: the project
 ## Known limits
 
 - **Not for trading:** The prices come from a single, public source. They are usually a few minutes old, and the API caches them for up to 5.5 minutes. If this source is down, only the saved prices are available.
-- **No data from the past:** The source only offers current prices. If the Worker does not run for a whole day, this day has no candle. Single prices are deleted after 7 days by default, and only the candles are kept.
+- **No data from the past:** The source only offers current prices. If the Worker does not run for a whole day, this day has no candle. Older candles can only be imported from a file. The [demo file](samples/README.md) contains a year of **synthetic** prices, not real ones. Single prices are deleted after 7 days by default, and only the candles are kept.
 - **No accounts:** The API is public and read-only ([why?](docs/adr/0005-public-read-only-api.md)). Each instance counts the requests for the rate limit on its own.
 - **No web interface and no load tests:** There are no figures for the performance under load.
 
@@ -178,6 +178,7 @@ The test setup included a short outage of the metals API and more requests than 
 | [API-Endpoints.md](docs/api/API-Endpoints.md) | All endpoints with examples and errors |
 | [Docker README](docker/README.md) | HTTPS, monitoring, backups, and updates |
 | READMEs of the [API](src/Presentation/Elementum.Api/README.md), the [Worker](src/Presentation/Elementum.Worker/README.md), and the [CLI](src/Presentation/Elementum.Cli/README.md) | Settings and behavior of each application |
+| [Samples](samples/README.md) | A year of synthetic prices to import, and how they were made |
 | [Changelog](CHANGELOG.md) | All important changes, including breaking changes |
 | [Contributing](CONTRIBUTING.md) | Setup, guidelines, and checks for contributions |
 | [Security policy](SECURITY.md) | Security measures, and how to report a vulnerability |

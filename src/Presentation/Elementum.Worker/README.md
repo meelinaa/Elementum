@@ -1,6 +1,6 @@
 # Elementum.Worker
 
-Background service of **Elementum**. It imports the prices of the metals API on a schedule, calculates the daily candles, and deletes old prices. [ARCHITECTURE.md](../../../ARCHITECTURE.md#importing-prices) describes each step.
+Background service of **Elementum**. It imports the prices of the metals API on a schedule, calculates the daily candles, and deletes old prices. It can also import historical daily candles from a file. [ARCHITECTURE.md](../../../ARCHITECTURE.md#importing-prices) describes each step.
 
 ---
 
@@ -81,6 +81,35 @@ dotnet run --project src/Presentation/Elementum.Worker -- --run-once
 | `0` | The run was successful. |
 | `1` | The run failed. The log contains the error. |
 | `2` | The run was skipped because another instance holds the lock. |
+
+### Importing Historical Prices
+The Worker only saves prices from the time it runs. Older daily candles can be imported from a CSV file:
+
+```bash
+dotnet run --project src/Presentation/Elementum.Worker -- --import-history "$PWD/samples/demo-history.csv"
+```
+
+`dotnet run` starts the Worker in its project folder, so a relative path would refer to that folder. `"$PWD/..."` makes it a full path in Bash and PowerShell.
+
+The file is UTF-8, starts with a header line, and has one candle per line. Dates are UTC days, and prices use a point as decimal separator. Empty lines and lines that start with `#` are ignored:
+
+```csv
+date,symbol,currency,open,high,low,close
+2026-08-21,XAU,USD,3337.10,3349.80,3331.40,3344.25
+```
+
+- **Checked first:** known metal (`XAU`, `XAG`, `XPT`, `XPD`), currency `USD` or `EUR`, a day before today, at most 4 decimals, plausible prices, and a low and high that fit to the open and close. Each metal, currency, and day may appear only once. If one line is wrong, the log lists the errors with their line numbers, and nothing is changed.
+- **Existing candles are kept.** A day that already has a candle is skipped, so the same file can be imported again.
+- **Removing:** `--remove-history <file>` removes the candles of the file again. It only removes candles with exactly the same prices, and never the candles of days with saved prices of the Worker.
+- **Lock:** both commands hold the lock of the import of prices, so they never run at the same time as the import or the daily maintenance.
+
+[samples/README.md](../../../samples/README.md) describes the demo file, which contains synthetic prices.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Everything was imported or removed. |
+| `1` | The file contains errors or does not exist. Nothing was changed. |
+| `2` | Another instance holds the lock, or the lock was lost. Run the command again: it skips what is already done. |
 
 ### Windows Service Installation (Optional)
 

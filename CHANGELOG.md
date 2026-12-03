@@ -50,6 +50,7 @@ This file lists the most important changes. The format is based on [Keep a Chang
 ### Added
 
 - **Daily candles:** `GET /api/v1/history/{symbol}/daily` returns up to 366 days. Unlike the single prices, candles are kept permanently.
+- **Import of historical prices:** The Worker imports daily candles from a CSV file with `--import-history <file>`, and removes them again with `--remove-history <file>`. It checks the whole file first and only changes something if every line is correct. Existing candles are kept. [samples/demo-history.csv](samples/README.md) contains a year of synthetic prices to try it.
 - **Monitoring:** The API and the Worker can send metrics with OpenTelemetry. A Compose file adds Prometheus with tested alert rules and a Grafana dashboard.
 - **API reference:** It describes every endpoint, parameter, and value with its exact type, and says which values can be `null`. It lists all responses, including `304`, `500`, and the errors of the metals API.
 - **Documentation:** A shorter README with a demo of the CLI and the known limits, a description of the architecture, architecture decision records, this changelog, a contribution guide, a security policy, and instructions for backups and new database passwords.

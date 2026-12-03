@@ -4,6 +4,7 @@ This document explains **how** Elementum works. The [decision records](docs/adr/
 
 - [Projects](#projects)
 - [Importing prices](#importing-prices)
+- [Importing historical prices](#importing-historical-prices)
 - [Answering requests](#answering-requests)
 - [Handling failures](#handling-failures)
 - [Components](#components)
@@ -19,10 +20,10 @@ Elementum has a hexagonal architecture (ports and adapters). The core contains t
 |---------|-------|---------|------------|
 | **Elementum.Domain** | Core | Entities (`Metal`, `PriceHistory`, `DailyPriceSummary`), value objects (`Currency`, `OhlcCandle`), the calculation of the trading indicators (`TradingAnalysisCalculator`), the catalog of all metals (`MetalCatalog`), and the ports for saving and reading prices | – |
 | **Elementum.Contracts** | Core | DTOs of the REST API. The API and the CLI share them. All fields except the links to other pages are required. If a value can be missing, it is `null`. | – |
-| **Elementum.Application** | Core | Use cases (import, daily maintenance, live prices, price history), the quote model (`MarketQuote`) and its checks, options, and the other ports (`IMetalsApiClient`, `IDistributedLockProvider`, `IDatabaseInitializer`) | Domain, Contracts |
+| **Elementum.Application** | Core | Use cases (import, daily maintenance, live prices, price history, import of historical prices), the quote model (`MarketQuote`) and its checks, options, and the other ports (`IMetalsApiClient`, `IDistributedLockProvider`, `IDatabaseInitializer`) | Domain, Contracts |
 | **Elementum.Infrastructure** | Infrastructure | EF Core with MySQL, the client of the metals API, caching, retries and circuit breakers (Polly), the lock, and the export of the metrics | Application, Domain |
 | **Elementum.Api** | Presentation | REST API with rate limiting, ETags, security headers, and the API reference | Application, Infrastructure |
-| **Elementum.Worker** | Presentation | Imports prices on a schedule, or once with `--run-once` | Application, Infrastructure |
+| **Elementum.Worker** | Presentation | Imports prices on a schedule, or once with `--run-once`. Imports or removes historical candles from a file with `--import-history` and `--remove-history`. | Application, Infrastructure |
 | **Elementum.Cli** | Presentation | Terminal client of the REST API. It does not contain any server code. | Contracts |
 
 ## Importing prices
@@ -33,6 +34,15 @@ Elementum has a hexagonal architecture (ports and adapters). The core contains t
 4. **Checks:** The prices must be plausible. Each metal has its own limits, and the prices in dollars and euros must match the exchange rate, with a difference of at most 2 %.
 5. **Saving:** The new prices (ticks) are saved together with their daily candles, in one transaction. Each candle is calculated from all ticks of its day ([record 4](docs/adr/0004-candles-from-all-ticks.md)). A quote belongs to the UTC day of its own timestamp, so a quote that arrives after midnight still becomes the close of the previous day. If another process changes the same candle in the meantime, the save is repeated with the current data (optimistic concurrency).
 6. **Daily maintenance:** It runs once a day and after every start. It calculates the candles of all days that still have ticks. Days that are older than the retention period (7 days by default) are finished: their candles are calculated for the last time, and their ticks are deleted, in the same transaction. After that, these candles never change again.
+
+## Importing historical prices
+
+The metals API only offers current prices. Older daily candles come from a CSV file: `--import-history <file>` imports them, and `--remove-history <file>` removes them again.
+
+1. **Checks:** The Worker reads the whole file, and the use case checks every line: metal, currency (USD or EUR), a finished day, at most 4 decimals, plausible prices, and a low and a high that fit to the open and the close. Each metal, currency, and day may appear only once. If one line is wrong, the log lists all errors with their line numbers, and nothing is changed.
+2. **Lock:** The command holds the lock of the import of prices, so it never runs at the same time as an import or the daily maintenance.
+3. **Saving:** All candles are added in one transaction. A day that already has a candle keeps it.
+4. **Removing:** Only candles with exactly the same prices are removed, and never those of days with ticks. So a removal cannot delete what the Worker saved.
 
 ## Answering requests
 
@@ -139,6 +149,8 @@ flowchart TB
     class METALS,MYSQL external
 ```
 
+With `--import-history` and `--remove-history`, the Worker runs `HistoryImportJob` instead. It uses the same steps 1 and 2, and then `ImportHistoryUseCase`.
+
 The API and the Worker can also send metrics to Prometheus (OTLP).
 
 ---
@@ -162,6 +174,7 @@ Elementum/
 │   ├── adr/                            # Decision records
 │   ├── api/API-Endpoints.md            # All endpoints with examples and errors
 │   └── screenshots/
+├── samples/                            # Synthetic demo history to import, and the script that made it
 ├── scripts/                            # Local start/stop scripts and the checks of the CI
 ├── src/                                # Production code, grouped by layer
 │   ├── Core/                           # Independent of the outer layers
