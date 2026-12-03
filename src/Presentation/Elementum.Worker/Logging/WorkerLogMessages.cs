@@ -66,6 +66,12 @@ public static partial class WorkerLogMessages
     public static partial void SingleRunSkipped(ILogger logger);
 
     [LoggerMessage(
+        EventId = 1017,
+        Level = LogLevel.Error,
+        Message = "{Message}")]
+    public static partial void InvalidCommandLine(ILogger logger, string message);
+
+    [LoggerMessage(
         EventId = 1014,
         Level = LogLevel.Information,
         Message = "Elementum Worker Service starting in Daemon mode.")]

@@ -263,6 +263,62 @@ public sealed class PriceHistoryRepositoryMySqlTests(MySqlContainerFixture fixtu
         Assert.Equal([2m, 3m, 4m], result.Select(candle => candle.ClosePrice));
     }
 
+    // [R]IGHT-BICEP: an import adds only missing candles. A saved candle stays as it is, even with other prices
+    [Fact]
+    public async Task AddFinishedCandlesAsync_AddsOnlyMissingCandles()
+    {
+        // Arrange
+        await using var db = MySqlTestContext.Create(_connectionString);
+        db.DailyPriceSummaries.Add(Candle(Day, 2000m));
+        await db.SaveChangesAsync();
+        var repository = CreateRepository(db);
+
+        // Act
+        var added = await repository.AddFinishedCandlesAsync(
+            [Candle(Day, 1234.5678m), Candle(Day.AddDays(-1), 1900.1234m), Candle(Day, 1800m, currency: "EUR"), Candle(Day, 25m, metalId: 2)]);
+        var addedAgain = await repository.AddFinishedCandlesAsync([Candle(Day.AddDays(-1), 1900.1234m)]);
+        var addedNothing = await repository.AddFinishedCandlesAsync([]);
+
+        // Assert
+        Assert.Equal((3, 0, 0), (added, addedAgain, addedNothing));
+        await using var check = MySqlTestContext.Create(_connectionString);
+        Assert.Equal(
+            [(1, "EUR", Day, 1800m), (1, "USD", Day.AddDays(-1), 1900.1234m), (1, "USD", Day, 2000m), (2, "USD", Day, 25m)],
+            (await check.DailyPriceSummaries.ToListAsync())
+                .Select(c => (c.MetalId, c.Currency, c.EntryDate, c.ClosePrice))
+                .Order());
+    }
+
+    // [R]IGHT-BICEP: removing takes back exactly the imported candles. Other prices and days with ticks stay
+    [Fact]
+    public async Task RemoveFinishedCandlesAsync_RemovesOnlyTheSameCandlesOfDaysWithoutTicks()
+    {
+        // Arrange - the first candle has ticks, the third has other prices, the fifth is missing
+        await using var db = MySqlTestContext.Create(_connectionString);
+        db.DailyPriceSummaries.AddRange(
+            Candle(Day, 2000m), Candle(Day.AddDays(-1), 1900.1234m), Candle(Day.AddDays(-2), 1850m), Candle(Day.AddDays(-3), 1800m));
+        db.PriceHistory.Add(Tick(2000m, timestamp: 1L));
+        await db.SaveChangesAsync();
+
+        // Act
+        var removed = await CreateRepository(db).RemoveFinishedCandlesAsync(
+        [
+            Candle(Day, 2000m),
+            Candle(Day.AddDays(-1), 1900.1234m),
+            Candle(Day.AddDays(-2), 1851m),
+            Candle(Day.AddDays(-3), 1800m),
+            Candle(Day.AddDays(-4), 1750m)
+        ]);
+        var removedNothing = await CreateRepository(db).RemoveFinishedCandlesAsync([]);
+
+        // Assert
+        Assert.Equal((2, 0), (removed, removedNothing));
+        await using var check = MySqlTestContext.Create(_connectionString);
+        Assert.Equal(
+            [Day.AddDays(-2), Day],
+            await check.DailyPriceSummaries.Select(c => c.EntryDate).Order().ToListAsync());
+    }
+
     // [R]IGHT-BICEP: every day with ticks appears once, in ascending order
     [Fact]
     public async Task GetDaysWithTicksAsync_ReturnsDistinctDaysInOrder()

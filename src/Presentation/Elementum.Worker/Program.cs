@@ -15,15 +15,15 @@ using var startupLoggerFactory = new SerilogLoggerFactory(
     new LoggerConfiguration().WriteTo.Console(formatProvider: CultureInfo.InvariantCulture).CreateLogger(), dispose: true);
 Microsoft.Extensions.Logging.ILogger logger = startupLoggerFactory.CreateLogger<Program>();
 
-string[] singleRunOptions = ["--run-once", "--once", "-1"];
-var isSingleRun = args.Any(arg => singleRunOptions.Contains(arg, StringComparer.OrdinalIgnoreCase));
+if (!WorkerCommandLine.TryParse(args, out var commandLine, out var commandLineError))
+{
+    WorkerLogMessages.InvalidCommandLine(logger, commandLineError);
+    return 1;
+}
 
 try
 {
-    // These options have no value. The configuration would use the next argument as their value, so this argument
-    // would be ignored, e.g. --WorkerSchedule:RetentionDays=30.
-    var builder = WebApplication.CreateBuilder(
-        args.Where(arg => !singleRunOptions.Contains(arg, StringComparer.OrdinalIgnoreCase)).ToArray());
+    var builder = WebApplication.CreateBuilder(commandLine.HostArguments);
 
     builder.ConfigureWorkerListening();
     builder.ConfigureWorkerSerilog();
@@ -38,7 +38,14 @@ try
     await app.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
     app.Services.StartMetricsExport();
 
-    if (isSingleRun)
+    if (commandLine.Mode is WorkerMode.ImportHistory or WorkerMode.RemoveHistory)
+    {
+        using var scope = app.Services.CreateScope();
+        var job = scope.ServiceProvider.GetRequiredService<HistoryImportJob>();
+        return await job.RunAsync(commandLine.FilePath!, remove: commandLine.Mode == WorkerMode.RemoveHistory);
+    }
+
+    if (commandLine.Mode == WorkerMode.SingleRun)
     {
         WorkerLogMessages.SingleRunStarting(logger);
         using var scope = app.Services.CreateScope();
@@ -64,7 +71,7 @@ try
 catch (Exception ex) when (ex is not HostAbortedException)
 {
     WorkerLogMessages.ApplicationTerminatedUnexpectedly(logger, ex);
-    if (!isSingleRun && Environment.UserInteractive && !Console.IsInputRedirected)
+    if (commandLine.Mode == WorkerMode.Daemon && Environment.UserInteractive && !Console.IsInputRedirected)
     {
         Console.WriteLine();
         Console.WriteLine("Press any key to exit...");

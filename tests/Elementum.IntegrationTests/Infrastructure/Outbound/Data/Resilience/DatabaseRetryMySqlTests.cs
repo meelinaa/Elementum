@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
+using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure;
 using Elementum.Infrastructure.Outbound.Data;
 using Elementum.IntegrationTests.Fixtures;
@@ -34,7 +35,11 @@ public sealed class DatabaseRetryMySqlTests(MySqlContainerFixture fixture) : IAs
             [PriceHistory.Create(1, "USD", Day, 2500m, "XAUUSD", referenceTimestamp: 1_787_200_000)]),
         [nameof(IPriceHistoryWriteRepository.AggregateDailySummaryAsync)] = services =>
             Writer(services).AggregateDailySummaryAsync(Day.AddDays(-1)),
-        [nameof(IPriceHistoryWriteRepository.FinishDayAsync)] = services => Writer(services).FinishDayAsync(Day.AddDays(-2))
+        [nameof(IPriceHistoryWriteRepository.FinishDayAsync)] = services => Writer(services).FinishDayAsync(Day.AddDays(-2)),
+        [nameof(IPriceHistoryWriteRepository.AddFinishedCandlesAsync)] = services => Writer(services).AddFinishedCandlesAsync(
+            [DailyPriceSummary.Create(1, "USD", Day.AddDays(-10), new OhlcCandle(2500m, 2500m, 2500m, 2500m))]),
+        [nameof(IPriceHistoryWriteRepository.RemoveFinishedCandlesAsync)] = services => Writer(services).RemoveFinishedCandlesAsync(
+            [DailyPriceSummary.Create(2, "USD", Day.AddDays(-11), new OhlcCandle(30m, 30m, 30m, 30m))])
     };
 
     public Task InitializeAsync() => MySqlTestContext.ResetSchemaAsync(fixture.ConnectionString);

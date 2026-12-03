@@ -71,6 +71,60 @@ public class PriceHistoryRepository : IPriceHistoryRepository
         });
 
     /// <inheritdoc />
+    public Task<int> AddFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default) =>
+        RetryAfterConflictAsync(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(candles);
+            if (candles.Count == 0)
+                return 0;
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            var existing = await GetCandleKeysAsync(candles, ct);
+            var newCandles = candles.Where(c => !existing.Contains((c.MetalId, c.Currency, c.EntryDate))).ToList();
+
+            _db.DailyPriceSummaries.AddRange(newCandles);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return newCandles.Count;
+        });
+
+    /// <inheritdoc />
+    public Task<int> RemoveFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default) =>
+        RetryAfterConflictAsync(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(candles);
+            if (candles.Count == 0)
+                return 0;
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            var (firstDay, lastDay) = (candles.Min(c => c.EntryDate), candles.Max(c => c.EntryDate));
+            var wanted = candles
+                .Select(c => (c.MetalId, c.Currency, c.EntryDate, c.OpenPrice, c.HighPrice, c.LowPrice, c.ClosePrice))
+                .ToHashSet();
+
+            // The candle of a day with ticks is calculated from them. It does not come from a file.
+            var daysWithTicks = (await _db.PriceHistory
+                    .Where(t => t.EntryDate >= firstDay && t.EntryDate <= lastDay)
+                    .Select(t => new { t.MetalId, t.Currency, t.EntryDate })
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Select(t => (t.MetalId, t.Currency, t.EntryDate))
+                .ToHashSet();
+
+            var removed = (await _db.DailyPriceSummaries
+                    .Where(s => s.EntryDate >= firstDay && s.EntryDate <= lastDay)
+                    .ToListAsync(ct))
+                .Where(s => wanted.Contains((s.MetalId, s.Currency, s.EntryDate, s.OpenPrice, s.HighPrice, s.LowPrice, s.ClosePrice))
+                            && !daysWithTicks.Contains((s.MetalId, s.Currency, s.EntryDate)))
+                .ToList();
+
+            _db.DailyPriceSummaries.RemoveRange(removed);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return removed.Count;
+        });
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<DailyPriceSummary>> GetDailySummariesAsync(
         DateOnly fromDate,
         DateOnly toDate,
@@ -175,6 +229,20 @@ public class PriceHistoryRepository : IPriceHistoryRepository
             .ToListAsync(ct);
 
         return prices.Select(p => p.EntryDate).Union(existingDays).ToList();
+    }
+
+    /// <summary>Returns the metal, currency and day of all saved candles in the days of the given candles.</summary>
+    private async Task<HashSet<(int MetalId, string Currency, DateOnly EntryDate)>> GetCandleKeysAsync(
+        IReadOnlyList<DailyPriceSummary> candles,
+        CancellationToken ct)
+    {
+        var (firstDay, lastDay) = (candles.Min(c => c.EntryDate), candles.Max(c => c.EntryDate));
+        return (await _db.DailyPriceSummaries
+                .Where(s => s.EntryDate >= firstDay && s.EntryDate <= lastDay)
+                .Select(s => new { s.MetalId, s.Currency, s.EntryDate })
+                .ToListAsync(ct))
+            .Select(s => (s.MetalId, s.Currency, s.EntryDate))
+            .ToHashSet();
     }
 
     /// <summary>

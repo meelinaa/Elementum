@@ -80,6 +80,77 @@ public sealed class WorkerToApiMySqlTests : IAsyncLifetime
             (trading!.Price, trading.OpenPrice, trading.HighPrice, trading.LowPrice, trading.Change));
     }
 
+    // [R]IGHT-BICEP: a file with historical candles is imported. The API shows the candles of every currency, and the
+    // removal takes them back
+    [Fact]
+    public async Task ImportedHistory_IsAvailableInApiAndCanBeRemoved()
+    {
+        // Arrange
+        var folder = Directory.CreateTempSubdirectory("elementum-import-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "history.csv");
+            await File.WriteAllTextAsync(
+                file,
+                """
+                # Synthetic prices for this test
+                date,symbol,currency,open,high,low,close
+                2026-11-02,XAU,EUR,3500,3520,3490,3510
+                2026-11-02,XAU,USD,4060,4083.2,4048.4,4071.6
+                """);
+
+            // Act
+            var importExitCode = await RunWorkerAsync(["--import-history", file]);
+            await using var factory = new WebApplicationFactory<Program>();
+            await using var api = factory.WithWebHostBuilder(ConfigureApi);
+            var client = api.CreateClient();
+            var inEur = await client.GetFromJsonAsync<DailyCandlesDto>("/api/v1/history/XAU/daily?currency=EUR&from=2026-11-02&to=2026-11-02");
+            var inUsd = await client.GetFromJsonAsync<DailyCandlesDto>("/api/v1/history/XAU/daily?currency=USD&from=2026-11-02&to=2026-11-02");
+            var removeExitCode = await RunWorkerAsync(["--remove-history", file]);
+            // Another period than before, so the answer does not come from the cache
+            var afterRemoval = await client.GetFromJsonAsync<DailyCandlesDto>("/api/v1/history/XAU/daily?currency=EUR&from=2026-11-01&to=2026-11-02");
+
+            // Assert - neither run asks for current prices
+            Assert.Equal((0, 0), (importExitCode, removeExitCode));
+            Assert.Equal(0, _upstream.Requests);
+            Assert.Equal(
+                new DailyCandleDto { Date = new DateOnly(2026, 11, 2), Open = 3500m, High = 3520m, Low = 3490m, Close = 3510m },
+                Assert.Single(inEur!.Items));
+            Assert.Equal(4071.6m, Assert.Single(inUsd!.Items).Close);
+            Assert.Empty(afterRemoval!.Items);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // RIGHT-BIC[E]P: a file with an error changes nothing and ends with exit code 1
+    [Fact]
+    public async Task ImportHistory_WhenFileHasAnError_ReturnsExitCode1()
+    {
+        var folder = Directory.CreateTempSubdirectory("elementum-import-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "history.csv");
+            await File.WriteAllTextAsync(
+                file,
+                """
+                date,symbol,currency,open,high,low,close
+                2026-11-02,XAU,CHF,3500,3520,3490,3510
+                """);
+
+            Assert.Equal(1, await RunWorkerAsync(["--import-history", file]));
+
+            await using var db = MySqlTestContext.Create(_connectionString);
+            Assert.Equal(0, await db.DailyPriceSummaries.CountAsync());
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     // RIGHT-BIC[E]P: a run that is skipped because of another instance is neither successful nor failed (exit code 2)
     [Fact]
     public async Task RunOnce_WhenAnotherInstanceHoldsLock_ReturnsExitCode2()
@@ -139,15 +210,23 @@ public sealed class WorkerToApiMySqlTests : IAsyncLifetime
 
     /// <summary>Runs Program.cs of the Worker with --run-once.</summary>
     /// <returns>The exit code.</returns>
-    private Task<int> RunWorkerOnceAsync(string? connectionString = null)
+    private Task<int> RunWorkerOnceAsync(string? connectionString = null) =>
+        RunWorkerAsync([$"--ConnectionStrings:DefaultConnection={connectionString ?? _connectionString}", "--run-once"]);
+
+    /// <summary>
+    /// Runs Program.cs of the Worker with the given options. The metals API is replaced by the fake upstream, so the tests
+    /// never call the real service.
+    /// </summary>
+    /// <returns>The exit code.</returns>
+    private Task<int> RunWorkerAsync(string[] options)
     {
         string[] args =
         [
             "--environment=Production",
             $"--contentRoot={RepositoryFolder.GetPath("src", "Presentation", "Elementum.Worker")}",
-            $"--ConnectionStrings:DefaultConnection={connectionString ?? _connectionString}",
+            $"--ConnectionStrings:DefaultConnection={_connectionString}",
             $"--MetalsApi:BaseUrl={_upstream.Url}",
-            "--run-once"
+            .. options
         ];
         var main = typeof(MetalsIngestionJob).Assembly.EntryPoint!;
         return Task.Run(() => (int)main.Invoke(obj: null, [args])!).WaitAsync(MaxWait);

@@ -70,4 +70,10 @@ public sealed class ResilientPriceHistoryRepository : IPriceHistoryRepository
 
     public Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default) =>
         _writeRepo.FinishDayAsync(date, ct);
+
+    public Task<int> AddFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default) =>
+        _writeRepo.AddFinishedCandlesAsync(candles, ct);
+
+    public Task<int> RemoveFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default) =>
+        _writeRepo.RemoveFinishedCandlesAsync(candles, ct);
 }

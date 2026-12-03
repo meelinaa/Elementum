@@ -1,3 +1,4 @@
+using Elementum.Application.Inbound.UseCases.History;
 using Elementum.Application.Inbound.UseCases.Ingestion;
 using Elementum.Application.Inbound.UseCases.Maintenance;
 using Elementum.Application.Inbound.UseCases.Prices;
@@ -27,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<LiveQuotesProvider>();
         services.AddScoped<IIngestPricesUseCase, IngestPricesUseCase>();
         services.AddScoped<IRunDailyMaintenanceUseCase, RunDailyMaintenanceUseCase>();
+        services.AddScoped<IImportHistoryUseCase, ImportHistoryUseCase>();
 
         services.AddValidatorsFromAssembly(typeof(ServiceCollectionExtensions).Assembly);
 

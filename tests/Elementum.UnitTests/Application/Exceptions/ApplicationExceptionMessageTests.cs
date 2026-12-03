@@ -27,5 +27,8 @@ public class ApplicationExceptionMessageTests
         Assert.Equal(
             "Only 2 of 8 prices can be saved, because the metals table is incomplete.",
             IncompleteMetalsTableException.For(2, 8).Message);
+        var fileException = HistoryFileException.WithErrors(["Line 2: first", "Line 3: second"]);
+        Assert.Equal("The file contains 2 error(s), so nothing was changed.", fileException.Message);
+        Assert.Equal(["Line 2: first", "Line 3: second"], fileException.Errors);
     }
 }
