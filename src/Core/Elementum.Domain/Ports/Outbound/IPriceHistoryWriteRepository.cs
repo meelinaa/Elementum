@@ -24,4 +24,18 @@ public interface IPriceHistoryWriteRepository
     /// </summary>
     /// <returns>The number of deleted ticks.</returns>
     Task<int> FinishDayAsync(DateOnly date, CancellationToken ct = default);
+
+    /// <summary>
+    /// Adds the candles of finished days in one transaction, for example from an import. A candle is only added if its
+    /// metal, currency and day have none yet. Existing candles never change.
+    /// </summary>
+    /// <returns>The number of added candles.</returns>
+    Task<int> AddFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default);
+
+    /// <summary>
+    /// Removes candles in one transaction, for example the ones of an earlier import. A candle is only removed if it
+    /// still has exactly the given prices and its day has no ticks. All other candles stay unchanged.
+    /// </summary>
+    /// <returns>The number of removed candles.</returns>
+    Task<int> RemoveFinishedCandlesAsync(IReadOnlyList<DailyPriceSummary> candles, CancellationToken ct = default);
 }

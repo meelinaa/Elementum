@@ -1,5 +1,6 @@
 using Elementum.Domain.Entities;
 using Elementum.Domain.Ports.Outbound;
+using Elementum.Domain.ValueObjects;
 using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Moq;
 using Polly;
@@ -111,6 +112,26 @@ public class ResilientRepositoryDecoratorTests
         // Assert
         Assert.Equal(42, deleted);
         mock.Verify(x => x.FinishDayAsync(Day, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // [R]IGHT-BICEP: both decorators pass on the methods of the import of historical candles, with every argument
+    [Fact]
+    public async Task ResilientDecorators_HistoryImportMethods_DelegateToInner()
+    {
+        // Arrange
+        var writeMock = new Mock<IPriceHistoryWriteRepository>();
+        IReadOnlyList<DailyPriceSummary> candles = [DailyPriceSummary.Create(1, "EUR", Day, new OhlcCandle(2m, 4m, 1m, 3m))];
+        writeMock.Setup(x => x.AddFinishedCandlesAsync(candles, It.IsAny<CancellationToken>())).ReturnsAsync(3);
+        writeMock.Setup(x => x.RemoveFinishedCandlesAsync(candles, It.IsAny<CancellationToken>())).ReturnsAsync(2);
+
+        var composite = new ResilientPriceHistoryRepository(
+            Mock.Of<IPriceHistoryReadRepository>(), new ResilientPriceHistoryWriteRepository(writeMock.Object, _noopPipeline));
+
+        // Act & Assert
+        Assert.Equal(3, await composite.AddFinishedCandlesAsync(candles));
+        Assert.Equal(2, await composite.RemoveFinishedCandlesAsync(candles));
+        writeMock.Verify(x => x.AddFinishedCandlesAsync(candles, It.IsAny<CancellationToken>()), Times.Once);
+        writeMock.Verify(x => x.RemoveFinishedCandlesAsync(candles, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // [R]IGHT-BICEP: Composite ResilientPriceHistoryRepository forwards to segregated read and write decorators

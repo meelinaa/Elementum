@@ -75,6 +75,7 @@ public static class WorkerHostBuilderExtensions
 
         services.AddSingleton<IngestionMetrics>();
         services.AddScoped<MetalsIngestionJob>();
+        services.AddScoped<HistoryImportJob>();
         services.AddHostedService<Elementum.Worker.Worker>();
 
         builder.Host.UseWindowsService();
