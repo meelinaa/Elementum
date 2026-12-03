@@ -36,6 +36,11 @@ function Get-StatusCode([string]$url) {
     }
 }
 
+# Returns the running processes of this copy of Elementum. They lock their files, so their projects cannot be built.
+function Get-ElementumProcesses([string[]]$names) {
+    return @(Get-Process -Name $names -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rootDir\*" })
+}
+
 # 1. Check configuration and Docker
 Write-Host "`n[1/5] Checking configuration and Docker..." -ForegroundColor Yellow
 if (-not (Test-Path $envFile)) {
@@ -60,10 +65,15 @@ if (-not $dockerRunning) {
     exit 1
 }
 Write-Host "  -> Docker is running." -ForegroundColor Green
-# A second start would fail, or a Worker would run twice.
+# A second start would fail, or a Worker would run twice. An API or a Worker that does not answer still locks its files.
 if ((Get-StatusCode "$apiUrl/health/live") -ne 0 -or (Get-StatusCode "$workerUrl/health") -ne 0) {
     Write-Host "  [!] Elementum seems to be running already: port 5093 or 5094 answers." -ForegroundColor Red
     Write-Host "      Stop it first with Q in the window of this script, or with scripts\stop-all.bat." -ForegroundColor Yellow
+    exit 1
+}
+if (@(Get-ElementumProcesses "Elementum.Api", "Elementum.Worker").Count -gt 0) {
+    Write-Host "  [!] The API or the Worker of Elementum is still running, although it does not answer." -ForegroundColor Red
+    Write-Host "      Stop it first with scripts\stop-all.bat, and then run this script again." -ForegroundColor Yellow
     exit 1
 }
 
@@ -99,8 +109,16 @@ $connectionString = $composeConfig.services.api.environment.ConnectionStrings__D
 $connectionString = $connectionString.Replace('$$', '$')  # "docker compose config" prints "$" as "$$"
 
 # 3. Build everything once. If two "dotnet run" build the same projects at the same time, one of them can fail.
-Write-Host "`n[3/5] Building the API, the Worker, and the CLI (first time: up to 2 minutes)..." -ForegroundColor Yellow
-foreach ($projectDir in $apiDir, $workerDir, $cliDir) {
+#    An open CLI locks its files, so it is only built when it is closed. The API and the Worker do not need it.
+$cliIsOpen = @(Get-ElementumProcesses "Elementum.Cli").Count -gt 0
+$projectDirs = @($apiDir, $workerDir)
+if ($cliIsOpen) {
+    Write-Host "`n[3/5] Building the API and the Worker (first time: up to 2 minutes)..." -ForegroundColor Yellow
+} else {
+    $projectDirs += $cliDir
+    Write-Host "`n[3/5] Building the API, the Worker, and the CLI (first time: up to 2 minutes)..." -ForegroundColor Yellow
+}
+foreach ($projectDir in $projectDirs) {
     dotnet build $projectDir --nologo --verbosity quiet
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  [!] The build failed. The errors are shown above." -ForegroundColor Red
@@ -108,6 +126,9 @@ foreach ($projectDir in $apiDir, $workerDir, $cliDir) {
     }
 }
 Write-Host "  -> Build finished." -ForegroundColor Green
+if ($cliIsOpen) {
+    Write-Host "  -> The CLI is still open, so it was not built. It still shows the version from its start." -ForegroundColor Yellow
+}
 
 # Starts a project in its own window. Passes the connection string only if the project has no local settings.
 # The variable is removed again, so it does not stay in the calling PowerShell session.
@@ -178,7 +199,11 @@ Write-Host "  * Worker Health:      $workerUrl/health" -ForegroundColor White
 Write-Host "  * API Reference:      $apiUrl/scalar/v1" -ForegroundColor White
 Write-Host "  * MySQL Database:     127.0.0.1:$mysqlPort" -ForegroundColor White
 Write-Host "======================================================" -ForegroundColor Cyan
-Write-Host "`nStart the CLI in another terminal:" -ForegroundColor Yellow
+if ($cliIsOpen) {
+    Write-Host "`nClose the CLI that is still open, and start the current version in another terminal:" -ForegroundColor Yellow
+} else {
+    Write-Host "`nStart the CLI in another terminal:" -ForegroundColor Yellow
+}
 Write-Host "  dotnet run --project `"$cliDir`"" -ForegroundColor White
 Write-Host "`nPress Q in this window to stop the API, the Worker, and MySQL. scripts\stop-all.bat stops everything, too.`n" -ForegroundColor Yellow
 
