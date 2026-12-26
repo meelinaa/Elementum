@@ -19,7 +19,7 @@ services:
   # do not need a /metrics endpoint.
   # ---------------------------------------------------------------------------
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: elementum-prometheus
     restart: unless-stopped
     command:
