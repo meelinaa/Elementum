@@ -52,7 +52,7 @@ services:
   # change anything. Without a login, there is no default password, either.
   # ---------------------------------------------------------------------------
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.1
     container_name: elementum-grafana
     restart: unless-stopped
     environment:
