@@ -1,0 +1,11 @@
+# The API and the Worker send their metrics to Prometheus (OTLP), so there is nothing to scrape.
+global:
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+storage:
+  tsdb:
+    # Several senders can be slightly out of sync.
+    out_of_order_time_window: 10m

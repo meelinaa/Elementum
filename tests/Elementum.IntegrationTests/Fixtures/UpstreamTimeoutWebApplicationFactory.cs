@@ -24,7 +24,7 @@ public class UpstreamTimeoutWebApplicationFactory : CustomWebApplicationFactory
         builder.ConfigureServices(services =>
         {
             var mockMetalsApi = new Mock<IMetalsApiClient>();
-            mockMetalsApi.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
+            mockMetalsApi.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new TimeoutException("upstream request timed out"));
 
             services.RemoveAll<IMetalsApiClient>();

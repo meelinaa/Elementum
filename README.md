@@ -2,283 +2,187 @@
   <img width="100%" alt="Elementum Banner" src="https://github.com/user-attachments/assets/ea4edcb2-94d2-41b8-8d60-de1f83949946" />
 
   # Elementum
-  
-  **A modern, full-stack .NET application for real-time precious metal price tracking and trading analytics.**
+
+  **Saves the prices of gold, silver, platinum, and palladium, and turns them into daily candles, trading indicators, and charts.**
 
   [![CI/CD Pipeline](https://github.com/meelinaa/Elementum/actions/workflows/ci.yml/badge.svg)](https://github.com/meelinaa/Elementum/actions/workflows/ci.yml)
-  ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
-  ![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-10.0-512BD4?logo=dotnet)
-  ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
+  ![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet)
+  ![ASP.NET Core](https://img.shields.io/badge/ASP.NET_Core-11.0-512BD4?logo=dotnet)
+  ![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
   ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-  ![License](https://img.shields.io/badge/License-MIT-green.svg)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+  <img src="docs/screenshots/cli-demo.gif" alt="Demo of the terminal client: market overview, trading analysis of gold in EUR and USD, price chart of gold for 30 days, and of silver for 12 months" width="780" />
 </div>
 
-<br />
+Elementum is a **portfolio project** for .NET. Every hour, a **Worker** imports the prices of a public metals API and calculates daily candles. A **REST API** returns the current prices, trading indicators, and the price history. A **terminal client** (CLI) shows them in tables and charts. Older daily candles can be imported from a CSV file.
+
+Four metals would not need this much architecture. That is intended: the project shows how to build, test, and run a service whose data stays correct, even if several instances write at the same time, the connection breaks, or an update is interrupted.
+
+## What this project shows
+
+- **Correct data with parallel writes:** Every import calculates the daily candles from all prices of the day, in the same transaction. Their values do not depend on the order or the number of imports.
+  *Evidence:* [decision record 4](docs/adr/0004-candles-from-all-ticks.md), and [tests with a real MySQL database](tests/Elementum.IntegrationTests/Infrastructure/Outbound/Data/Repositories/PriceHistoryRepositoryMySqlTests.cs) in which another process writes before every single step
+- **Planned failures:** If the connection breaks while prices are being saved, the next attempt does not create duplicates. The next start finishes an interrupted database update. Implausible prices are rejected. If the metals API is broken, it gets a break, and the API tells its clients how long it takes.
+  *Evidence:* tests that [break the connection](tests/Elementum.IntegrationTests/Infrastructure/Outbound/Data/Resilience/DatabaseResilienceTests.cs), [interrupt the update after every command](tests/Elementum.IntegrationTests/Infrastructure/Outbound/Data/MigrationMySqlTests.cs), or [simulate a broken metals API](tests/Elementum.IntegrationTests/Api/UpstreamResponseIntegrationTests.cs)
+- **Architecture rules as tests:** In this hexagonal architecture, the core does not know the database, HTTP, or the format of the metals API. Tests check the dependencies, and also that all projects read the time through `TimeProvider`, so tests can use a fake clock. Some of them contain deliberate violations to prove that the rules work.
+  *Evidence:* [architecture tests](tests/Elementum.UnitTests/Architecture), and [decision record 1](docs/adr/0001-hexagonal-architecture.md), which also names the costs of this architecture
+- **Checks beyond unit tests:** On every push, the CI also changes the code of the core in many small ways, and at least 98 % of these changes must make a test fail. A smoke test starts the whole Docker setup and checks HTTPS, the rate limit, and restoring a backup. The alert rules of the monitoring have their own tests.
+  *Evidence:* [CI](.github/workflows/ci.yml), [smoke test](scripts/smoke-test.sh), and [tests of the alert rules](docker/monitoring/prometheus/alerts.test.yml)
+
+## Known limits
+
+- **Not for trading:** The prices come from a single, public source. They are usually a few minutes old, and the API caches them for up to 5.5 minutes. If this source is down, only the saved prices are available.
+- **No data from the past:** The source only offers current prices. If the Worker does not run for a whole day, this day has no candle. Older candles can only be imported from a file. The [demo file](samples/README.md) contains a year of **synthetic** prices, not real ones. Single prices are deleted after 7 days by default, and only the candles are kept.
+- **No accounts:** The API is public and read-only ([why?](docs/adr/0005-public-read-only-api.md)). Each instance counts the requests for the rate limit on its own.
+- **No web interface and no load tests:** There are no figures for the performance under load.
 
 ---
 
-## Table of Contents
+## Getting started
 
-- [Problem & Solution](#problem--solution)
-- [Project Overview](#project-overview)
-- [Tech Stack](#tech-stack)
-- [Architecture & Design](#architecture--design)
-- [Repository Structure](#repository-structure)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Running Automated Tests](#running-automated-tests)
-- [Screenshots](#screenshots)
-- [Related Documentation](#related-documentation)
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
 
----
-
-## Problem & Solution
-
-> **Problem:** Tracking precious metal spot prices over time (per metal, currency, and historical trends) usually requires manually aggregating fragmented data sources, dealing with API rate limits, and lacking consolidated technical analytics.
->
-> **Solution:** **Elementum** automates periodic background price ingestion, consolidates daily candle data, and exposes real-time market overviews and technical trading indicators through a high-performance REST API and an interactive Terminal UI (CLI) — powered by a shared MySQL database with Polly v8 resilience, HybridCache L1/L2 caching, distributed locking, and IP-based rate limiting.
-
-- **Stack:** .NET 10 (C# 13), ASP.NET Core, MySQL 8, Entity Framework Core, Docker & Docker Compose.
-- **Key Capabilities:** Versioned endpoints (`/api/v1`), live market overviews (USD & EUR), real-time technical trading metrics (OHLC, spread, volatility %, bullish/bearish indicators), historical tick queries with `from`/`to` and `skip`/`take`, fail-fast configuration validation, Kubernetes-style health probes (`/health/live`, `/health/ready`), and 1-command Docker Compose deployment.
-
----
-
-## Project Overview
-
-**Elementum** is structured into decoupled architectural layers:
-
-| Component | Layer | Description |
-|-----------|-------|-------------|
-| **Elementum.Domain** | Domain | Pure enterprise business models (`Metals`, `PriceHistory`, `DailyPriceSummary`), value object (`Currency`), domain service (`TradingAnalysisCalculator`), domain constants, and ports (`IPriceHistoryRepository`, `IMetalsApiClient`, `IDistributedLockProvider`). |
-| **Elementum.Application** | Application | Use cases (`IngestPricesUseCase`, `LivePricesUseCase`, `GetPriceHistoryUseCase`), DTOs, mappers, and fail-fast options. |
-| **Elementum.Infrastructure** | Infrastructure (Driven Adapters) | EF Core MySQL, Polly v8 (`Microsoft.Extensions.Http.Resilience`), `MetalsApiClient`, HybridCache (L1 + optional Redis L2), EF distributed lock. |
-| **Elementum.Api** | Presentation (Driving Adapter) | ASP.NET Core REST API exposing live prices, trading indicators, and historical data with IP-based Rate Limiting. |
-| **Elementum.Worker** | Presentation (Driving Adapter) | Background daemon for periodic price ingestion, candle consolidation, retention cleanup, and `System.Diagnostics.Metrics` instrumentation (`IngestionMetrics`). |
-| **Elementum.Cli** | Presentation (Driving Adapter) | Interactive Console TUI client with real-time dashboard, trading indicators, metal master data, and charts. |
-| **docker** | Deployment | Docker Compose: MySQL, Redis, API, Worker, optional Caddy. |
-
----
-
-## Tech Stack
-
-- **Runtime & Framework:** .NET 10 (C# 13)
-- **Architecture:** Hexagonal / Clean Architecture (Ports & Adapters)
-- **API & Security:** ASP.NET Core (REST), OpenAPI, IP-based Rate Limiting (`Microsoft.AspNetCore.RateLimiting`), RFC 7807 `ProblemDetails`, per-request timeouts
-- **Configuration:** Fail-Fast Options Pattern with DataAnnotations validation (`ValidateDataAnnotations().ValidateOnStart()`)
-- **Data & Persistence:** MySQL 8, Entity Framework Core, structured initialization & migrations
-- **Caching & Concurrency:** Microsoft HybridCache (`Microsoft.Extensions.Caching.Hybrid` 10.9.0): L1 memory + optional L2 Redis. Distributed locking is **MySQL/EF**, not Redis.
-- **Resilience:** Polly **v8** via `Microsoft.Extensions.Http.Resilience` (`AddStandardResilienceHandler`): HTTP timeout + retry + circuit breaker. Database retries via Polly v8 `ResiliencePipeline` on the port decorator.
-- **Observability:** Serilog with `X-Correlation-ID`, health probes (`/health/live`, `/health/ready`). Worker metrics are `System.Diagnostics.Metrics` (`IngestionMetrics`) only — **no OpenTelemetry SDK, collector, or Prometheus endpoint**.
-- **Testing:** xUnit. HTTP tests use `WebApplicationFactory` + EF **InMemory**. Persistence/migration tests use **Testcontainers MySQL**.
-
----
-
-## Architecture & Design
-
-### C4 Container & Hexagonal Architecture Model
-
-```mermaid
-flowchart TB
-    subgraph Clients["Presentation & Inbound Adapters"]
-        CLI["Terminal CLI\n(Elementum.Cli)"]
-        BROWSER["Web / Mobile Clients\n(External Consumer)"]
-        WORKER["Daemon Worker\n(Elementum.Worker)"]
-        API["REST API Host\n(Elementum.Api)\n[Rate Limiting, ETags, RFC 7807]"]
-    end
-
-    subgraph Application["Application Layer (Interactors & Ports)"]
-        UC_LIVE["LivePricesUseCase"]
-        UC_HIST["GetPriceHistoryUseCase"]
-        UC_INGEST["IngestPricesUseCase"]
-        PORTS["Inbound & Outbound Ports\n(IPriceHistoryReadRepository, IPriceHistoryWriteRepository,\nIMetalsApiClient, IDistributedLockProvider)"]
-    end
-
-    subgraph Domain["Domain Core (Zero External Dependencies)"]
-        ENTITIES["Entities & Aggregates\n(Metals, PriceHistory, DailyPriceSummary)"]
-        VO["Value Objects\n(Currency, OhlcCandle)"]
-        DS["Domain Services\n(TradingAnalysisCalculator)"]
-    end
-
-    subgraph Infrastructure["Infrastructure Layer (Driven Adapters)"]
-        REPO_READ["ResilientPriceHistoryReadRepository\n[Polly v8 Pipeline, AsNoTracking]"]
-        REPO_WRITE["ResilientPriceHistoryWriteRepository\n[Polly v8, Optimistic Concurrency]"]
-        API_CLIENT["MetalsApiClient\n[Polly Standard Resilience]"]
-        LOCK_PROV["EfDistributedLockProvider\n[MySQL Named Locks]"]
-        CACHE["HybridCache (L1 Memory + L2 Redis)"]
-    end
-
-    subgraph External["External Systems & Persistence"]
-        MYSQL[("MySQL 8.0 Database\n[Normalized Relational Schema]")]
-        REDIS[("Redis 7 (Optional)\n[Distributed L2 Cache]")]
-        EDELMETALLE["External Metals API\n(api.edelmetalle.de)"]
-    end
-
-    CLI -->|HTTP GET /api/v1| API
-    BROWSER -->|HTTP GET /api/v1| API
-    WORKER -->|Periodic Trigger| UC_INGEST
-
-    API --> UC_LIVE
-    API --> UC_HIST
-    UC_LIVE --> PORTS
-    UC_HIST --> PORTS
-    UC_INGEST --> PORTS
-
-    PORTS -.-> Domain
-    Infrastructure -.->|Implements| PORTS
-
-    REPO_READ --> CACHE
-    CACHE --> MYSQL
-    CACHE -.-> REDIS
-    REPO_WRITE --> MYSQL
-    LOCK_PROV --> MYSQL
-    API_CLIENT --> EDELMETALLE
-```
-
-- **Fail-Fast Configuration:** Zero silent fallbacks. Missing connection strings, invalid URLs, or out-of-range intervals immediately abort host startup with descriptive error messages.
-- **Contract Decoupling (DTOs):** Domain and EF entities are never exposed across HTTP boundaries. All responses are projected via `PriceHistoryMapper`.
-- **IP-Based Rate Limiting:** Built-in partition-based rate limiter returns `429 Too Many Requests` with RFC 7807 ProblemDetails when limits are exceeded.
-- **Public read API (no auth, by design):** All HTTP endpoints are GET-only market quotes (Gold, Silver, Platinum, Palladium) sourced from a public upstream (`api.edelmetalle.de`). There are no accounts, personal data, or writes to authorize. Rate limiting is the abuse control.
-- **Production CORS & TLS:** Compose sets `Cors__AllowedOrigins` from `CORS_ALLOWED_ORIGIN`. HTTPS terminates at Caddy (`docker compose --profile edge`); the API stays HTTP internally and honors `X-Forwarded-Proto`.
-
----
-
-## Repository Structure
-
-```
-Elementum/
-├── docker/                             # Docker Compose (MySQL + Redis + API + Worker + optional Caddy)
-│   ├── docker-compose.yml
-│   ├── Caddyfile                       # TLS termination (profile: edge)
-│   ├── .env.example
-│   └── README.md
-├── Directory.Build.props               # TreatWarningsAsErrors (Release), Central Package Management
-├── Directory.Packages.props            # Central Package Management — single NuGet version list (EF 9 / Pomelo 9 vs net10 skew documented)
-├── nuget.config
-├── src/                                # Source projects
-│   ├── Elementum.Domain/               # Domain entities, value objects, constants & ports
-│   ├── Elementum.Application/          # Use cases, DTOs, mappers & configuration options
-│   ├── Elementum.Infrastructure/       # EF Core, HybridCache, external API client & Polly resilience
-│   ├── Elementum.Api/                  # ASP.NET Core REST API & Rate Limiting
-│   │   ├── README.md
-│   │   └── API-Endpoints.md
-│   ├── Elementum.Worker/               # Background ingestion daemon & metrics
-│   │   └── README.md
-│   └── Elementum.Cli/                  # Interactive Console CLI (TUI)
-│       └── README.md
-├── tests/                              # Test suites
-│   ├── Elementum.UnitTests/            # Domain, Application, and API unit tests
-│   └── Elementum.IntegrationTests/     # HTTP (InMemory) + MySQL Testcontainers
-├── Elementum.slnx                      # Central .NET solution
-└── README.md                           # This file
-```
-
----
-
-## Prerequisites
-
-- **.NET 10 SDK** for building and running the projects
-- **Docker & Docker Compose** for running containerized MySQL, API, and Worker
-- **MySQL 8** (or the containerized instance)
-
----
-
-## Getting Started
-
-### Option 1: 1-Click Startup Script (Recommended for Windows)
-
-Start the entire full-stack environment (Docker MySQL & Redis, API, Worker, and CLI Terminal) with a single command:
-
-```powershell
-# Using PowerShell
-.\start-all.ps1
-
-# Or double-click / run the Batch script
-start-all.bat
-```
-
-To stop all services cleanly, simply close the CLI window, press `Q` in the PowerShell runner, or execute:
-```powershell
-.\stop-all.ps1
-```
-
----
-
-### Option 2: Docker Compose (Containers for DB + API + Worker)
-
-1. Navigate to the `docker/` directory:
+1. Get the code and create the settings:
    ```bash
-   cd docker
-   cp .env.example .env
+   git clone https://github.com/meelinaa/Elementum.git
+   cd Elementum
+   cp docker/.env.example docker/.env
    ```
-   Fill in `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, and `MYSQL_PASSWORD`, then:
+2. In `docker/.env`, set `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, and `MYSQL_PASSWORD`.
+3. Build and start the database, the API, and the Worker:
    ```bash
-   docker compose up -d
+   docker compose -f docker/docker-compose.yml up -d --build --wait
    ```
-2. The API is available at **http://localhost:5000** (or the configured `API_PORT`).
-   - Liveness Probe: `GET /health/live`
-   - Readiness Probe: `GET /health/ready`
-3. Run the CLI:
+4. Open the [API reference](http://localhost:5093/scalar/v1) or the [current prices](http://localhost:5093/api/v1/prices/live).
+5. Start the CLI (optional, needs the [.NET 11 SDK](https://dotnet.microsoft.com/download)):
    ```bash
-   dotnet run --project src/Elementum.Cli
+   dotnet run --project src/Presentation/Elementum.Cli
    ```
 
----
-
-### Option 3: Manual Local Development
-
-1. Start MySQL & Redis (e.g. `docker compose -f docker/docker-compose.yml up -d mysql redis`).
-2. Copy `appsettings.Development.json.example` to `appsettings.Development.json` under Api and Worker, then set `<MYSQL_USER>` / `<MYSQL_PASSWORD>`.
-3. Run the API:
-   ```bash
-   dotnet run --project src/Elementum.Api
-   ```
-4. Run the Worker:
-   ```bash
-   dotnet run --project src/Elementum.Worker
-   ```
-5. Run the CLI:
-   ```bash
-   dotnet run --project src/Elementum.Cli
-   ```
-
----
-
-## Running Automated Tests
+To stop everything and keep the database:
 
 ```bash
-# Run all unit and integration tests
-dotnet test Elementum.slnx
-
-# Run in Release configuration
-dotnet test Elementum.slnx --configuration Release
+docker compose -f docker/docker-compose.yml down --remove-orphans
 ```
+
+> [!NOTE]
+> MySQL keeps the passwords from its first start. The Docker README describes [how to change them](docker/README.md#new-passwords) and [how to update an older version](docker/README.md#updating-from-an-older-version).
+
+<details>
+<summary><b>Start with one click on Windows</b></summary>
+
+After steps 1 and 2, double-click `scripts\start-all.bat`. It starts MySQL in Docker, and the API and the Worker in separate windows. As soon as both are running, it shows how to start the CLI in another terminal. This also needs the .NET 11 SDK. The script passes the passwords from `docker/.env` to the API and the Worker.
+
+To stop everything, press `Q` in the window of the script, or run `scripts\stop-all.bat`.
+
+</details>
+
+<details>
+<summary><b>Run the projects without Docker (except for MySQL)</b></summary>
+
+1. After steps 1 and 2, start only MySQL:
+   ```bash
+   docker compose -f docker/docker-compose.yml up -d --wait mysql
+   ```
+2. In `src/Presentation/Elementum.Api` and `src/Presentation/Elementum.Worker`, copy `appsettings.Development.json.example` to `appsettings.Development.json`. Set the user and the password from `docker/.env` in both copies. Git ignores these files. All other settings are in `appsettings.json`.
+3. Start the API, the Worker, and the CLI in separate terminals:
+   ```bash
+   dotnet run --project src/Presentation/Elementum.Api
+   dotnet run --project src/Presentation/Elementum.Worker
+   dotnet run --project src/Presentation/Elementum.Cli
+   ```
+
+</details>
+
+**HTTPS, monitoring, and backups:** The [Docker README](docker/README.md) describes how to add a reverse proxy and the Grafana dashboard, and how to back up the database.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    METALS["Public metals API"]
+    WORKER["Worker<br/>(hourly import)"]
+    API["REST API"]
+    CLI["CLI"]
+    MYSQL[("MySQL 8.4")]
+    REDIS[("Redis<br/>(optional cache)")]
+    MONITORING["Prometheus & Grafana<br/>(optional)"]
+
+    WORKER -->|current prices| METALS
+    API -->|current prices| METALS
+    WORKER -->|prices, candles, lock| MYSQL
+    API -->|prices, candles| MYSQL
+    API -.-> REDIS
+    CLI -->|HTTP| API
+    WORKER -.->|metrics| MONITORING
+    API -.->|metrics| MONITORING
+```
+
+The API and the Worker share the same core and the same database. [ARCHITECTURE.md](ARCHITECTURE.md) explains the projects, the most important mechanisms, and the folders. The [decision records](docs/adr/README.md) explain the reasons and the alternatives.
+
+| Area | Technologies |
+|------|--------------|
+| **Platform** | .NET 11, C# 15, ASP.NET Core |
+| **Data** | MySQL 8.4, Entity Framework Core 10 ([why not 11?](docs/adr/0008-dotnet-11-and-ef-core-10.md)), HybridCache with optional Redis |
+| **Resilience** | Polly 8: time limits, retries, and circuit breakers |
+| **Operation** | Docker Compose, Caddy, Serilog, OpenTelemetry, Prometheus, Grafana |
+| **Tests** | xUnit, Testcontainers, NetArchTest, Stryker.NET |
+
+---
+
+## Running automated tests
+
+Docker must be running, because some tests start their own MySQL container:
+
+```bash
+dotnet test Elementum.slnx
+```
+
+The CI also runs these checks and fails if one of them fails. They work locally, too (on Windows in Git Bash):
+
+| Check | Command |
+|-------|---------|
+| **Coverage:** at least 90 % of the lines and 85 % of the branches | `bash scripts/check-coverage.sh` |
+| **Mutation tests:** Stryker changes the domain and the application layer in many small ways. At least 98 % of these changes must make a test fail. | `bash scripts/mutation-tests.sh` |
+| **Smoke test:** builds and starts the Docker setup in its own Compose project, checks it, and removes everything afterwards (Docker Compose 2.24.4 or newer) | `bash scripts/smoke-test.sh` |
+| **Monitoring:** checks the configuration and tests the alert rules | `bash scripts/check-monitoring.sh` |
+| **Vulnerable packages:** no NuGet package may have a known vulnerability with the severity High or Critical | `bash scripts/check-vulnerabilities.sh` |
+
+Every build also checks Microsoft's recommended analyzers and the code style rules in `.editorconfig`. In Release, a violation is an error.
 
 ---
 
 ## Screenshots
 
-### Main Menu
-<img width="739" height="320" alt="Main Menu" src="https://github.com/user-attachments/assets/a9ea5dfd-c581-428c-9dba-4b6ef02084f8" />
+All images show sample data. The [README of the CLI](src/Presentation/Elementum.Cli/README.md) contains more of them.
 
-### Dashboard
-<img width="659" height="361" alt="Dashboard" src="https://github.com/user-attachments/assets/e3ad751a-b890-4092-b6bb-621e39305fcf" />
+### API reference
+<img src="docs/screenshots/api-reference.png" alt="API reference of the endpoint for daily candles, with descriptions of all parameters and responses" width="860" />
 
-### Trading View
-<img width="656" height="683" alt="Trading View" src="https://github.com/user-attachments/assets/36b3509f-7d97-4e68-9ba0-871b8b3702cf" />
+### Monitoring
+The test setup included a short outage of the metals API and more requests than the rate limit allows:
 
-### History View
-<img width="656" height="381" alt="History View" src="https://github.com/user-attachments/assets/a58f83b0-673a-4d6b-96e1-c3e71931f0c8" />
-<img width="658" height="607" alt="History View" src="https://github.com/user-attachments/assets/65937289-fe81-490f-a02c-6b15d545720f" />
-
-### Info
-<img width="654" height="380" alt="Info" src="https://github.com/user-attachments/assets/4a8131b1-0dec-4615-884c-ba5763e3dee0" />
+<img src="docs/screenshots/grafana-dashboard.png" alt="Grafana dashboard with the price import, the REST API, the metals API, the database, memory and CPU" width="860" />
 
 ---
 
-## Related Documentation
+## Documentation
 
-- [API-Endpoints.md](src/Elementum.Api/API-Endpoints.md) — Complete REST API route documentation & DTOs
-- [Elementum.Api README](src/Elementum.Api/README.md) — API architecture, rate limiting & hosting
-- [Elementum.Worker README](src/Elementum.Worker/README.md) — Worker scheduling, daemon mode & metrics
-- [Elementum.Cli README](src/Elementum.Cli/README.md) — Console client navigation & keyboard shortcuts
-- [Docker README](docker/README.md) — Docker Compose configuration & deployment
+| Document | Content |
+|----------|---------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Projects, mechanisms, and folders |
+| [Decision records](docs/adr/README.md) | Why Elementum is built this way, and which alternatives were considered |
+| [API-Endpoints.md](docs/api/API-Endpoints.md) | All endpoints with examples and errors |
+| [Docker README](docker/README.md) | HTTPS, monitoring, backups, and updates |
+| READMEs of the [API](src/Presentation/Elementum.Api/README.md), the [Worker](src/Presentation/Elementum.Worker/README.md), and the [CLI](src/Presentation/Elementum.Cli/README.md) | Settings and behavior of each application |
+| [Samples](samples/README.md) | A year of synthetic prices to import, and how they were made |
+| [Changelog](CHANGELOG.md) | All important changes, including breaking changes |
+| [Contributing](CONTRIBUTING.md) | Setup, guidelines, and checks for contributions |
+| [Security policy](SECURITY.md) | Security measures, and how to report a vulnerability |
+
+## License
+
+[MIT](LICENSE)

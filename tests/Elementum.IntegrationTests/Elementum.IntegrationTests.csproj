@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -10,7 +9,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
-    <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microting.EntityFrameworkCore.MySql" />
     <PackageReference Include="Testcontainers.MySql" />
     <PackageReference Include="Moq" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -20,14 +21,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Elementum.Api\Elementum.Api.csproj" />
-    <ProjectReference Include="..\..\src\Elementum.Application\Elementum.Application.csproj" />
-    <ProjectReference Include="..\..\src\Elementum.Infrastructure\Elementum.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\Elementum.Domain\Elementum.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Presentation\Elementum.Api\Elementum.Api.csproj" />
+    <!-- Both applications have a class Program. With this alias, the name always means the API. -->
+    <ProjectReference Include="..\..\src\Presentation\Elementum.Worker\Elementum.Worker.csproj" Aliases="WorkerApplication" />
+    <ProjectReference Include="..\..\src\Presentation\Elementum.Cli\Elementum.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Core\Elementum.Application\Elementum.Application.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure\Elementum.Infrastructure\Elementum.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Core\Elementum.Contracts\Elementum.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Core\Elementum.Domain\Elementum.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Elementum.Tests" />
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 
 </Project>

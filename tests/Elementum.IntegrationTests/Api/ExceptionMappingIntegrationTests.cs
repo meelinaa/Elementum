@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,23 +31,26 @@ public class ExceptionMappingIntegrationTests : IClassFixture<CustomWebApplicati
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.1", problem.Type);
     }
 
-    // [R]IGHT-BICEP: unknown trading symbol returns 404 ProblemDetails via controller null-check, not 200 or 500
-    [Fact]
-    public async Task GetLiveTradingAnalysis_WhenSymbolNotInDatabase_Returns404ProblemDetails()
+    // RIGHT-BIC[E]P: an unknown metal gives the same clear 404 on every endpoint, not an empty result
+    [Theory]
+    [InlineData("/api/v1/prices/trading/NONEXISTENT")]
+    [InlineData("/api/v1/prices/live/trading/NONEXISTENT")]
+    [InlineData("/api/v1/history/NONEXISTENT")]
+    [InlineData("/api/v1/history/NONEXISTENT/daily")]
+    public async Task AnyEndpoint_WhenMetalIsUnknown_Returns404ProblemDetails(string path)
     {
-        // Arrange
-        const string unknownSymbol = "NONEXISTENT";
-
         // Act
-        var response = await _client.GetAsync($"/api/v1/prices/live/trading/{unknownSymbol}");
+        var response = await _client.GetAsync(path);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.NotNull(problem);
-        Assert.Equal(404, problem.Status);
-        Assert.Equal("Resource not found", problem.Title);
+        Assert.Equal((404, "Resource not found"), (problem.Status, problem.Title));
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", problem.Type);
+        Assert.Equal(
+            "There is no metal with the symbol 'NONEXISTENT'. Supported symbols: XAU, XAG, XPT, XPD.", problem.Detail);
+        Assert.Equal($"GET {path}", problem.Instance);
     }
 
     // RIGHT-BIC[E]P: currency other than USD/EUR is rejected at the HTTP boundary (400), analog to SymbolRequest
@@ -82,14 +84,18 @@ public class ExceptionMappingIntegrationTests : IClassFixture<CustomWebApplicati
     }
 }
 
-public class UpstreamFailureExceptionMappingIntegrationTests : IClassFixture<UpstreamFailureWebApplicationFactory>
+/// <summary>Every test needs its own application, because the upstream gets a break after two failed calls.</summary>
+public sealed class UpstreamFailureExceptionMappingIntegrationTests : IAsyncDisposable
 {
+    private readonly UpstreamFailureWebApplicationFactory _factory = new();
     private readonly HttpClient _client;
 
-    public UpstreamFailureExceptionMappingIntegrationTests(UpstreamFailureWebApplicationFactory factory)
+    public UpstreamFailureExceptionMappingIntegrationTests()
     {
-        _client = factory.CreateClient();
+        _client = _factory.CreateClient();
     }
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     // RIGHT-BIC[E]P: empty upstream response propagates as 502 through GlobalExceptionHandler, not 500
     [Fact]
@@ -105,6 +111,26 @@ public class UpstreamFailureExceptionMappingIntegrationTests : IClassFixture<Ups
         Assert.Equal(502, problem.Status);
         Assert.Equal("Upstream service error", problem.Title);
         Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.6.3", problem.Type);
+    }
+
+    // RIGHT-BIC[E]P: the real error status must not turn into 500 because the client does not accept JSON
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/html")]
+    public async Task GetLivePrices_WhenClientDoesNotAcceptJson_StillReturns502ProblemDetails(string accept)
+    {
+        // Arrange
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/prices/live");
+        request.Headers.Add("Accept", accept);
+
+        // Act
+        var response = await _client.SendAsync(request);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("Upstream service error", problem?.Title);
     }
 }
 

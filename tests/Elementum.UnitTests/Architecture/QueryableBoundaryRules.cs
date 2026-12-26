@@ -1,7 +1,7 @@
 using System.Reflection;
 using Elementum.Domain.Ports.Outbound;
-using Elementum.Infrastructure.Outbound.Data.Resilience;
 using Elementum.Infrastructure.Outbound.Data.Repositories;
+using Elementum.Infrastructure.Outbound.Data.Resilience;
 
 namespace Elementum.UnitTests.Architecture;
 
@@ -26,7 +26,7 @@ internal static class QueryableBoundaryRules
             typeof(IPriceHistoryRepository),
             typeof(ResilientPriceHistoryReadRepository),
             typeof(ResilientPriceHistoryWriteRepository),
-            typeof(ResilientElementumDbContext),
+            typeof(ResilientPriceHistoryRepository),
             typeof(PriceHistoryRepository)
         ];
 

@@ -1,0 +1,114 @@
+using Elementum.Api.Inbound.Controllers;
+using Elementum.Application.Inbound.UseCases.Prices;
+using Elementum.Application.Requests;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
+
+namespace Elementum.UnitTests.Api.Inbound.Controllers;
+
+public class ApiControllerTests
+{
+    private readonly Mock<IGetPriceHistoryUseCase> _priceHistoryUseCaseMock = new();
+    private readonly Mock<ILivePricesUseCase> _livePricesUseCaseMock = new();
+
+    private readonly LivePricesController _livePricesController;
+    private readonly PriceHistoryController _priceHistoryController;
+
+    public ApiControllerTests()
+    {
+        var httpContext = new DefaultHttpContext();
+
+        _livePricesController = new LivePricesController(_livePricesUseCaseMock.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        _priceHistoryController = new PriceHistoryController(_priceHistoryUseCaseMock.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+    }
+
+    // [R]IGHT-BICEP: Verifies that GetLivePrices controller action responds with HTTP 200 and overview payload
+    [Fact]
+    public async Task GetLivePrices_ReturnsOkWithOverview()
+    {
+        // Arrange
+        var overview = SampleDtos.LiveMarketOverview;
+        _livePricesUseCaseMock.Setup(s => s.GetLiveMarketOverviewAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(overview);
+
+        // Act
+        var result = await _livePricesController.GetLivePrices(CancellationToken.None);
+
+        // Assert
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Same(overview, ok.Value);
+    }
+
+    // [R]IGHT-BICEP: Verifies that GetLiveTradingAnalysis returns HTTP 200 with technical trading metrics
+    [Fact]
+    public async Task GetLiveTradingAnalysis_ReturnsOk_WhenAnalysisFound()
+    {
+        // Arrange
+        var request = new SymbolRequest { Symbol = "XAU" };
+        var dto = SampleDtos.TradingPrice;
+        _livePricesUseCaseMock.Setup(s => s.GetLiveTradingAnalysisAsync("XAU", "EUR", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        // Act
+        var result = await _livePricesController.GetLiveTradingAnalysis(
+            request,
+            new CurrencyRequest { Currency = "EUR" },
+            CancellationToken.None);
+
+        // Assert
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Same(dto, ok.Value);
+    }
+
+    // [R]IGHT-BICEP: Verifies that GetPriceHistoryByMetalSymbol returns HTTP 200 with historical data collection
+    [Fact]
+    public async Task GetPriceHistoryByMetalSymbol_ReturnsOkWithData()
+    {
+        // Arrange
+        var request = new SymbolRequest { Symbol = "XPT" };
+        var history = SampleDtos.TickPage;
+        _priceHistoryUseCaseMock.Setup(s => s.GetBySymbolAsync(
+                "XPT", null, null, null, 0, null, It.IsAny<CancellationToken>()))
+                       .ReturnsAsync(history);
+
+        // Act
+        var result = await _priceHistoryController.GetPriceHistoryByMetalSymbol(
+            request,
+            new HistoryQueryRequest(),
+            CancellationToken.None);
+
+        // Assert
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal(history, ok.Value);
+    }
+
+    // [R]IGHT-BICEP: Verifies that explicit currency filters are correctly passed to the interactor
+    [Fact]
+    public async Task GetPriceHistoryByMetalSymbol_WithExplicitCurrency_PassesCurrencyToUseCase()
+    {
+        // Arrange
+        var request = new SymbolRequest { Symbol = "XAU" };
+        var history = SampleDtos.TickPage;
+        _priceHistoryUseCaseMock.Setup(s => s.GetBySymbolAsync(
+                "XAU", "EUR", null, null, 0, null, It.IsAny<CancellationToken>()))
+                       .ReturnsAsync(history);
+
+        // Act
+        var result = await _priceHistoryController.GetPriceHistoryByMetalSymbol(
+            request,
+            new HistoryQueryRequest { Currency = "EUR" },
+            CancellationToken.None);
+
+        // Assert
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal(history, ok.Value);
+    }
+}

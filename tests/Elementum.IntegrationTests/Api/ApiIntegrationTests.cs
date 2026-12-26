@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
-using Elementum.Application.DTOs;
 using Elementum.Application.Requests;
+using Elementum.Contracts;
 using Elementum.IntegrationTests.Fixtures;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,25 +34,6 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.NotNull(overview.Items);
         Assert.Equal(4, overview.Items.Count);
         Assert.Contains(overview.Items, m => m.Symbol == "XAU");
-    }
-
-    // RIGHT-B[I]CEP: subsequent request with matching If-None-Match header returns HTTP 304 Not Modified
-    [Fact]
-    public async Task GetLivePrices_WhenIfNoneMatchMatchesCurrentEtag_Returns304NotModified()
-    {
-        // Arrange - Initial request to obtain current ETag
-        var initialResponse = await _client.GetAsync("/api/v1/prices/live");
-        Assert.Equal(HttpStatusCode.OK, initialResponse.StatusCode);
-        var etag = initialResponse.Headers.ETag?.ToString();
-        Assert.NotNull(etag);
-
-        // Act - Conditional GET with If-None-Match
-        using var conditionalRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/prices/live");
-        conditionalRequest.Headers.TryAddWithoutValidation("If-None-Match", etag);
-        var conditionalResponse = await _client.SendAsync(conditionalRequest);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NotModified, conditionalResponse.StatusCode);
     }
 
     // [R]IGHT-BICEP: new primary trading route /api/v1/prices/trading/{symbol} returns calculated technical indicators
@@ -97,7 +78,7 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var dto = await response.Content.ReadFromJsonAsync<TradingPriceDto>();
         Assert.NotNull(dto);
         Assert.Equal("USD", dto.Currency);
-        Assert.Equal(2500.50m, dto.Price);
+        Assert.Equal(2420m, dto.Price);
     }
 
     // [R]IGHT-BICEP: history currency filter returns only ticks in the requested code
@@ -135,22 +116,6 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var response = await _client.GetAsync("/api/v1/history/XAU?from=not-a-date");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    // RIGHT-BIC[E]P: non-existent trading symbol returns HTTP 404 ProblemDetails
-    [Fact]
-    public async Task GetLiveTradingAnalysis_WhenNotFound_Returns404ProblemDetails()
-    {
-        // Arrange & Act
-        var response = await _client.GetAsync("/api/v1/prices/live/trading/NONEXISTENT");
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.NotNull(problem);
-        Assert.Equal(404, problem.Status);
-        Assert.Equal("Resource not found", problem.Title);
-        Assert.Equal("https://tools.ietf.org/html/rfc7231#section-6.5.4", problem.Type);
     }
 
     // [R]IGHT-BICEP: X-Correlation-Id supplied by client is mirrored in HTTP response headers
@@ -214,15 +179,97 @@ public class ApiIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var page1Ids = page1.Items.Select(x => x.Id).ToHashSet();
         var page2Ids = page2.Items.Select(x => x.Id).ToHashSet();
         Assert.Empty(page1Ids.Intersect(page2Ids));
+    }
 
-        // HATEOAS Paging Links
-        Assert.NotNull(page1.NextPageUrl);
-        Assert.Contains("skip=2", page1.NextPageUrl);
-        Assert.Null(page1.PrevPageUrl);
+    // RIGHT-B[I]CEP: the links lead through all pages and back
+    [Fact]
+    public async Task GetPriceHistory_Links_LeadThroughAllPagesAndBack()
+    {
+        // Act
+        var first = await GetPageAsync("/api/v1/history/XAU?currency=USD&take=2");
+        var second = await GetPageAsync(first.NextPageUrl);
+        var firstAgain = await GetPageAsync(second.PrevPageUrl);
 
-        Assert.Null(page2.NextPageUrl);
-        Assert.NotNull(page2.PrevPageUrl);
-        Assert.Contains("skip=0", page2.PrevPageUrl);
+        // Assert
+        Assert.Equal(first.TotalCount, first.Items.Concat(second.Items).Select(tick => tick.Id).Distinct().Count());
+        Assert.Equal(first.Items.Select(tick => tick.Id), firstAgain.Items.Select(tick => tick.Id));
+        Assert.Null(first.PrevPageUrl);
+        Assert.Null(second.NextPageUrl);
+    }
+
+    // RIGHT-[B]ICEP: the links keep every filter, also the default dates. The previous page never starts below 0
+    [Theory]
+    [InlineData("?currency=usd&skip=1&take=1", "&skip=2&take=1&currency=USD", "&skip=0&take=1&currency=USD")]
+    [InlineData("?skip=1&take=2", null, "&skip=0&take=2")]
+    [InlineData("?take=2", "&skip=2&take=2", null)]
+    [InlineData("", null, null)]
+    public async Task GetPriceHistory_Links_KeepEveryFilter(string query, string? expectedNext, string? expectedPrevious)
+    {
+        // Act
+        var page = await GetPageAsync($"/api/v1/history/xau{query}");
+
+        // Assert
+        var range = string.Create(CultureInfo.InvariantCulture, $"?from={page.From:yyyy-MM-dd}&to={page.To:yyyy-MM-dd}");
+        Assert.Equal(expectedNext is null ? null : $"/api/v1/history/xau{range}{expectedNext}", page.NextPageUrl);
+        Assert.Equal(expectedPrevious is null ? null : $"/api/v1/history/xau{range}{expectedPrevious}", page.PrevPageUrl);
+    }
+
+    private async Task<PriceHistoryPageDto> GetPageAsync(string? url)
+    {
+        Assert.NotNull(url);
+        var page = await _client.GetFromJsonAsync<PriceHistoryPageDto>(url);
+        Assert.NotNull(page);
+        return page;
+    }
+
+    // RIGHT-BIC[E]P: invalid values are rejected. Before, they were ignored or caused an unhandled exception
+    [Theory]
+    [InlineData("skip=abc", "Skip")]
+    [InlineData("skip=-1", "Skip")]
+    [InlineData("skip=99999999999", "Skip")]
+    [InlineData("take=abc", "Take")]
+    [InlineData("take=0", "Take")]
+    [InlineData("take=1.5", "Take")]
+    [InlineData("from=31.12.2025", "From")]
+    [InlineData("from=1999-12-31", "From")]
+    [InlineData("to=0001-01-15", "To")]
+    [InlineData("to=9999-12-31", "To")]
+    [InlineData("from=2026-08-20&to=2026-08-10", "From")]
+    public async Task GetPriceHistory_WhenValueIsInvalid_Returns400ForIt(string query, string expectedField)
+    {
+        // Act
+        var response = await _client.GetAsync($"/api/v1/history/XAU?{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal([expectedField], problem?.Errors.Keys);
+        Assert.Equal("/api/v1/history/XAU", problem?.Instance);
+    }
+
+    // RIGHT-BIC[E]P: the response lists every problem. Before, a value that could not be converted hid all others, and a
+    // wrong symbol hid those of the query
+    [Fact]
+    public async Task GetPriceHistory_WhenSeveralValuesAreInvalid_ReturnsAllProblems()
+    {
+        // Act
+        var response = await _client.GetAsync("/api/v1/history/X?skip=abc&take=0&currency=GBP&from=2026-13-01");
+
+        // Assert
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal(["Currency", "From", "Skip", "Symbol", "Take"], problem?.Errors.Keys.Order());
+    }
+
+    // RIGHT-[B]ICEP: the links also work at the first possible date. Before, the API rejected its own link
+    [Fact]
+    public async Task GetPriceHistory_WhenRangeStartsAtFirstDate_HasValidLinks()
+    {
+        // Act
+        var page = await GetPageAsync("/api/v1/history/XAU?to=2000-01-10&skip=1");
+
+        // Assert
+        Assert.Equal(new DateOnly(2000, 1, 1), page.From);
+        Assert.Equal(0, (await GetPageAsync(page.PrevPageUrl)).Skip);
     }
 
     // [R]IGHT-BICEP: Scalar API documentation endpoint returns HTML UI

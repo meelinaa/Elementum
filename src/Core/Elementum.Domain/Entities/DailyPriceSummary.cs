@@ -1,0 +1,70 @@
+using Elementum.Domain.Exceptions;
+using Elementum.Domain.ValueObjects;
+
+namespace Elementum.Domain.Entities;
+
+/// <summary>
+/// Domain entity and aggregate root for the candle (Open, High, Low, Close) of one metal, currency and UTC day.
+/// It is always calculated from all ticks of the day and kept permanently, while the ticks are deleted later.
+/// <see cref="CreatedAtUtc"/> and <see cref="UpdatedAtUtc"/> are set by the persistence layer when the entity is saved.
+/// </summary>
+public class DailyPriceSummary
+{
+    public int Id { get; private set; }
+    public int MetalId { get; private set; }
+    public string Currency { get; private set; } = null!;
+    public DateOnly EntryDate { get; private set; }
+    public decimal OpenPrice { get; private set; }
+    public decimal HighPrice { get; private set; }
+    public decimal LowPrice { get; private set; }
+    public decimal ClosePrice { get; private set; }
+
+    public DateTime CreatedAtUtc { get; private set; }
+
+    /// <summary>
+    /// UTC timestamp of the last change of the candle or its ticks. Persistence maps this as an optimistic concurrency
+    /// token.
+    /// </summary>
+    public DateTime UpdatedAtUtc { get; private set; }
+
+    public Metal? Metal { get; private set; }
+
+    private DailyPriceSummary() { }
+
+    /// <summary>
+    /// Factory method to create a validated <see cref="DailyPriceSummary"/>.
+    /// </summary>
+    public static DailyPriceSummary Create(
+        int metalId,
+        string currency,
+        DateOnly entryDate,
+        OhlcCandle candle,
+        Metal? metal = null)
+    {
+        DomainThrowHelper.ThrowIfInvalidMetalId(metalId);
+
+        var summary = new DailyPriceSummary
+        {
+            MetalId = metalId,
+            Currency = ValueObjects.Currency.FromCode(currency).Code,
+            EntryDate = entryDate,
+            Metal = metal
+        };
+        summary.UpdateCandle(candle);
+        return summary;
+    }
+
+    /// <summary>Replaces the candle.</summary>
+    public void UpdateCandle(OhlcCandle candle)
+    {
+        OpenPrice = candle.Open;
+        HighPrice = candle.High;
+        LowPrice = candle.Low;
+        ClosePrice = candle.Close;
+    }
+
+    /// <summary>
+    /// Converts the entity state into a typed domain value object <see cref="OhlcCandle"/>.
+    /// </summary>
+    public OhlcCandle ToOhlcCandle() => new(OpenPrice, HighPrice, LowPrice, ClosePrice);
+}

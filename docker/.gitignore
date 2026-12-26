@@ -1,2 +1,2 @@
-# Umgebungsvariablen (Passwörter etc.) nicht versionieren
+# Contains passwords
 .env

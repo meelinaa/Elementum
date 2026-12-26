@@ -1,0 +1,73 @@
+# Prometheus shows active alerts at http://localhost:9090/alerts, and the dashboard shows their number.
+# To send them by email, for example, add an Alertmanager.
+groups:
+  - name: elementum
+    rules:
+      # The services send this value every 15 seconds. The other alerts for the API need requests, so without any, they
+      # would not notice that it is down.
+      - alert: ServiceDown
+        expr: >-
+          absent_over_time(dotnet_process_memory_working_set_bytes{job="elementum-api"}[2m])
+          or absent_over_time(dotnet_process_memory_working_set_bytes{job="elementum-worker"}[2m])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: It no longer sends metrics. Check whether it is running, and its log.
+
+      # By default, the Worker imports prices every hour and repeats failed imports after a few minutes.
+      # If it is down, it no longer sends this time. max_over_time still finds the last one, for up to one day.
+      - alert: NoSuccessfulImport
+        expr: >-
+          time() - max(max_over_time(elementum_ingestion_last_success_time_seconds[1d])) > 8100
+          or absent_over_time(elementum_ingestion_last_success_time_seconds[1d])
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No prices were imported for more than two hours
+          description: Check the log of the Worker. It contains the reason for every failed import.
+
+      # If the metals API always sends the same quote, every import is successful. On weekends and holidays, this is
+      # normal: around Good Friday and Christmas, the markets can be closed for more than three days.
+      - alert: FrozenQuotes
+        expr: time() - max(max_over_time(elementum_ingestion_quote_time_seconds[1d])) > 4 * 24 * 3600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The prices of the metals API are {{ $value | humanizeDuration }} old
+          description: The imports are successful, but the metals API always sends the same quote.
+
+      # A failed maintenance is repeated with the next run, so a single error is not a problem.
+      - alert: MaintenanceFailed
+        expr: sum(increase(elementum_maintenance_runs_total{outcome="error"}[4h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: The daily maintenance fails again and again
+          description: Prices are still imported, but old ones are not deleted. Check the log of the Worker.
+
+      # At least 10 failed requests, so a single error during quiet hours does not cause an alert.
+      - alert: ApiServerErrors
+        expr: >-
+          sum(rate(http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code=~"5.."}[10m]))
+          / sum(rate(http_server_request_duration_seconds_count{job="elementum-api"}[10m])) > 0.05
+          and sum(increase(http_server_request_duration_seconds_count{job="elementum-api", http_response_status_code=~"5.."}[10m])) >= 10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the API requests fail"
+          description: 502, 503 and 504 point to the metals API, other errors to the API itself or the database.
+
+      - alert: ApiSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="elementum-api"}[10m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The slowest 5 % of the API requests take longer than {{ $value | humanizeDuration }}
+          description: The dashboard shows which endpoint is slow.

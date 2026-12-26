@@ -1,4 +1,4 @@
-# Visual Studio temporäre Dateien
+# Temporary files of Visual Studio
 .vs/
 [Bb]in/
 [Oo]bj/
@@ -7,7 +7,7 @@
 *.shellmnt
 *.sln.docstates
 
-# Falls du Node.js/React nutzt
+# Node.js
 node_modules/
 .env
 
@@ -21,9 +21,22 @@ local.env
 *.local
 *.secret
 
-docs/
+# Documentation: everything in /docs stays private by default (e.g. /docs/internal).
+# Public folders are opted in explicitly - add new public doc folders here.
+/docs/*
+!/docs/adr/
+!/docs/api/
+!/docs/screenshots/
+# docs folders nested inside projects stay ignored.
+*/**/docs/
 
-appsettings.json
-appsettings.Development.json
+# appsettings.json is committed and must never contain secrets.
+# Environment-specific files (e.g. appsettings.Development.json) hold local passwords and stay private.
+appsettings.*.json
 
+# Local test, coverage and mutation test results
+TestResults/
+StrykerOutput/
 
+# Backups of the database (see docker/README.md)
+elementum-backup*.sql

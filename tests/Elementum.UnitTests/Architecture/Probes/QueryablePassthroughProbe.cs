@@ -5,7 +5,7 @@ namespace Elementum.UnitTests.Architecture.Probes;
 /// <summary>
 /// Deliberate IQueryable leak. Used by
 /// <see cref="Elementum.UnitTests.Architecture.LayerDependencyTests.QueryablePassthroughProbe_IsReportedAsDeferredQuery"/>.
-/// Must not exist on production ports or <c>ResilientElementumDbContext</c>.
+/// Must not exist on production ports or <c>ResilientPriceHistoryRepository</c>.
 /// </summary>
 public sealed class QueryablePassthroughProbe
 {

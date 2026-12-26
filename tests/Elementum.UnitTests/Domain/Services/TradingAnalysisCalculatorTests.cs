@@ -1,5 +1,5 @@
-using Elementum.Domain.Constants;
 using Elementum.Domain.Services;
+using Elementum.Domain.ValueObjects;
 
 namespace Elementum.UnitTests.Domain.Services;
 
@@ -10,22 +10,17 @@ public class TradingAnalysisCalculatorTests
     public void Calculate_BullishScenario_ComputesExpectedMetrics()
     {
         // Arrange
-        // current = 2500, open = 2400, high = 2550, low = 2380, prevClose = 2450
-        decimal currentPrice = 2500m;
-        decimal openPrice = 2400m;
-        decimal highPrice = 2550m;
-        decimal lowPrice = 2380m;
-        decimal prevClose = 2450m;
+        var session = new OhlcCandle(open: 2400m, high: 2550m, low: 2380m, close: 2500m);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
+            TradingAnalysisCalculator.Calculate(price: 2500m, session, prevClose: 2450m);
 
         // Assert
-        Assert.Equal(100m, ch);
-        Assert.Equal(4.17m, chp); // (100 / 2400) * 100 = 4.1666... -> 4.17
+        Assert.Equal(100m, change);
+        Assert.Equal(4.17m, changePercent); // (100 / 2400) * 100 = 4.1666... -> 4.17
         Assert.Equal(50m, diffPrevClose);
-        Assert.Equal(DomainConstants.Trading.BullishStatus, status);
+        Assert.Equal(MarketStatus.Bullish, status);
         Assert.Equal(170m, volatilityRange); // 2550 - 2380 = 170
         Assert.Equal(7.14m, volatilityPercent); // (170 / 2380) * 100 = 7.1428... -> 7.14
     }
@@ -35,67 +30,108 @@ public class TradingAnalysisCalculatorTests
     public void Calculate_BearishScenario_ComputesExpectedMetrics()
     {
         // Arrange
-        // current = 2300, open = 2400, high = 2420, low = 2280, prevClose = 2350
-        decimal currentPrice = 2300m;
-        decimal openPrice = 2400m;
-        decimal highPrice = 2420m;
-        decimal lowPrice = 2280m;
-        decimal prevClose = 2350m;
+        var session = new OhlcCandle(open: 2400m, high: 2420m, low: 2280m, close: 2300m);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
+            TradingAnalysisCalculator.Calculate(price: 2300m, session, prevClose: 2350m);
 
         // Assert
-        Assert.Equal(-100m, ch);
-        Assert.Equal(-4.17m, chp);
+        Assert.Equal(-100m, change);
+        Assert.Equal(-4.17m, changePercent);
         Assert.Equal(-50m, diffPrevClose);
-        Assert.Equal(DomainConstants.Trading.BearishStatus, status);
+        Assert.Equal(MarketStatus.Bearish, status);
         Assert.Equal(140m, volatilityRange);
         Assert.Equal(6.14m, volatilityPercent);
     }
 
     // RIGHT-[B]ICEP: Verifies behavior when all prices are identical (zero movement, zero volatility)
     [Fact]
-    public void Calculate_ZeroMovementAndZeroVolatility_ReturnsZeroMetricsAndBullishStatus()
+    public void Calculate_ZeroMovementAndZeroVolatility_ReturnsZeroMetricsAndUnchangedStatus()
     {
         // Arrange
         decimal flatPrice = 2000m;
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(flatPrice, flatPrice, flatPrice, flatPrice, flatPrice);
+        var (change, changePercent, diffPrevClose, status, volatilityRange, volatilityPercent) =
+            TradingAnalysisCalculator.Calculate(flatPrice, TestCandle.Flat(flatPrice), flatPrice);
 
         // Assert
-        Assert.Equal(0m, ch);
-        Assert.Equal(0m, chp);
+        Assert.Equal(0m, change);
+        Assert.Equal(0m, changePercent);
         Assert.Equal(0m, diffPrevClose);
-        Assert.Equal(DomainConstants.Trading.BullishStatus, status);
+        Assert.Equal(MarketStatus.Unchanged, status);
         Assert.Equal(0m, volatilityRange);
         Assert.Equal(0m, volatilityPercent);
     }
 
-    // RIGHT-[B]ICEP: Verifies that zero open price or zero low price avoids division by zero
-    [Fact]
-    public void Calculate_ZeroOpenAndLowPrice_DoesNotThrowAndReturnsZeroPercentages()
+    // RIGHT-[B]ICEP: The status compares with the previous close, not with the open
+    [Theory]
+    [InlineData(2441, MarketStatus.Bullish)] // Below the open, above the previous close
+    [InlineData(2440, MarketStatus.Unchanged)]
+    [InlineData(2439, MarketStatus.Bearish)]
+    public void Calculate_StatusDependsOnPreviousClose(decimal currentPrice, MarketStatus expectedStatus)
     {
         // Arrange
-        decimal currentPrice = 100m;
-        decimal openPrice = 0m;
-        decimal highPrice = 120m;
-        decimal lowPrice = 0m;
-        decimal prevClose = 90m;
+        var session = new OhlcCandle(open: 2500m, high: 2500m, low: 2400m, close: currentPrice);
 
         // Act
-        var (ch, chp, diffPrevClose, status, volatilityRange, volatilityPercent) =
-            TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var result = TradingAnalysisCalculator.Calculate(currentPrice, session, prevClose: 2440m);
 
         // Assert
-        Assert.Equal(100m, ch);
-        Assert.Equal(0m, chp); // Handled safely without DivideByZeroException
-        Assert.Equal(10m, diffPrevClose);
-        Assert.Equal(120m, volatilityRange);
-        Assert.Equal(0m, volatilityPercent); // Handled safely without DivideByZeroException
+        Assert.Equal(expectedStatus, result.Status);
+    }
+
+    /// <summary>Prices of a day that started with 8000, and their change in percent.</summary>
+    public static TheoryData<decimal, decimal> ChangesWithFiveAtTheEnd => new()
+    {
+        { 8010m, 0.13m }, // 0.125 %
+        { 7990m, -0.13m },
+        { 8030m, 0.38m } // 0.375 %
+    };
+
+    // RIGHT-[B]ICEP: a 5 is always rounded up, no matter if the digit before it is even or odd
+    [Theory]
+    [MemberData(nameof(ChangesWithFiveAtTheEnd))]
+    public void Calculate_RoundsFiveUp(decimal price, decimal expectedPercent)
+    {
+        // Arrange
+        var session = new OhlcCandle(open: 8000m, high: 8030m, low: 7990m, close: price);
+
+        // Act
+        var result = TradingAnalysisCalculator.Calculate(price, session, prevClose: null);
+
+        // Assert
+        Assert.Equal(expectedPercent, result.ChangePercent);
+    }
+
+    // RIGHT-[B]ICEP: missing prices result in missing values. A 0 would look like a price that has not changed
+    [Fact]
+    public void Calculate_WhenPricesAreMissing_ReturnsNull()
+    {
+        // Arrange
+        var session = new OhlcCandle(open: 2400m, high: 2550m, low: 2380m, close: 2500m);
+
+        // Act & Assert
+        Assert.Equal(
+            new TradingAnalysis(
+                Change: null,
+                ChangePercent: null,
+                DiffPrevClose: 50m,
+                Status: MarketStatus.Bullish,
+                VolatilityRange: null,
+                VolatilityPercent: null),
+            TradingAnalysisCalculator.Calculate(price: 2500m, session: null, prevClose: 2450m));
+        Assert.Equal(
+            new TradingAnalysis(
+                Change: 100m,
+                ChangePercent: 4.17m,
+                DiffPrevClose: null,
+                Status: null,
+                VolatilityRange: 170m,
+                VolatilityPercent: 7.14m),
+            TradingAnalysisCalculator.Calculate(price: 2500m, session, prevClose: null));
+        Assert.Equal(default, TradingAnalysisCalculator.Calculate(price: 2500m, session: null, prevClose: null));
     }
 
     // RIGHT-BI[C]EP: Verifies calculation against an independent reference formula
@@ -107,19 +143,20 @@ public class TradingAnalysisCalculatorTests
         decimal currentPrice, decimal openPrice, decimal highPrice, decimal lowPrice, decimal prevClose)
     {
         // Arrange - independent reference formula calculation
-        decimal expectedCh = currentPrice - openPrice;
-        decimal expectedChp = Math.Round((expectedCh / openPrice) * 100m, 2, MidpointRounding.AwayFromZero);
+        decimal expectedChange = currentPrice - openPrice;
+        decimal expectedChangePercent = Math.Round((expectedChange / openPrice) * 100m, 2, MidpointRounding.AwayFromZero);
         decimal expectedDiffPrevClose = currentPrice - prevClose;
-        string expectedStatus = expectedDiffPrevClose >= 0 ? DomainConstants.Trading.BullishStatus : DomainConstants.Trading.BearishStatus;
+        var expectedStatus = expectedDiffPrevClose > 0 ? MarketStatus.Bullish : MarketStatus.Bearish;
         decimal expectedVolatilityRange = highPrice - lowPrice;
         decimal expectedVolatilityPct = Math.Round((expectedVolatilityRange / lowPrice) * 100m, 2, MidpointRounding.AwayFromZero);
+        var session = new OhlcCandle(openPrice, highPrice, lowPrice, close: currentPrice);
 
         // Act
-        var result = TradingAnalysisCalculator.Calculate(currentPrice, openPrice, highPrice, lowPrice, prevClose);
+        var result = TradingAnalysisCalculator.Calculate(currentPrice, session, prevClose);
 
         // Assert
-        Assert.Equal(expectedCh, result.Ch);
-        Assert.Equal(expectedChp, result.Chp);
+        Assert.Equal(expectedChange, result.Change);
+        Assert.Equal(expectedChangePercent, result.ChangePercent);
         Assert.Equal(expectedDiffPrevClose, result.DiffPrevClose);
         Assert.Equal(expectedStatus, result.Status);
         Assert.Equal(expectedVolatilityRange, result.VolatilityRange);

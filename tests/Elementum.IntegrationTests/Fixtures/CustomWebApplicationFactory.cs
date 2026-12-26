@@ -1,4 +1,3 @@
-using Elementum.Application.Models;
 using Elementum.Application.Ports.Outbound;
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data;
@@ -31,7 +30,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "Server=localhost;Database=Elementum-Test;User=root;Password=root;");
         Environment.SetEnvironmentVariable("MetalsApi__BaseUrl", "https://api.edelmetalle.de/public.json");
-        Environment.SetEnvironmentVariable("MetalsApi__Currency", "USD");
         Environment.SetEnvironmentVariable("RateLimiting__PermitLimit", "100");
         Environment.SetEnvironmentVariable("RateLimiting__WindowSeconds", "60");
         Environment.SetEnvironmentVariable("RateLimiting__QueueLimit", "0");
@@ -50,7 +48,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             {
                 ["ConnectionStrings:DefaultConnection"] = "Server=localhost;Database=Elementum-Test;User=root;Password=root;",
                 ["MetalsApi:BaseUrl"] = "https://api.edelmetalle.de/public.json",
-                ["MetalsApi:Currency"] = "USD",
                 ["RateLimiting:PermitLimit"] = "100",
                 ["RateLimiting:WindowSeconds"] = "60",
                 ["RateLimiting:QueueLimit"] = "0"
@@ -78,23 +75,15 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             // Mock external HTTP client for deterministic offline testing
             var mockMetalsApi = new Mock<IMetalsApiClient>();
-            mockMetalsApi.Setup(c => c.GetEdelmetallePricesAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new EdelmetalleApiResponse
-                {
-                    GoldUsd = 2500.50m,
-                    GoldEur = 2280.80m,
-                    SilberUsd = 30.70m,
-                    SilberEur = 28.60m,
-                    PlatinUsd = 1000m,
-                    PlatinEur = 910m,
-                    PalladiumUsd = 1050m,
-                    PalladiumEur = 960m,
-                    Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-                    WechselkursUsdEur = 1.095m
-                });
+            mockMetalsApi.Setup(c => c.GetQuoteAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(TestQuote.Create(DateTimeOffset.UtcNow));
 
             services.RemoveAll<IMetalsApiClient>();
             services.AddSingleton(mockMetalsApi.Object);
+
+            // There are no migrations for this database. CreateHost fills it.
+            services.RemoveAll<IDatabaseInitializer>();
+            services.AddSingleton(Mock.Of<IDatabaseInitializer>());
         });
     }
 
@@ -121,10 +110,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         if (!db.Metals.Any())
         {
-            var gold = new Metals { Id = 1, Symbol = "XAU", Name = "Gold" };
-            var silver = new Metals { Id = 2, Symbol = "XAG", Name = "Silver" };
-            var platinum = new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" };
-            var palladium = new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" };
+            var gold = new Metal { Id = 1, Symbol = "XAU", Name = "Gold" };
+            var silver = new Metal { Id = 2, Symbol = "XAG", Name = "Silver" };
+            var platinum = new Metal { Id = 3, Symbol = "XPT", Name = "Platinum" };
+            var palladium = new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" };
 
             db.Metals.AddRange(gold, silver, platinum, palladium);
             db.SaveChanges();
@@ -142,12 +131,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today,
                     price: 2500.50m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2485.00m,
-                    highPrice: 2510.00m,
-                    lowPrice: 2475.00m,
-                    prevClosePrice: 2480.00m,
-                    ch: 20.50m,
-                    chp: 0.82m,
                     referenceTimestamp: nowTimestamp),
                 PriceHistory.Create(
                     metalId: 1,
@@ -155,12 +138,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today.AddDays(-1),
                     price: 2480.00m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2460.00m,
-                    highPrice: 2490.00m,
-                    lowPrice: 2450.00m,
-                    prevClosePrice: 2455.00m,
-                    ch: 25.00m,
-                    chp: 1.02m,
                     referenceTimestamp: nowTimestamp - 86400),
                 PriceHistory.Create(
                     metalId: 1,
@@ -168,12 +145,6 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                     entryDate: today.AddDays(-2),
                     price: 2455.00m,
                     symbol: "FOREXCOM:XAUUSD",
-                    openPrice: 2440.00m,
-                    highPrice: 2465.00m,
-                    lowPrice: 2435.00m,
-                    prevClosePrice: 2430.00m,
-                    ch: 25.00m,
-                    chp: 1.03m,
                     referenceTimestamp: nowTimestamp - 172800));
 
             db.SaveChanges();

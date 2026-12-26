@@ -1,16 +1,16 @@
 using Elementum.Domain.Entities;
 using Elementum.Infrastructure.Outbound.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elementum.IntegrationTests.Fixtures;
 
 internal static class MySqlTestContext
 {
-    public static readonly MySqlServerVersion ServerVersion = new(new Version(8, 0, 36));
-
-    public static ElementumDbContext Create(string connectionString) =>
+    public static ElementumDbContext Create(string connectionString, params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<ElementumDbContext>()
-            .UseMySql(connectionString, ServerVersion)
+            .UseMySql(connectionString, ElementumDbContext.ServerVersion)
+            .AddInterceptors(interceptors)
             .Options);
 
     public static async Task DropAllTablesAsync(string connectionString, CancellationToken cancellationToken = default)
@@ -54,10 +54,10 @@ internal static class MySqlTestContext
     public static async Task SeedMetalsAsync(ElementumDbContext db, CancellationToken cancellationToken = default)
     {
         db.Metals.AddRange(
-            new Metals { Id = 1, Symbol = "XAU", Name = "Gold" },
-            new Metals { Id = 2, Symbol = "XAG", Name = "Silver" },
-            new Metals { Id = 3, Symbol = "XPT", Name = "Platinum" },
-            new Metals { Id = 4, Symbol = "XPD", Name = "Palladium" });
+            new Metal { Id = 1, Symbol = "XAU", Name = "Gold" },
+            new Metal { Id = 2, Symbol = "XAG", Name = "Silver" },
+            new Metal { Id = 3, Symbol = "XPT", Name = "Platinum" },
+            new Metal { Id = 4, Symbol = "XPD", Name = "Palladium" });
         await db.SaveChangesAsync(cancellationToken);
     }
 }

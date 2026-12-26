@@ -1,0 +1,6 @@
+# Text files use LF in the repository. Git converts them on checkout as needed.
+* text=auto
+
+# Shell scripts must keep LF, and Windows batch files need CRLF.
+*.sh text eol=lf
+*.bat text eol=crlf
